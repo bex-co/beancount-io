@@ -41,6 +41,11 @@ interface UsePlaidReauthOptions {
    */
   onError?: (error: Error) => void;
   /**
+   * Shows the request to sign in again when that is why a step failed, and
+   * says whether it did: then nothing else is reported.
+   */
+  askToSignIn?: (failure: unknown) => boolean;
+  /**
    * Optional success callback, called once the reauthentication has been
    * reported. What fails in it is not reported here.
    */
@@ -102,7 +107,7 @@ interface UsePlaidReauthReturn {
 export function usePlaidReauth(
   options: UsePlaidReauthOptions,
 ): UsePlaidReauthReturn {
-  const { itemId, ledgerId, onError, onSuccess } = options;
+  const { itemId, ledgerId, onError, askToSignIn, onSuccess } = options;
   const bankErrorToast = useBankErrorToast();
   const { t } = useTranslations();
   const reconnectedTitle = t("plaid.reauth.reconnected");
@@ -178,7 +183,9 @@ export function usePlaidReauth(
       });
     } catch (failure) {
       setFlowState(ReauthFlowState.ERROR);
-      if (onError) {
+      if (askToSignIn?.(failure)) {
+        // The page says it.
+      } else if (onError) {
         onError(failure as Error);
       } else {
         toast.error(statusUpdateFailed, {
@@ -191,6 +198,7 @@ export function usePlaidReauth(
     setSettled(true);
     if (reconnected) await onSuccess?.();
   }, [
+    askToSignIn,
     onError,
     onSuccess,
     refreshItemStatus,
@@ -258,6 +266,7 @@ export function usePlaidReauth(
   // A refused link token - use custom handler or default toast notifications.
   // `onPlaidSuccess` reports what fails after Plaid.
   const reportTokenError = useEffectEvent((failure: Error) => {
+    if (askToSignIn?.(failure)) return;
     if (onError) {
       onError(failure);
     } else {

@@ -30,6 +30,7 @@ import {
   AlertDialogTitle,
   AlertDialogTrigger,
 } from "@/common/components/ui/alert-dialog";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -41,6 +42,7 @@ import {
   useRefreshBankLists,
   useUnlinkItem,
 } from "../../../hooks/use-plaid-accounts";
+import { useReturnedFocus } from "../../../hooks/use-returned-focus";
 import { usePlaidReauth } from "../../plaid-settings/hooks/use-plaid-reauth";
 import { usePlaidManageAccounts } from "../../plaid-settings/hooks/use-plaid-manage-accounts";
 import {
@@ -48,8 +50,15 @@ import {
   TooltipContent,
   TooltipTrigger,
 } from "@/common/components/ui/tooltip";
-import { AccountMappingForm, type MappingDraft } from "./account-mapping-form";
+import {
+  AccountMappingForm,
+  type MappingDraft,
+  type MappingFormHandle,
+} from "./account-mapping-form";
 import type { PlaidItem } from "../../../types";
+
+/** A label longer than the card takes a second line, as on a phone in German. */
+const WRAPS = "h-auto min-h-8 max-w-full py-1 whitespace-normal";
 
 interface BankItemProps {
   item: PlaidItem;
@@ -65,24 +74,45 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
   const { unlinkItem } = useUnlinkItem();
   const { run: runUnlink, pending: unlinking } = usePendingAction();
   const card = useRef<HTMLDivElement>(null);
+  const name = useRef<HTMLDivElement>(null);
+  const reconnectButton = useRef<HTMLButtonElement>(null);
+  const manageButton = useRef<HTMLButtonElement>(null);
   const disconnectButton = useRef<HTMLButtonElement>(null);
+  const form = useRef<MappingFormHandle>(null);
   const refreshBankLists = useRefreshBankLists();
+
+  /** Shows the request to sign in again when that is why an action on this bank
+   * failed. Once the page was left there is none that is about this bank. */
+  const askToSignIn = (failure: unknown) => {
+    if (!card.current || !isDraftSessionError(failure)) return false;
+    form.current?.askToSignIn(card.current);
+    return true;
+  };
 
   // Reauthentication hook
   const { reconnect, isLoading: isReconnecting } = usePlaidReauth({
     itemId: item.id,
     ledgerId,
-    // Refresh items to get updated status
-    onSuccess: () => refreshBankLists(),
+    askToSignIn,
+    onSuccess: () => {
+      // Reconnect goes away with the new status, and the focus with it.
+      if (document.activeElement?.contains(card.current))
+        name.current?.focus({ preventScroll: true });
+      // Refresh items to get updated status
+      return refreshBankLists();
+    },
   });
+  useReturnedFocus(reconnectButton, isReconnecting);
 
   // Add/remove accounts via Plaid's Account Select pane
   const { manageAccounts, isLoading: isManagingAccounts } =
     usePlaidManageAccounts({
       itemId: item.id,
       ledgerId,
+      askToSignIn,
       onSuccess: () => refreshBankLists(),
     });
+  useReturnedFocus(manageButton, isManagingAccounts);
 
   // The link token is created fine on a broken item, but the /accounts/get that
   // follows would fail. Reconnect sits right next to this button.
@@ -101,7 +131,8 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
         ),
       });
       return true;
-    } catch {
+    } catch (error) {
+      if (askToSignIn(error)) return;
       toast({
         title: t("plaid.institutionDetail.toast.error"),
         description: t("plaid.institutionDetail.toast.disconnectError"),
@@ -119,16 +150,17 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
       className="outline-none"
     >
       <CardHeader>
-        <div className="flex items-center justify-between gap-4">
+        <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
           <CardTitle
+            ref={name}
             id={`bank-${item.id}`}
             tabIndex={-1}
             className="flex items-center gap-2"
           >
-            <Building2 className="h-5 w-5" />
+            <Building2 className="h-5 w-5 shrink-0" />
             {item.institutionName}
           </CardTitle>
-          <div className="shrink-0">
+          <div className="max-w-full shrink-0">
             {item.status === "active" && (
               <Badge variant="secondary">
                 <CheckCircle2 className="h-3 w-3 mr-1" />
@@ -136,7 +168,10 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
               </Badge>
             )}
             {item.status === "requires_reauth" && (
-              <Badge variant="destructive">
+              <Badge
+                variant="destructive"
+                className="max-w-full whitespace-normal"
+              >
                 <AlertCircle className="h-3 w-3 mr-1" />
                 {t("plaid.bankAccount.status.reauthRequired")}
               </Badge>
@@ -155,10 +190,10 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
 
       <CardContent className="space-y-4">
         <div className="space-y-2">
-          <div className="flex flex-row justify-between">
+          <div className="flex flex-wrap justify-between gap-x-4 gap-y-3">
             <div className="flex flex-col gap-1.5 text-xs text-muted-foreground">
-              <div className="flex items-center gap-2">
-                <Calendar className="h-3 w-3" />
+              <div className="flex items-start gap-2">
+                <Calendar className="mt-0.5 h-3 w-3 shrink-0" />
                 <span>
                   {t("plaid.bankAccount.linkedOn", {
                     // Localized: a fixed "MMM d, yyyy" read "Feb 13, 2026"
@@ -170,25 +205,27 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
                 </span>
               </div>
               {item.lastSync && (
-                <div className="flex items-center gap-2">
-                  <Clock className="h-3 w-3" />
-                  <span>
-                    {t("plaid.institutionDetail.lastSynced")}{" "}
-                    {formatRelativeTime(new Date(item.lastSync.timestamp))}
-                  </span>
-                  {item.lastSync.status === "success" && (
-                    <span className="font-medium">
-                      •{" "}
-                      {t("plaid.institutionDetail.transactionsCount", {
-                        count: item.lastSync.transactionsAdded || 0,
-                      })}
+                <div className="flex items-start gap-2">
+                  <Clock className="mt-0.5 h-3 w-3 shrink-0" />
+                  <div className="flex flex-wrap gap-x-2">
+                    <span>
+                      {t("plaid.institutionDetail.lastSynced")}{" "}
+                      {formatRelativeTime(new Date(item.lastSync.timestamp))}
                     </span>
-                  )}
-                  {item.lastSync.status === "failed" && (
-                    <span className="text-destructive font-medium">
-                      • {t("plaid.institutionDetail.syncFailed")}
-                    </span>
-                  )}
+                    {item.lastSync.status === "success" && (
+                      <span className="font-medium">
+                        •{" "}
+                        {t("plaid.institutionDetail.transactionsCount", {
+                          count: item.lastSync.transactionsAdded || 0,
+                        })}
+                      </span>
+                    )}
+                    {item.lastSync.status === "failed" && (
+                      <span className="text-destructive font-medium">
+                        • {t("plaid.institutionDetail.syncFailed")}
+                      </span>
+                    )}
+                  </div>
                 </div>
               )}
             </div>
@@ -196,8 +233,10 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
             <div className="flex flex-wrap items-center gap-2">
               {item.status === "requires_reauth" && (
                 <Button
+                  ref={reconnectButton}
                   size="sm"
                   variant="default"
+                  className={WRAPS}
                   onClick={() => void reconnect()}
                   disabled={isReconnecting}
                 >
@@ -218,10 +257,12 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
               <Tooltip>
                 <TooltipTrigger asChild>
                   {/* Wrapper keeps the tooltip reachable while the button is disabled */}
-                  <span className="inline-flex">
+                  <span className="inline-flex max-w-full">
                     <Button
+                      ref={manageButton}
                       size="sm"
                       variant="outline"
+                      className={WRAPS}
                       onClick={() => void manageAccounts()}
                       disabled={isManagingAccounts || !canManageAccounts}
                     >
@@ -252,6 +293,7 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
                     ref={disconnectButton}
                     size="sm"
                     variant="outline"
+                    className={WRAPS}
                     disabled={unlinking}
                   >
                     {unlinking ? (
@@ -322,6 +364,7 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
         <Separator />
 
         <AccountMappingForm
+          ref={form}
           itemId={item.id}
           ledgerId={ledgerId}
           onManageAccounts={

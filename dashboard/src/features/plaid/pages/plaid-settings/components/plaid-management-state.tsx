@@ -7,12 +7,13 @@ import {
   useRefreshBankLists,
   useSyncAllTransactions,
 } from "../../../hooks/use-plaid-accounts";
+import { useReturnedFocus } from "../../../hooks/use-returned-focus";
 import {
   TransactionReviewTable,
   type ReviewDraft,
 } from "../../../components/transaction-review-table";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
-import { useState } from "react";
+import { useRef, useState } from "react";
 import type { PlaidItem } from "../../../types";
 import {
   BANK_LINK_UNREADABLE_TOAST_MS,
@@ -25,12 +26,16 @@ interface PlaidManagementStateProps {
   items: PlaidItem[];
   ledgerId: string;
   onDraftChange?: (draft: ReviewDraft) => void;
+  /** An action found the session ended. Brings the page's request to sign in
+   * into view, unless the reader has gone on to something outside `around`. */
+  onSignInAsked?: (around?: Element | null) => void;
 }
 
 export function PlaidManagementState({
   items,
   ledgerId,
   onDraftChange,
+  onSignInAsked,
 }: PlaidManagementStateProps) {
   const { t } = useTranslations();
   const { toast } = useToast();
@@ -38,6 +43,8 @@ export function PlaidManagementState({
   const refreshBankLists = useRefreshBankLists();
   const { syncAllTransactions, loading: syncing } = useSyncAllTransactions();
   const [isSyncingAll, setIsSyncingAll] = useState(false);
+  const syncButton = useRef<HTMLButtonElement>(null);
+  useReturnedFocus(syncButton, isSyncingAll || syncing);
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
 
   const handleSyncAll = async () => {
@@ -75,7 +82,8 @@ export function PlaidManagementState({
       // Reconnect (its login expired), and the other banks may have synced.
       await refreshBankLists({ rows: true });
       // The page already asks the reader to sign in again.
-      if (isDraftSessionError(error)) return;
+      if (isDraftSessionError(error))
+        return onSignInAsked?.(syncButton.current);
       const unreadable = isBankLinkUnreadable(error);
       if (unreadable || isBankLoginRequired(error)) {
         // Trying again cannot help: only Disconnect or Reconnect Bank on
@@ -110,8 +118,9 @@ export function PlaidManagementState({
 
   return (
     <div className="space-y-4">
-      <div className="flex justify-end gap-2">
+      <div className="flex flex-wrap justify-end gap-2">
         <Button
+          ref={syncButton}
           variant="outline"
           size="sm"
           onClick={() => void handleSyncAll()}
@@ -143,6 +152,7 @@ export function PlaidManagementState({
       <TransactionReviewTable
         ledgerId={ledgerId}
         onDraftChange={onDraftChange}
+        onSignInAsked={onSignInAsked}
       />
     </div>
   );

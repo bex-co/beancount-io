@@ -8,9 +8,17 @@ import {
   useSuggestPlaidAccountMapping,
   useBatchUpdateAccountMapping,
 } from "../../../hooks/use-plaid-accounts";
+import { useRevealedNotice } from "../../../hooks/use-revealed-notice";
 import { askAboutBank } from "../../../utils/mapping-question";
 import { Loader2, CreditCard, Sparkles, Plus } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import {
+  Fragment,
+  type Ref,
+  useEffect,
+  useImperativeHandle,
+  useRef,
+  useState,
+} from "react";
 import { ReportErrorState } from "@/common/components/state-components";
 import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
@@ -26,7 +34,14 @@ import {
   OperatingCurrencyCombobox,
 } from "@/common/components/ledger-comboboxes";
 
+export interface MappingFormHandle {
+  /** An action of the bank above the form found the session ended. The notice
+   * to sign in comes into view while the reader is still in `bank`. */
+  askToSignIn: (bank: Element) => void;
+}
+
 interface AccountMappingFormProps {
+  ref?: Ref<MappingFormHandle>;
   itemId: string | null;
   ledgerId: string;
   /**
@@ -61,6 +76,20 @@ interface MappingSuggestion {
   confidence: number;
   reasoning?: string | null;
 }
+
+/** Lets a long account name go on in the next line after a colon, and not in
+ * the middle of a word. */
+const breakAtColons = (text: string) =>
+  text.split(":").map((part, index) => (
+    <Fragment key={index}>
+      {index > 0 && (
+        <>
+          :<wbr />
+        </>
+      )}
+      {part}
+    </Fragment>
+  ));
 
 /**
  * Places focus when an editor opens or closes, since the button that was
@@ -122,45 +151,44 @@ function useEditorFocus(editors: OpenEditor[]) {
 /**
  * Places the notice to sign in again. A bank's list can be longer than the
  * page, so the notice goes to the button whose request found the session ended
- * and is brought into view, once for each press (w31-routine/724).
+ * and is brought into view (w31-routine/724).
  */
 function useSignInNotice(accounts: { id: string }[]) {
   const [asked, setAsked] = useState<{
     /** The account whose editor holds the notice; else it is at the top. */
     accountId?: string;
-    /** Accept all was pressed, which leaves no draft in this form. */
-    all: boolean;
+    /** Accept all or a button of the bank was pressed: that leaves no draft in
+     * this form. */
+    noDraft: boolean;
   } | null>(null);
   const signInRequired = useDraftSignInRequired();
   const form = useRef<HTMLDivElement>(null);
-  const notice = useRef<HTMLDivElement>(null);
-  useEffect(() => {
-    if (!asked) return;
-    const focus = document.activeElement;
-    // Not when the reader has gone on to something outside the form.
-    if (form.current?.contains(focus) || focus?.contains(form.current))
-      notice.current?.scrollIntoView({ block: "nearest" });
-  }, [asked]);
+  const { noticeRef, reveal } = useRevealedNotice();
 
   return {
     formRef: form,
-    noticeRef: notice,
+    noticeRef,
     askedAt: asked?.accountId,
-    acceptAllRefused: signInRequired && asked?.all === true,
-    /** For the account whose Save was refused, or for Accept all. An editor
+    askedWithoutDraft: signInRequired && asked?.noDraft === true,
+    /** For the account whose Save was refused, or else for the top. An editor
      * that the reader has opened since gets the notice instead. */
-    askToSignIn: (accountId?: string) => {
+    askToSignIn: (
+      accountId?: string,
+      around: Element | null = form.current,
+    ) => {
       const reading = accounts.find(({ id }) =>
         document
           .getElementById(`editor-${id}`)
           ?.contains(document.activeElement),
       );
-      setAsked({ accountId: reading?.id ?? accountId, all: !accountId });
+      setAsked({ accountId: reading?.id ?? accountId, noDraft: !accountId });
+      reveal(around);
     },
   };
 }
 
 export function AccountMappingForm({
+  ref,
   itemId,
   ledgerId,
   onManageAccounts,
@@ -223,8 +251,11 @@ export function AccountMappingForm({
     pageAsks: true,
     ownNotice: true,
   });
-  const { formRef, noticeRef, askedAt, acceptAllRefused, askToSignIn } =
+  const { formRef, noticeRef, askedAt, askedWithoutDraft, askToSignIn } =
     useSignInNotice(accounts);
+  useImperativeHandle(ref, () => ({
+    askToSignIn: (bank) => askToSignIn(undefined, bank),
+  }));
   /** The open editor that holds the notice; without one it is at the top. */
   const noticeAt = editors.find(
     // Already during the save, so that the notice does not appear twice.
@@ -233,7 +264,9 @@ export function AccountMappingForm({
   // An unchanged suggestion is no draft to ask about, but when a session that
   // ended refused to save it, the notice to sign in stays (w31-routine/713).
   const signInNotice = (draft !== null ||
-    acceptAllRefused ||
+    askedWithoutDraft ||
+    // Try Again on a list that was never read. Its error has no link for that.
+    (!hasList && isDraftSessionError(failure)) ||
     editors.some(({ signedOut }) => signedOut)) && (
     <div ref={noticeRef} className="empty:hidden">
       <DraftSessionNotice />
@@ -254,6 +287,16 @@ export function AccountMappingForm({
   const { toast } = useToast();
 
   const unmappedAccounts = accounts.filter((a) => !a.ledgerAccount);
+
+  // Add accounts goes away with the first account it has added. The heading of
+  // the list takes the focus, as after Accept all.
+  const adding = useRef(false);
+  useEffect(() => {
+    if (!adding.current || accounts.length === 0) return;
+    adding.current = false;
+    if (document.activeElement === document.body)
+      title.current?.focus({ preventScroll: true });
+  }, [accounts.length]);
 
   useEffect(() => {
     if (
@@ -444,37 +487,53 @@ export function AccountMappingForm({
   // Before the loading view, so that Try Again stays in place while it reads.
   if (failure && !hasList) {
     return (
-      <ReportErrorState
-        error={failure}
-        onRetry={retry}
-        retrying={retrying}
-        headingLevel={3}
-        framed={false}
-      />
+      <>
+        {signInNotice}
+        <ReportErrorState
+          error={failure}
+          onRetry={retry}
+          retrying={retrying}
+          headingLevel={3}
+          framed={false}
+        />
+      </>
     );
   }
 
   if (!hasList) {
     return (
-      <div className="flex items-center justify-center py-8">
-        <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
-      </div>
+      <>
+        {signInNotice}
+        <div className="flex items-center justify-center py-8">
+          <Loader2 className="h-8 w-8 animate-spin text-muted-foreground" />
+        </div>
+      </>
     );
   }
 
   if (accounts.length === 0) {
     return (
-      <div className="flex flex-col items-center gap-3 py-8">
-        <p className="text-sm text-muted-foreground text-center">
-          {t("plaid.accountMapping.noAccounts")}
-        </p>
-        {onManageAccounts && (
-          <Button size="sm" variant="outline" onClick={onManageAccounts}>
-            <Plus className="mr-2 h-3.5 w-3.5" />
-            {t("plaid.accountMapping.addAccounts")}
-          </Button>
-        )}
-      </div>
+      <>
+        {signInNotice}
+        <div className="flex flex-col items-center gap-3 py-8">
+          <p className="text-sm text-muted-foreground text-center">
+            {t("plaid.accountMapping.noAccounts")}
+          </p>
+          {onManageAccounts && (
+            <Button
+              size="sm"
+              variant="outline"
+              onClick={() => {
+                adding.current = true;
+                onManageAccounts();
+              }}
+            >
+              <Plus className="mr-2 h-3.5 w-3.5" />
+              {t("plaid.accountMapping.addAccounts")}
+            </Button>
+          )}
+        </div>
+      </>
     );
   }
 
@@ -629,22 +688,26 @@ export function AccountMappingForm({
                   </div>
                 </div>
               ) : (
-                <div className="flex items-center justify-between">
+                <div className="flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
                   <div className="text-sm">
                     {account.ledgerAccount ? (
                       <span className="font-mono text-primary">
-                        {account.ledgerAccount}
+                        {breakAtColons(account.ledgerAccount)}
                       </span>
                     ) : suggestion ? (
                       <span className="flex items-center gap-1.5 text-muted-foreground">
-                        <Sparkles className="h-3.5 w-3.5" />
-                        {t("plaid.accountMapping.suggestedAccount", {
-                          account: suggestion.suggestedAccount,
-                        })}
+                        <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                        <span>
+                          {breakAtColons(
+                            t("plaid.accountMapping.suggestedAccount", {
+                              account: suggestion.suggestedAccount,
+                            }),
+                          )}
+                        </span>
                       </span>
                     ) : suggesting ? (
                       <span className="flex items-center gap-1.5 text-muted-foreground italic">
-                        <Loader2 className="h-3.5 w-3.5 animate-spin" />
+                        <Loader2 className="h-3.5 w-3.5 shrink-0 animate-spin" />
                         {t("plaid.accountMapping.suggesting")}
                       </span>
                     ) : (

@@ -3,15 +3,20 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { Building2, ChevronLeft, Loader2, Plus } from "lucide-react";
 import { Link, useParams } from "@tanstack/react-router";
 import { Button } from "@/common/components/ui/button";
+import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { Card, CardContent } from "@/common/components/ui/card";
+import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { Separator } from "@/common/components/ui/separator";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useDraftSignInRequired } from "@/common/lib/auth/draft-session";
 import { usePlaidConnection } from "../plaid-settings/hooks/use-plaid-connection";
 import type { MappingDraft } from "./components/account-mapping-form";
 import { BankItem } from "./components/bank-item";
 import { PlaidItemsView, PlaidPage } from "../../components/plaid-states";
 import { wasBankDisconnected } from "../../hooks/use-plaid-accounts";
+import { useReturnedFocus } from "../../hooks/use-returned-focus";
+import { useRevealedNotice } from "../../hooks/use-revealed-notice";
 import type { PlaidItem } from "../../types";
 import { createLedgerId, decodeLedgerId } from "@/common/lib/utils/encode";
 
@@ -19,21 +24,34 @@ function ConnectBankButton({
   ledgerId,
   hasConnections,
   reading,
+  onSignInAsked,
 }: {
   ledgerId: string;
   hasConnections: boolean;
   /** The list is being read, and may hold the bank connected a moment ago. */
   reading: boolean;
+  /** The session had ended. Shows the request to sign in beside this button. */
+  onSignInAsked: (button: Element) => void;
 }) {
   const { t } = useTranslations();
+  const button = useRef<HTMLButtonElement>(null);
   const { connect, isLoading, isSuccess, loadingMessage } = usePlaidConnection({
     ledgerId,
+    askToSignIn: (failure) => {
+      // Once the page was left, the toast says that the bank was not connected.
+      if (!button.current || !isDraftSessionError(failure)) return false;
+      onSignInAsked(button.current);
+      return true;
+    },
   });
+  const locked = isLoading || isSuccess || reading;
+  useReturnedFocus(button, isLoading, locked);
 
   return (
     <Button
+      ref={button}
       onClick={connect}
-      disabled={isLoading || isSuccess || reading}
+      disabled={locked}
       variant={isSuccess ? "default" : "outline"}
       size="default"
     >
@@ -118,6 +136,8 @@ function BankConnections({
     [],
   );
   const held = Object.values(drafts);
+  const signInRequired = useDraftSignInRequired();
+  const { noticeRef, asked, reveal } = useRevealedNotice();
 
   // A bank that was disconnected takes the focus with it, unless the reader
   // has moved on. It goes to the name of the next bank, or of the one before
@@ -153,8 +173,15 @@ function BankConnections({
           ledgerId={ledgerId}
           hasConnections={items.length > 0}
           reading={reading}
+          onSignInAsked={reveal}
         />
       </div>
+      {/* For Connect, which is far from the draft and its own notice. */}
+      {asked && signInRequired && (
+        <div ref={noticeRef}>
+          <DraftSessionNotice />
+        </div>
+      )}
 
       <Separator />
 

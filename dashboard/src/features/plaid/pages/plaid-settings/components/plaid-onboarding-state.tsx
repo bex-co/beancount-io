@@ -1,3 +1,4 @@
+import { useRef } from "react";
 import {
   ShieldCheck,
   Zap,
@@ -16,6 +17,7 @@ import {
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatCount } from "@/common/hooks/use-format-count";
+import { useReturnedFocus } from "../../../hooks/use-returned-focus";
 import { usePlaidConnection } from "../hooks/use-plaid-connection";
 
 interface PlaidOnboardingStateProps {
@@ -55,11 +57,15 @@ function GetStartedButton({ ledgerId, reading }: PlaidOnboardingStateProps) {
   const { connect, isLoading, isSuccess, loadingMessage } = usePlaidConnection({
     ledgerId,
   });
+  const button = useRef<HTMLButtonElement>(null);
+  const locked = isLoading || isSuccess || reading;
+  useReturnedFocus(button, isLoading, locked);
 
   return (
     <Button
+      ref={button}
       onClick={connect}
-      disabled={isLoading || isSuccess || reading}
+      disabled={locked}
       variant={isSuccess ? "default" : "default"}
       size="lg"
       className="w-full lg:w-auto"
@@ -103,10 +109,10 @@ export function PlaidOnboardingState({
 
       {/* Hero Section */}
       <Card className="border-2 border-primary/20 bg-gradient-to-br from-primary/5 via-background to-background">
-        <CardContent className="p-8">
+        <CardContent className="p-6 sm:p-8">
           <div className="flex flex-col gap-6 lg:flex-row lg:items-center lg:justify-between">
             <div className="space-y-4 lg:max-w-2xl">
-              <h2 className="text-2xl font-semibold">
+              <h2 className="text-xl font-semibold sm:text-2xl">
                 {t("plaid.onboarding.hero.title")}
               </h2>
               <p className="text-muted-foreground leading-relaxed">

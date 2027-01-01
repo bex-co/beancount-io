@@ -42,6 +42,7 @@ import {
   useSubmitPlaidTransactions,
   useDeletePlaidTransactions,
 } from "../hooks/use-plaid-accounts";
+import { useReturnedFocus } from "../hooks/use-returned-focus";
 import {
   AccountCombobox,
   SourceFileCombobox,
@@ -60,7 +61,7 @@ import {
   Search,
   Trash2,
 } from "lucide-react";
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useEffectEvent, useRef, useState } from "react";
 import { useRouter } from "@tanstack/react-router";
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -134,12 +135,16 @@ interface TransactionReviewTableProps {
   ledgerId: string;
   /** Tells the page what it has to ask about before the reader leaves it. */
   onDraftChange?: (draft: ReviewDraft) => void;
+  /** An action found the session ended. Brings the page's request to sign in
+   * into view, unless the reader has gone on to something outside `around`. */
+  onSignInAsked?: (around?: Element | null) => void;
 }
 
 export function TransactionReviewTable({
   accountId,
   ledgerId,
   onDraftChange,
+  onSignInAsked,
 }: TransactionReviewTableProps) {
   const { t, i18n } = useTranslations();
   const { transactions, hasList, loading, error, refetch } =
@@ -171,7 +176,18 @@ export function TransactionReviewTable({
     retryFailedReads,
     { reading: (loading && hasList) || (accountsLoading && hasAccounts) },
   );
+  // Try Again on the accounts, whose error has no link to sign in.
+  const accountsSignedOut =
+    !hasAccounts && isDraftSessionError(accountsError) ? accountsError : null;
+  const askAfterAccounts = useEffectEvent(() =>
+    onSignInAsked?.(cardRef.current),
+  );
+  useEffect(() => {
+    if (accountsSignedOut) askAfterAccounts();
+  }, [accountsSignedOut]);
   const { suggestCategories, loading: aiLoading } = useSuggestPlaidCategories();
+  const aiFillButton = useRef<HTMLButtonElement>(null);
+  useReturnedFocus(aiFillButton, aiLoading);
   const { submitTransactions, refreshLedger } = useSubmitPlaidTransactions();
   const { deleteTransactions } = useDeletePlaidTransactions();
   // One write at a time, each handing focus back to the control that started
@@ -452,7 +468,8 @@ export function TransactionReviewTable({
       });
     } catch (err) {
       // The page already asks the reader to sign in again.
-      if (isDraftSessionError(err)) return;
+      if (isDraftSessionError(err))
+        return onSignInAsked?.(aiFillButton.current);
       toast({
         title: t("plaid.transactionReview.toast.categorizationFailed"),
         // A spent AI allowance or an unconfigured model answers the same way
@@ -525,7 +542,10 @@ export function TransactionReviewTable({
         return true;
       } catch (err) {
         // The page already asks the reader to sign in again.
-        if (onScreen.current && isDraftSessionError(err)) return false;
+        if (onScreen.current && isDraftSessionError(err)) {
+          onSignInAsked?.(cardRef.current);
+          return false;
+        }
         const { message } = await explainWriteFailure(err, SUBMIT_FAILURE);
         if (onScreen.current) {
           // Every selection and account stays as it was, so the reader fixes
@@ -571,6 +591,7 @@ export function TransactionReviewTable({
         if (onScreen.current && isDraftSessionError(err)) {
           // The page asks the reader to sign in again, under this dialog.
           setDeleteOpen(false);
+          onSignInAsked?.();
           return false;
         }
         const { message, selectionGone } = await explainWriteFailure(
@@ -1018,7 +1039,7 @@ export function TransactionReviewTable({
               placeholder={t("plaid.transactionReview.searchPlaceholder")}
               value={searchQuery}
               onChange={(e) => setSearchQuery(e.target.value)}
-              className="pl-9"
+              className="pl-9 text-ellipsis"
             />
           </div>
           {bankOptions.length > 1 && (
@@ -1053,7 +1074,7 @@ export function TransactionReviewTable({
         <p
           className={
             hiddenSelectedCount > 0
-              ? "flex items-center gap-2 mb-4 text-sm text-muted-foreground"
+              ? "flex flex-wrap items-center gap-x-2 gap-y-1 mb-4 text-sm text-muted-foreground"
               : undefined
           }
         >
@@ -1105,8 +1126,12 @@ export function TransactionReviewTable({
                     aria-label={t("plaid.transactionReview.selectAll")}
                   />
                 </TableHead>
-                <TableHead>{t("plaid.transactionReview.date")}</TableHead>
-                <TableHead>{t("plaid.transactionReview.source")}</TableHead>
+                <TableHead className="whitespace-nowrap">
+                  {t("plaid.transactionReview.date")}
+                </TableHead>
+                <TableHead className="whitespace-nowrap">
+                  {t("plaid.transactionReview.source")}
+                </TableHead>
                 {/* Laid out like its cells: the merchant, then the bank's
                     own description beneath it. */}
                 <TableHead className={COLUMN.transaction}>
@@ -1140,6 +1165,7 @@ export function TransactionReviewTable({
                         disabled={writing}
                       />
                       <Button
+                        ref={aiFillButton}
                         onClick={handleAICategorize}
                         disabled={
                           aiLoading || transactions.length === 0 || writing

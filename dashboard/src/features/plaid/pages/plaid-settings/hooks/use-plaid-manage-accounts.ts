@@ -36,6 +36,11 @@ interface UsePlaidManageAccountsOptions {
   ledgerId: string;
   /** Optional custom error handler. Defaults to a toast notification. */
   onError?: (error: Error) => void;
+  /**
+   * Shows the request to sign in again when that is why a step failed, and
+   * says whether it did: then nothing else is reported.
+   */
+  askToSignIn?: (failure: unknown) => boolean;
   /** Called with the reconcile counts once the update has been reported. What
    * fails in it is not reported here. */
   onSuccess?: (summary: PlaidAccountReconcileSummary) => void | Promise<void>;
@@ -67,7 +72,7 @@ interface UsePlaidManageAccountsReturn {
 export function usePlaidManageAccounts(
   options: UsePlaidManageAccountsOptions,
 ): UsePlaidManageAccountsReturn {
-  const { itemId, ledgerId, onError, onSuccess } = options;
+  const { itemId, ledgerId, onError, askToSignIn, onSuccess } = options;
   const { t } = useTranslations();
   const bankErrorToast = useBankErrorToast();
   const [flowState, setFlowState] = useState<ManageAccountsFlowState>(
@@ -129,7 +134,9 @@ export function usePlaidManageAccounts(
       }
     } catch (failure) {
       setFlowState(ManageAccountsFlowState.ERROR);
-      if (onError) {
+      if (askToSignIn?.(failure)) {
+        // The page says it.
+      } else if (onError) {
         onError(failure as Error);
       } else {
         toast.error(t("plaid.accountMapping.manageAccountsFailedTitle"), {
@@ -141,7 +148,7 @@ export function usePlaidManageAccounts(
 
     setSettled(true);
     if (summary) await onSuccess?.(summary);
-  }, [onError, onSuccess, reconcileAccounts, itemId, ledgerId, t]);
+  }, [askToSignIn, onError, onSuccess, reconcileAccounts, itemId, ledgerId, t]);
 
   const onPlaidExit = useCallback(
     (error: PlaidLinkError | null) => {
@@ -192,6 +199,7 @@ export function usePlaidManageAccounts(
 
   // A refused link token. `onPlaidSuccess` reports what fails after Plaid.
   const reportTokenError = useEffectEvent((failure: Error) => {
+    if (askToSignIn?.(failure)) return;
     if (onError) {
       onError(failure);
     } else {

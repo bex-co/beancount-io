@@ -48,7 +48,7 @@ export function TransactionFilterSelect({
   return (
     <Select value={value} onValueChange={onValueChange}>
       {/* aria-label belongs on the trigger: the Radix root renders no DOM node. */}
-      <SelectTrigger className="w-45" aria-label={ariaLabel}>
+      <SelectTrigger className="w-full sm:w-45" aria-label={ariaLabel}>
         <SelectValue placeholder={allLabel} />
       </SelectTrigger>
       <SelectContent>
@@ -94,7 +94,7 @@ export function TransactionMultiFilterSelect({
         <Button
           variant="outline"
           aria-label={ariaLabel}
-          className="w-45 justify-between font-normal"
+          className="w-full justify-between font-normal sm:w-auto sm:max-w-60 sm:min-w-45"
         >
           <span className="truncate">{triggerLabel}</span>
           <ChevronDown className="h-4 w-4 opacity-50" />

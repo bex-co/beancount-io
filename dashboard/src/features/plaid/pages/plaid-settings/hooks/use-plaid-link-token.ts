@@ -33,7 +33,11 @@ export function usePlaidLinkToken() {
     async (ledgerId: string) => {
       // Reset error state before creating
       setError(null);
-      await createLinkTokenMutation({ variables: { ledgerId } });
+      // A refusal is `onError`'s, above; the promise rejects with it as well,
+      // and the button that starts this does not wait for it.
+      await createLinkTokenMutation({ variables: { ledgerId } }).catch(
+        () => undefined,
+      );
     },
     [createLinkTokenMutation],
   );

@@ -27,6 +27,11 @@ interface UsePlaidConnectionOptions {
    * Optional custom error handler. If not provided, errors will be shown via toast notifications.
    */
   onError?: (error: Error) => void;
+  /**
+   * Shows the request to sign in again when that is why a step failed, and
+   * says whether it did: then nothing else is reported.
+   */
+  askToSignIn?: (failure: unknown) => boolean;
 }
 
 interface UsePlaidConnectionReturn {
@@ -78,7 +83,7 @@ interface UsePlaidConnectionReturn {
 export function usePlaidConnection(
   options: UsePlaidConnectionOptions,
 ): UsePlaidConnectionReturn {
-  const { ledgerId, onError } = options;
+  const { ledgerId, onError, askToSignIn } = options;
   const formatError = useErrorMessage();
   const { t } = useTranslations();
   const connectionCancelled = t("plaid.connection.cancelled");
@@ -103,6 +108,7 @@ export function usePlaidConnection(
   // Handle errors - use custom handler or default toast notifications
   const reportError = useCallback(
     (failure: Error) => {
+      if (askToSignIn?.(failure)) return;
       if (onError) {
         onError(failure);
         return;
@@ -125,7 +131,7 @@ export function usePlaidConnection(
         });
       }
     },
-    [formatError, onError, t],
+    [askToSignIn, formatError, onError, t],
   );
 
   // Step 2: Launch Plaid Link
