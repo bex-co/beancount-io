@@ -197,7 +197,11 @@ async function linkedBank(
       plaid.updates = [update];
       return plaidSync.syncItemTransactions(me, BANK, "manual", "o/l", dryRun);
     },
-    submit: (transactionIds: string[], dryRun = false) =>
+    submit: (
+      transactionIds: string[],
+      dryRun = false,
+      allowDuplicate?: boolean,
+    ) =>
       plaidSync.submitTransactionsToLedger(
         me,
         "o",
@@ -205,6 +209,7 @@ async function linkedBank(
         transactionIds.map((transactionId) => ({
           transactionId,
           targetAccount: "Expenses:Food",
+          allowDuplicate,
         })),
         undefined,
         dryRun,
@@ -453,9 +458,18 @@ describe("a transaction that comes again under the account's new id", () => {
 
     expect(await waiting()).toEqual(["waits2"]);
     await expect(server.submit(["booked2"])).rejects.toThrow("already synced");
-    // It repeats nothing that is still there, so it needs no answer (w5/941).
+    // It repeats nothing that is still there, so it does not wait for the ledger
+    // (w5/941): the user can answer in its place (w31-routine/781).
     server.ledger.answers = false;
-    await server.submit(["waits2"]);
+    await expect(server.submit(["waits2"])).rejects.toMatchObject({
+      category: "BAD_USER_INPUT",
+      metadata: {
+        possibleDuplicates: [
+          { transactionId: "waits2", reason: "NOT_CHECKED" },
+        ],
+      },
+    });
+    await server.submit(["waits2"], false, true);
     expect(server.booked()).toEqual(["plaid:booked", "plaid:waits2"]);
   });
 

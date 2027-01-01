@@ -79,3 +79,10 @@ export const PENDING_ALREADY_IMPORTED_HINT =
  */
 export const MAY_BE_IMPORTED_HINT =
   "Nothing was imported. A bank that was connected anew sends its transactions again under new ids, and only the user can tell such a row from a second charge of the same amount. `possibleDuplicates` has each row with the entry that it may repeat: show the user both. One answer can cover many rows. Discard those that are the same with MCP `discardStagedBankTransactions`, GraphQL `deletePlaidTransactions`, or REST `DELETE /api-gateway/v1/ledgers/{owner}/{name}/bank-transactions`. Import the others with `allowDuplicate: true` on each, with MCP `importStagedBankTransactions`, GraphQL `submitPlaidTransactionsToLedger`, or REST `POST /api-gateway/v1/ledgers/{owner}/{name}/bank-transactions/submit`.";
+
+/**
+ * A staged row of which the ledger did not say whether it holds it (w31-routine/781).
+ * Most often it says so a moment later; if it never does, the user decides.
+ */
+export const LEDGER_NOT_CHECKED_HINT =
+  "Nothing was imported. The ledger did not say whether it has the rows that `possibleDuplicates` lists with `reason` `NOT_CHECKED`. Send the same import again. If that answers the same, tell the user that the ledger could not be checked, and that a row it has already would be counted twice. Once the user wants them imported all the same, send `allowDuplicate: true` on each, with MCP `importStagedBankTransactions`, GraphQL `submitPlaidTransactionsToLedger`, or REST `POST /api-gateway/v1/ledgers/{owner}/{name}/bank-transactions/submit`.";

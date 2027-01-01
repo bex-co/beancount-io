@@ -1,6 +1,5 @@
 import BigNumber from "bignumber.js";
 import { type DbExecutor } from "@/drizzle/drizzle";
-import { type IFavaClientFactory } from "@/foundation/clients/fava-client-factory";
 import { type IModels } from "@/foundation/models";
 import { isLedgerAccountName } from "@/features/ledger/utils/account-matcher";
 import { logger } from "@/shared/logger";
@@ -8,7 +7,8 @@ import { type PlaidAccount } from "../data/plaid-account-model/types";
 import { type PlaidTransaction } from "../data/plaid-transaction-model/types";
 import { type BankTransactionSubmissionInput } from "./assert-bank-account";
 import { stagedRowCurrency } from "./bank-currency";
-import { bankPostingsQuery, plaidImportId } from "./plaid-constants";
+import { bankPostingsInLedger, type AskedLedger } from "./booked-entries";
+import { plaidImportId } from "./plaid-constants";
 import { bankPostingNumber } from "./plaid-mapper";
 
 const lookalikeLogger = logger.child({ module: "plaid-lookalike-entries" });
@@ -19,7 +19,7 @@ const DAY_MS = 86_400_000;
 
 export const isoDay = (date: Date) => date.toISOString().slice(0, 10);
 
-/** A posting that the ledger holds on a bank account (`bankPostingsQuery`). */
+/** A posting that the ledger holds on a bank account (`bankPostingsInLedger`). */
 export interface BookedPosting {
   /** The same for every posting of one entry. */
   entryId: string;
@@ -44,26 +44,6 @@ export interface StagedPosting {
   allowDuplicate: boolean;
   /** Whether the bank sends this entry's transaction beside the row, so that they are two. */
   isBeside: (entry: BookedPosting) => boolean;
-}
-
-/** One line of `bankPostingsQuery`'s answer, or nothing for any other. */
-function readBookedPosting(row: unknown): BookedPosting[] {
-  if (!Array.isArray(row) || row.length !== 9) return [];
-  const [id, date, payee, narration, account, number, currency, ...ids] = row;
-  if (!new BigNumber(String(number)).isFinite()) return [];
-  const text = (value: unknown) => (value == null ? null : String(value));
-  return [
-    {
-      entryId: String(id),
-      date: String(date),
-      payee: text(payee),
-      narration: text(narration),
-      account: String(account),
-      number: String(number),
-      currency: String(currency),
-      importIds: ids.flatMap((value) => text(value) ?? []),
-    },
-  ];
 }
 
 const sameMoney = (posting: BookedPosting | StagedPosting) =>
@@ -135,27 +115,15 @@ function daysAround(dates: Date[], margin: number): string[] {
 
 /**
  * The entry that each of these staged rows looks like, by `transactionId`, as
- * `findLookalikes` has it. None when the ledger gives no answer, which is logged and
- * does not block an import, as with its `import-id` check (w5/941).
+ * `findLookalikes` has it, or null when the ledger gives no answer, which is logged.
  */
 export async function lookalikesInLedger(
-  {
-    models,
-    db,
-    client,
-    owner,
-    repo,
-  }: {
-    models: Pick<IModels, "plaidTransaction">;
-    db: DbExecutor;
-    client: Awaited<ReturnType<IFavaClientFactory["getPublicApiClient"]>>;
-    owner: string;
-    repo: string;
-  },
+  { models, db }: { models: Pick<IModels, "plaidTransaction">; db: DbExecutor },
+  ledger: AskedLedger,
   rows: PlaidTransaction[],
   inputs: ReadonlyMap<string, BankTransactionSubmissionInput>,
   accounts: ReadonlyMap<string, PlaidAccount>,
-): Promise<ReadonlyMap<string, BookedPosting>> {
+): Promise<ReadonlyMap<string, BookedPosting> | null> {
   const sourceOf = (tx: PlaidTransaction) => {
     const source =
       inputs.get(tx.transactionId)?.sourceAccount ??
@@ -171,13 +139,12 @@ export async function lookalikesInLedger(
     2 * LOOKALIKE_DAYS,
   );
   try {
-    const response = await client.shell.queryShellPost(owner, repo, {
-      query: bankPostingsQuery(sources, days[0], days[days.length - 1]),
-    });
-    const result = response.data?.data?.result;
-    if (!result || !("rows" in result))
-      throw new Error("The query for similar entries returned no table");
-    const postings = (result.rows as unknown[]).flatMap(readBookedPosting);
+    const postings = await bankPostingsInLedger(
+      ledger,
+      sources,
+      days[0],
+      days[days.length - 1],
+    );
     if (postings.length === 0) return new Map();
 
     const stored = (
@@ -226,10 +193,10 @@ export async function lookalikesInLedger(
     );
   } catch (error) {
     lookalikeLogger.warn("Could not check the ledger for similar entries", {
-      ledgerOwner: owner,
-      ledgerName: repo,
+      ledgerOwner: ledger.owner,
+      ledgerName: ledger.repo,
       error: error instanceof Error ? error.message : String(error),
     });
-    return new Map();
+    return null;
   }
 }

@@ -533,10 +533,14 @@ describe("a charge that is not in the ledger yet", () => {
     },
   );
 
-  it("imports without a link while the ledger cannot say what it holds", async () => {
+  it("is asked about without a link while the ledger cannot say what it holds", async () => {
     await f.sync({ added: [charge({ transactionId: "lunch" })] });
     f.ledger.answers = false;
-    expect(await f.importOn.mcp(["lunch"], false)).toBe("ok");
+    expect(await f.importOn.mcp(["lunch"], false)).toMatchObject({
+      code: "BAD_USER_INPUT",
+      possibleDuplicates: [{ transactionId: "lunch", reason: "NOT_CHECKED" }],
+    });
+    expect(f.entries).toEqual([]);
   });
 });
 

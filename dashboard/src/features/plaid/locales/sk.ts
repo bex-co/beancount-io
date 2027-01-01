@@ -1391,6 +1391,17 @@ const skPlaid: Record<string, TranslationEntry> = {
     description:
       "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
   },
+  "plaid.transactionReview.duplicates.notCheckedDescription": {
+    message:
+      "Nič sa neodoslalo, lebo vašu účtovnú knihu sa nepodarilo skontrolovať. O chvíľu odošlite znova. Ak napriek tomu odošlete, čo už vo vašej účtovnej knihe je, započíta sa dvakrát.",
+    description:
+      "What the question beside Submit says when the ledger did not answer whether it has the selected bank rows, in place of plaid.transactionReview.duplicates.description. Submit again is the ordinary Submit button, and submit anyway is the button plaid.transactionReview.duplicates.submitAnyway",
+  },
+  "plaid.transactionReview.duplicates.notChecked": {
+    message: "Neskontrolovaná vo vašej účtovnej knihe",
+    description:
+      "Mark on a bank row (a transaction) of which the ledger did not say whether it has it, in place of plaid.transactionReview.duplicates.like",
+  },
   "plaid.institutionNotFound": {
     message: "Inštitúcia sa nenašla",
     description: "Empty state when a Plaid institution is unavailable",

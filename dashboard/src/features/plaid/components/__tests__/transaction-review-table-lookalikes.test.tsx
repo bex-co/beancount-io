@@ -89,14 +89,21 @@ afterEach(() => {
   vi.clearAllMocks();
 });
 
+/** The same when the ledger could not be checked (w31-routine/781). */
+const saysUnchecked = (named: string[]) =>
+  named.length === 1
+    ? `Transaction ${named[0]} may be the same as one that the bank sent under another id, or that was entered by other means: the ledger could not be checked for it, so look for it there, and delete the staged row if you find it`
+    : `Transactions ${named.map((id) => JSON.stringify(id)).join(", ")} may be the same as ones that the bank sent under other ids, or that were entered by other means: the ledger could not be checked for them, so look for each there, and delete the staged rows that you find`;
+
 /** The table on a server that stages `names`, all selected with a target. `booked`
- * look like entries that are there. */
+ * look like entries that are there. While `checks` is false, its ledger cannot say. */
 async function openTable(
   names: string[],
   booked: string[],
-  { takesAnswers = true, also = "" } = {},
+  { takesAnswers = true, also = "", checks = true } = {},
 ) {
   const server = {
+    checks,
     staged: names,
     sent: [] as Sent[][],
     written: [] as string[],
@@ -104,10 +111,28 @@ async function openTable(
   };
   const submit = (rows: Sent[]) => {
     server.sent.push(rows);
-    const asked = rows
+    const unanswered = rows
       .filter(({ allowDuplicate }) => !allowDuplicate)
-      .map(({ transactionId }) => transactionId)
-      .filter((id) => ids(booked).includes(id));
+      .map(({ transactionId }) => transactionId);
+    if (!server.checks && unanswered.length > 0)
+      return {
+        errors: [
+          new GraphQLError(saysUnchecked(unanswered), {
+            extensions: {
+              code: "BAD_USER_INPUT",
+              possibleDuplicates: unanswered.map((transactionId) => ({
+                transactionId,
+                importId: null,
+                date: "2026-12-04",
+                payee: null,
+                narration: null,
+                reason: "NOT_CHECKED",
+              })),
+            },
+          }),
+        ],
+      };
+    const asked = unanswered.filter((id) => ids(booked).includes(id));
     if (asked.length > 0)
       return {
         errors: [
@@ -337,6 +362,56 @@ describe("rows that look like transactions in the ledger", () => {
     await waitFor(() => expect(mockToast).toHaveBeenCalled());
     expect(mockToast.mock.calls[0][0].description).toMatch(
       /^1 selected transaction may already be in your ledger\nThe list shows/,
+    );
+  });
+});
+
+describe("rows that the ledger could not be checked for", () => {
+  it("say so, and go through with the same answer", async () => {
+    const server = await openTable(["Cafe", "New"], [], { checks: false });
+    press(/^submit$/i);
+
+    const alert = await screen.findByRole("alert");
+    expect(alert).toHaveTextContent(
+      /^2 selected transactions may already be in your ledgerNothing was submitted, because your ledger could not be checked/,
+    );
+    // Nothing is compared that nobody has found.
+    expect(alert).not.toHaveTextContent(/looks like/i);
+    for (const name of ["Cafe", "New"]) {
+      expect(rowOf(name)).toHaveTextContent("Not checked against your ledger");
+      expect(rowOf(name)).not.toHaveTextContent(/looks like/i);
+    }
+
+    press(/submit anyway/i);
+    await waitFor(() => expect(server.written).toEqual(ids(["Cafe", "New"])));
+  });
+
+  it("are checked when they are submitted again", async () => {
+    const server = await openTable(["Cafe", "New"], ["Cafe"], {
+      checks: false,
+    });
+    press(/^submit$/i);
+    await screen.findByRole("alert");
+
+    server.checks = true;
+    press(/^submit$/i);
+
+    await waitFor(() =>
+      expect(rowOf("Cafe")).toHaveTextContent(/Looks like Booked before/),
+    );
+    expect(rowOf("New")).not.toHaveTextContent(/Not checked/);
+    expect(screen.getByRole("alert")).not.toHaveTextContent(/not be checked/);
+    expect(server.written).toEqual([]);
+  });
+
+  it("are told of in a toast after the reader has left", async () => {
+    const server = await openTable(["Cafe"], [], { checks: false });
+    press(/^submit$/i);
+    server.unmount();
+
+    await waitFor(() => expect(mockToast).toHaveBeenCalled());
+    expect(mockToast.mock.calls[0][0].description).toMatch(
+      /^1 selected transaction may already be in your ledger\nNothing was submitted/,
     );
   });
 });

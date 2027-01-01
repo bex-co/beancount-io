@@ -1298,7 +1298,10 @@ row with its entry in `possibleDuplicates`: REST in `error.metadata`, GraphQL in
 extensions, MCP in its error envelope. The caller shows the user both, discards the
 rows that are the same, and sends the others again with `allowDuplicate: true` on
 each, which MCP also takes as `allow_duplicate`. The answer is per row, so that no row
-passes which nobody was asked about. Pinned by
+passes which nobody was asked about. Where a query gives no answer, as on a ledger that
+BQL cannot read, the journal is asked for the same entries; where that fails too, each
+row without an answer is refused in the same way, with `reason: "NOT_CHECKED"` in place
+of an entry (w31-routine/781), and `allowDuplicate: true` imports it. Pinned by
 `bank-connected-anew-parity.integration.test.ts`.
 
 A sync passes over no transaction because it does not know the account

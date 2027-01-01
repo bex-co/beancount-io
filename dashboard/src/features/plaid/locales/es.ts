@@ -1285,6 +1285,17 @@ const esPlaid: Record<string, TranslationEntry> = {
     description:
       "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
   },
+  "plaid.transactionReview.duplicates.notCheckedDescription": {
+    message:
+      "No se ha enviado nada porque no se pudo comprobar tu libro mayor. Vuelve a enviar dentro de un momento. Si envías de todos modos, lo que ya esté en tu libro mayor se contará dos veces.",
+    description:
+      "What the question beside Submit says when the ledger did not answer whether it has the selected bank rows, in place of plaid.transactionReview.duplicates.description. Submit again is the ordinary Submit button, and submit anyway is the button plaid.transactionReview.duplicates.submitAnyway",
+  },
+  "plaid.transactionReview.duplicates.notChecked": {
+    message: "Sin comprobar en tu libro mayor",
+    description:
+      "Mark on a bank row (a transaction) of which the ledger did not say whether it has it, in place of plaid.transactionReview.duplicates.like",
+  },
   "plaid.institutionNotFound": {
     message: "Institución no encontrada",
     description: "Empty state when a Plaid institution is unavailable",

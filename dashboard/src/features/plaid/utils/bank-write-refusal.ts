@@ -79,6 +79,9 @@ interface Reason {
 /** A staged row that may be in the ledger, and the entry it looks like. */
 export interface PossibleDuplicate {
   transactionId: string;
+  /** The ledger gave no answer, so no entry is known, and the date is the row's own
+   * (w31-routine/781). */
+  notChecked: boolean;
   date: string;
   /** The entry's payee, else its narration. */
   name?: string;
@@ -92,7 +95,8 @@ interface BankWriteRefusal {
    * fail again until the list is read again. */
   listOutdated: boolean;
   /** The rows that the server imports once the reader has compared each with the
-   * entry it looks like (w31-routine/779). No reason is given for them. */
+   * entry it looks like (w31-routine/779), or wants it without that, where the ledger
+   * could not be checked. No reason is given for them. */
   possibleDuplicates?: PossibleDuplicate[];
 }
 
@@ -103,13 +107,14 @@ function readPossibleDuplicates(
 ): PossibleDuplicate[] {
   if (!Array.isArray(value)) return [];
   return value.flatMap((one: Record<string, unknown> | null) => {
-    const { transactionId, date, payee, narration } = one ?? {};
+    const { transactionId, date, payee, narration, reason } = one ?? {};
     return typeof transactionId === "string" &&
       typeof date === "string" &&
       names.row(transactionId)
       ? [
           {
             transactionId,
+            notChecked: reason === "NOT_CHECKED",
             date,
             name: [payee, narration].find(
               (text): text is string => typeof text === "string" && text !== "",

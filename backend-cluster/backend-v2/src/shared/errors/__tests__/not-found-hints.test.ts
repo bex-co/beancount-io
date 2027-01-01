@@ -11,6 +11,7 @@ import {
   ALREADY_IMPORTED_HINT,
   PENDING_ALREADY_IMPORTED_HINT,
   MAY_BE_IMPORTED_HINT,
+  LEDGER_NOT_CHECKED_HINT,
   BANK_NOT_FOUND_HINT,
   LEDGER_OWNER_NOT_FOUND_HINT,
 } from "../lookup-hints";
@@ -198,6 +199,11 @@ describe("shared lookup hints name each surface's own read (w31-routine/409)", (
         "Mutation.submitPlaidTransactionsToLedger",
         "Mutation.deletePlaidTransactions",
       ],
+    ],
+    [
+      "LEDGER_NOT_CHECKED_HINT",
+      LEDGER_NOT_CHECKED_HINT,
+      ["Mutation.submitPlaidTransactionsToLedger"],
     ],
   ])("%s", (_name, hint, verbs) => {
     for (const verb of verbs) {

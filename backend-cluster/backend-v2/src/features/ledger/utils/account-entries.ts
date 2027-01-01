@@ -2,6 +2,7 @@ import {
   DirectiveType,
   JournalOpenPublic,
   JournalClosePublic,
+  JournalTransactionPublic,
   FavaApiClient,
   FavaApiError,
   rethrowFavaError,
@@ -10,14 +11,26 @@ import {
 
 const PAGE_SIZE = 1000;
 
+/** The journal's own filters, as the ledger service reads them. */
+interface JournalFilters {
+  account?: string;
+  filter?: string;
+  time?: string;
+}
+
 async function fetchAllByDirectiveType<T>(
   client: FavaApiClient,
   owner: string,
   repoName: string,
-  directiveType: DirectiveType.Open | DirectiveType.Close,
+  directiveType:
+    | DirectiveType.Open
+    | DirectiveType.Close
+    | DirectiveType.Transaction,
+  filters: JournalFilters = {},
 ): Promise<T[]> {
   const { items, total } = await unwrapFavaResponse(
     client.journal.getJournal(owner, repoName, {
+      ...filters,
       directive_types: [directiveType],
       limit: PAGE_SIZE,
       offset: 0,
@@ -35,6 +48,7 @@ async function fetchAllByDirectiveType<T>(
     Array.from({ length: remainingPages }, (_, i) =>
       unwrapFavaResponse(
         client.journal.getJournal(owner, repoName, {
+          ...filters,
           directive_types: [directiveType],
           limit: PAGE_SIZE,
           offset: (i + 1) * PAGE_SIZE,
@@ -74,6 +88,21 @@ export async function getAllCloseEntries(
     owner,
     repoName,
     DirectiveType.Close,
+  );
+}
+
+export async function getTransactionEntries(
+  client: FavaApiClient,
+  owner: string,
+  repoName: string,
+  filters: JournalFilters,
+): Promise<JournalTransactionPublic[]> {
+  return fetchAllByDirectiveType<JournalTransactionPublic>(
+    client,
+    owner,
+    repoName,
+    DirectiveType.Transaction,
+    filters,
   );
 }
 

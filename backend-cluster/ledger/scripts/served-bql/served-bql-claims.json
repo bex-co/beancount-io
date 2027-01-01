@@ -35,6 +35,15 @@
   ],
   "bankImportLookup": "SELECT DISTINCT entry_meta('import-id') WHERE entry_meta('import-id') IN ('plaid:held', 'plaid:new')",
   "bankImportLookalikes": "SELECT id, date, payee, narration, account, number, currency, entry_meta('import-id'), entry_meta('import-id-2') WHERE account IN ('Assets:Bank:Checking', 'Assets:银行') AND date >= 2026-06-04 AND date <= 2026-06-06",
+  "bankImportJournal": {
+    "imported": {
+      "filter": "import-id:\"^plaid:\""
+    },
+    "lookalikes": {
+      "account": "Assets:Bank:Checking",
+      "time": "2026-06-04 - 2026-06-06"
+    }
+  },
   "holdings": {
     "lots": "SELECT account, currency, cost_currency, cost_number, cost_date, cost_label, units(sum(position)) AS units, cost(sum(position)) AS book_value GROUP BY account, currency, cost_currency, cost_number, cost_date, cost_label ORDER BY account, currency, cost_currency, cost_number, cost_date, cost_label",
     "prices": "SELECT date, currency, amount, currency(amount) AS quote FROM prices ORDER BY date",

@@ -1508,8 +1508,14 @@ id, `date`, `payee` and `narration`, `null` where it has none. Show the user bot
 discard the rows that are the same. For the others, send the import again
 with `allowDuplicate: true` on each: one answer can cover many rows, and a row
 without it is asked about again. It does not import a row whose own id, or whose
-pending version, is in the ledger. While the ledger does not answer, a row that only
-looks like an entry is imported without the question.
+pending version, is in the ledger.
+
+A ledger that BQL cannot read, or that fails to answer a query once, is checked by its
+journal (w31-routine/781). When that gives no answer either, every row without
+`allowDuplicate: true` is refused with `BAD_USER_INPUT` and listed in
+`possibleDuplicates` with `reason: "NOT_CHECKED"`, its own `date` and no entry. Send
+the same import again. If it still cannot be checked, tell the user so, and import the
+rows with `allowDuplicate: true` once they want that.
 
 Two imports, or an import and another write, at once both land. When another
 write commits between the import's read of the ledger and its commit, the

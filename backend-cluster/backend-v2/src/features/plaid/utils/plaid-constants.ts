@@ -50,6 +50,9 @@ export function importedTransactionsQuery(transactionIds: string[]): string {
   return `SELECT DISTINCT entry_meta('import-id') WHERE entry_meta('import-id') IN (${ids})`;
 }
 
+/** Lists in a journal what `importedTransactionsQuery` asks about, and all its like. */
+export const IMPORTED_ENTRIES = { filter: `import-id:"^${plaidImportId("")}"` };
+
 /**
  * Asks a ledger what it holds on these accounts from one day to another, for
  * `readBookedPosting` (w31-routine/779). `id` is the same for each posting of an
@@ -65,3 +68,9 @@ export function bankPostingsQuery(
   const names = accounts.map((account) => `'${account}'`).join(", ");
   return `SELECT id, date, payee, narration, account, number, currency, entry_meta('import-id'), entry_meta('import-id-2') WHERE account IN (${names}) AND date >= ${from} AND date <= ${to}`;
 }
+
+/** Lists in a journal what `bankPostingsQuery` asks for, of one account and those under it. */
+export const bankEntries = (account: string, from: string, to: string) => ({
+  account,
+  time: `${from} - ${to}`,
+});

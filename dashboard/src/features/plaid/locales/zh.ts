@@ -995,6 +995,17 @@ const zhPlaid: Record<string, TranslationEntry> = {
     description:
       "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
   },
+  "plaid.transactionReview.duplicates.notCheckedDescription": {
+    message:
+      "由于无法核对你的账本，未提交任何交易。请稍后再次提交。如果仍然提交，已在账本中的交易会被重复计算。",
+    description:
+      "What the question beside Submit says when the ledger did not answer whether it has the selected bank rows, in place of plaid.transactionReview.duplicates.description. Submit again is the ordinary Submit button, and submit anyway is the button plaid.transactionReview.duplicates.submitAnyway",
+  },
+  "plaid.transactionReview.duplicates.notChecked": {
+    message: "未与你的账本核对",
+    description:
+      "Mark on a bank row (a transaction) of which the ledger did not say whether it has it, in place of plaid.transactionReview.duplicates.like",
+  },
   "plaid.institutionNotFound": {
     message: "未找到机构",
     description: "Empty state when a Plaid institution is unavailable",

@@ -208,8 +208,8 @@ export function TransactionReviewTable({
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteFailure, setDeleteFailure] = useState<string | null>(null);
   /** The rows that the server has asked about, by `transactionId`, each with the
-   * entry it looks like (w31-routine/779). Nothing is asked again of a row that
-   * the reader sends all the same. */
+   * entry it looks like, if the ledger was checked (w31-routine/779). Nothing is
+   * asked again of a row that the reader sends all the same. */
   const [lookalikes, setLookalikes] = useState<
     ReadonlyMap<string, PossibleDuplicate>
   >(new Map());
@@ -503,6 +503,17 @@ export function TransactionReviewTable({
     }
   };
 
+  /** What to do about rows that may be in the ledger: compare them, or submit
+   * again where the ledger could not be checked (w31-routine/781). */
+  const duplicatesAdvice = (rows: readonly PossibleDuplicate[]) => [
+    ...(rows.some(({ notChecked }) => !notChecked)
+      ? [t("plaid.transactionReview.duplicates.description")]
+      : []),
+    ...(rows.some(({ notChecked }) => notChecked)
+      ? [t("plaid.transactionReview.duplicates.notCheckedDescription")]
+      : []),
+  ];
+
   /** Submits the selected rows, or `only` some of them. `allowDuplicates`: also
    * those that look like an entry, as far as the reader has been shown which. */
   const handleSubmit = ({
@@ -603,7 +614,7 @@ export function TransactionReviewTable({
             t("plaid.transactionReview.duplicates.title", {
               count: possibleDuplicates.length,
             }),
-            t("plaid.transactionReview.duplicates.description"),
+            ...duplicatesAdvice(possibleDuplicates),
           ];
           reportAfterLeaving(
             SUBMIT_FAILURE.title,
@@ -1174,7 +1185,13 @@ export function TransactionReviewTable({
               })}
             </AlertTitle>
             <AlertDescription>
-              <p>{t("plaid.transactionReview.duplicates.description")}</p>
+              {duplicatesAdvice(
+                selectedLookalikes.flatMap(
+                  (tx) => lookalikes.get(tx.transactionId) ?? [],
+                ),
+              ).map((advice) => (
+                <p key={advice}>{advice}</p>
+              ))}
               <div className="mt-2 flex flex-wrap gap-2">
                 {selectedOthers.size > 0 && (
                   <Button
@@ -1378,9 +1395,11 @@ export function TransactionReviewTable({
                       )}
                       {lookalike && (
                         <div className="text-xs text-amber-700 dark:text-amber-400">
-                          {t("plaid.transactionReview.duplicates.like", {
-                            transaction: `${lookalike.name ?? merchant} (${formatDate(lookalike.date)})`,
-                          })}
+                          {lookalike.notChecked
+                            ? t("plaid.transactionReview.duplicates.notChecked")
+                            : t("plaid.transactionReview.duplicates.like", {
+                                transaction: `${lookalike.name ?? merchant} (${formatDate(lookalike.date)})`,
+                              })}
                         </div>
                       )}
                     </TableCell>

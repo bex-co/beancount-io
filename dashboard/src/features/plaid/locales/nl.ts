@@ -1149,6 +1149,17 @@ const nlPlaid: Record<string, TranslationEntry> = {
     description:
       "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
   },
+  "plaid.transactionReview.duplicates.notCheckedDescription": {
+    message:
+      "Er is niets ingediend, omdat je grootboek niet kon worden gecontroleerd. Dien over een ogenblik opnieuw in. Als je toch indient, telt dubbel wat al in je grootboek staat.",
+    description:
+      "What the question beside Submit says when the ledger did not answer whether it has the selected bank rows, in place of plaid.transactionReview.duplicates.description. Submit again is the ordinary Submit button, and submit anyway is the button plaid.transactionReview.duplicates.submitAnyway",
+  },
+  "plaid.transactionReview.duplicates.notChecked": {
+    message: "Niet gecontroleerd in je grootboek",
+    description:
+      "Mark on a bank row (a transaction) of which the ledger did not say whether it has it, in place of plaid.transactionReview.duplicates.like",
+  },
   "plaid.institutionNotFound": {
     message: "Instelling niet gevonden",
     description: "Empty state when a Plaid institution is unavailable",

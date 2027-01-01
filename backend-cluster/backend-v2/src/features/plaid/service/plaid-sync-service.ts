@@ -1,5 +1,6 @@
 import {
   ALREADY_IMPORTED_HINT,
+  LEDGER_NOT_CHECKED_HINT,
   MAY_BE_IMPORTED_HINT,
   PENDING_ALREADY_IMPORTED_HINT,
 } from "@/shared/errors/lookup-hints";
@@ -44,6 +45,7 @@ import {
   buildBeancountTransaction,
 } from "../utils/plaid-mapper";
 import { stagedRowCurrency } from "../utils/bank-currency";
+import { importIdsInLedger } from "../utils/booked-entries";
 import { isoDay, lookalikesInLedger } from "../utils/lookalike-entries";
 import { resumeWarnedBank } from "../utils/bank-warning";
 import { syncAccounts } from "../utils/sync-accounts";
@@ -72,10 +74,7 @@ import {
   assertValidBankTransactionSubmission,
   type BankTransactionSubmissionInput,
 } from "../utils/assert-bank-account";
-import {
-  importedTransactionsQuery,
-  plaidImportId,
-} from "../utils/plaid-constants";
+import { plaidImportId } from "../utils/plaid-constants";
 import type {
   BeancountTransaction,
   PlaidApiTransaction,
@@ -1259,10 +1258,12 @@ export class PlaidSyncService implements IPlaidSyncService {
    * sends the history again under new ids (w31-routine/779). The answer to both is
    * `allowDuplicate` on the row, or to discard it.
    *
-   * A lookup that fails does not block a row without such a link: the staging
-   * row's `syncedToLedger` flag stays the primary guard (w5/941). A row with
-   * one has no such guard, because the flag is on another row, or went with the
-   * pending row in the sync that staged this one, so it waits for an answer.
+   * When the ledger says neither by BQL nor by its journal what it holds, the caller
+   * is asked too, and the same answer imports the row (w31-routine/781): no ledger is
+   * shut out of importing, and the staging row's `syncedToLedger` flag stays the
+   * primary guard (w5/941). A row that names an earlier one has no such guard, because
+   * the flag is on another row, or went with the pending row in the sync that staged
+   * this one, so it waits for the ledger.
    */
   private async assertNotAlreadyImported(
     client: Awaited<ReturnType<IFavaClientFactory["getPublicApiClient"]>>,
@@ -1276,11 +1277,10 @@ export class PlaidSyncService implements IPlaidSyncService {
     const unsynced = transactions.filter((tx) => !tx.syncedToLedger);
     const isAsked = (tx: PlaidTransaction) =>
       !inputs.get(tx.transactionId)?.allowDuplicate;
+    const ledger = { client, owner, repo };
     const [held, lookalikes] = await Promise.all([
-      this.importIdsInLedger(
-        client,
-        owner,
-        repo,
+      importIdsInLedger(
+        ledger,
         unsynced.flatMap((tx) => [
           tx.transactionId,
           ...(tx.pendingTransactionId ? [tx.pendingTransactionId] : []),
@@ -1288,7 +1288,8 @@ export class PlaidSyncService implements IPlaidSyncService {
         ]),
       ),
       lookalikesInLedger(
-        { models: this.models, db: this.db, client, owner, repo },
+        { models: this.models, db: this.db },
+        ledger,
         unsynced.filter(isAsked),
         inputs,
         accounts,
@@ -1328,14 +1329,21 @@ export class PlaidSyncService implements IPlaidSyncService {
           (other && other.createdAt > tx.createdAt))
       );
     });
-    const alike = unsynced.filter(
+    const unnamed = unsynced.filter(
       (tx) =>
         isAsked(tx) &&
-        lookalikes.has(tx.transactionId) &&
         !isHeld(tx.transactionId) &&
         !isHeld(tx.pendingTransactionId) &&
         !maybeBooked.includes(tx),
     );
+    const alike = unnamed.filter((tx) => lookalikes?.has(tx.transactionId));
+    // A posted row whose pending one was not looked up waits for the ledger, as above.
+    const notChecked =
+      held && lookalikes
+        ? []
+        : unnamed.filter(
+            (tx) => !alike.includes(tx) && (held || !tx.pendingTransactionId),
+          );
 
     // The dashboard recognizes each sentence by its words, and tells them
     // apart by the ". " between them (`bank-write-refusal.ts`).
@@ -1383,6 +1391,15 @@ export class PlaidSyncService implements IPlaidSyncService {
             : "may be the same as ones that the bank sent under other ids, or that were entered by other means, which are in the ledger; compare each pair, and delete the staged rows that are the same"),
       );
     }
+    if (notChecked.length > 0) {
+      // In those words again, for the same dashboard.
+      refusals.push(
+        `${nameBookedRows(notChecked)} ` +
+          (notChecked.length === 1
+            ? "may be the same as one that the bank sent under another id, or that was entered by other means: the ledger could not be checked for it, so look for it there, and delete the staged row if you find it"
+            : "may be the same as ones that the bank sent under other ids, or that were entered by other means: the ledger could not be checked for them, so look for each there, and delete the staged rows that you find"),
+      );
+    }
     if (refusals.length === 0) return;
     const possibleDuplicates = [
       ...maybeBooked.map((tx) => {
@@ -1397,7 +1414,7 @@ export class PlaidSyncService implements IPlaidSyncService {
         };
       }),
       ...alike.map((tx) => {
-        const { importIds, date, payee, narration } = lookalikes.get(
+        const { importIds, date, payee, narration } = lookalikes!.get(
           tx.transactionId,
         )!;
         return {
@@ -1408,6 +1425,15 @@ export class PlaidSyncService implements IPlaidSyncService {
           narration,
         };
       }),
+      // No entry is known. A dashboard from before `reason` needs a date.
+      ...notChecked.map((tx) => ({
+        transactionId: tx.transactionId,
+        importId: null,
+        date: isoDay(tx.date),
+        payee: null,
+        narration: null,
+        reason: "NOT_CHECKED",
+      })),
     ];
     throw new BadUserInputError(
       refusals.join(". "),
@@ -1415,42 +1441,13 @@ export class PlaidSyncService implements IPlaidSyncService {
       [
         ...(synced.length + inLedger.length > 0 ? [ALREADY_IMPORTED_HINT] : []),
         ...(pendingInLedger.length > 0 ? [PENDING_ALREADY_IMPORTED_HINT] : []),
-        ...(possibleDuplicates.length > 0 ? [MAY_BE_IMPORTED_HINT] : []),
+        ...(maybeBooked.length + alike.length > 0
+          ? [MAY_BE_IMPORTED_HINT]
+          : []),
+        ...(notChecked.length > 0 ? [LEDGER_NOT_CHECKED_HINT] : []),
       ].join(" "),
       possibleDuplicates.length > 0 ? { possibleDuplicates } : undefined,
     );
-  }
-
-  /**
-   * Which of these transactions' `import-id` values the ledger holds, or null
-   * when it gave no answer, which is logged.
-   */
-  private async importIdsInLedger(
-    client: Awaited<ReturnType<IFavaClientFactory["getPublicApiClient"]>>,
-    owner: string,
-    repo: string,
-    transactionIds: string[],
-  ): Promise<ReadonlySet<string> | null> {
-    // Only ids that are safe inside a BQL string literal are looked up.
-    const known = transactionIds.filter((id) => /^[A-Za-z0-9_-]+$/.test(id));
-    if (known.length === 0) return new Set();
-    try {
-      const response = await client.shell.queryShellPost(owner, repo, {
-        query: importedTransactionsQuery(known),
-      });
-      const result = response.data?.data?.result;
-      if (result && "rows" in result) {
-        return new Set((result.rows as unknown[][]).map(([id]) => String(id)));
-      }
-      throw new Error("The import-id query returned no table");
-    } catch (error) {
-      syncLogger.warn("Could not check the ledger for existing import-ids", {
-        ledgerOwner: owner,
-        ledgerName: repo,
-        error: error instanceof Error ? error.message : String(error),
-      });
-      return null;
-    }
   }
 
   async deleteTransactions(

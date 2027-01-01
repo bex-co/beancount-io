@@ -1140,6 +1140,17 @@ const enPlaid: Record<string, TranslationEntry> = {
     description:
       "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
   },
+  "plaid.transactionReview.duplicates.notCheckedDescription": {
+    message:
+      "Nothing was submitted, because your ledger could not be checked. Submit again in a moment. If you submit anyway, whatever is in your ledger already will count twice.",
+    description:
+      "What the question beside Submit says when the ledger did not answer whether it has the selected bank rows, in place of plaid.transactionReview.duplicates.description. Submit again is the ordinary Submit button, and submit anyway is the button plaid.transactionReview.duplicates.submitAnyway",
+  },
+  "plaid.transactionReview.duplicates.notChecked": {
+    message: "Not checked against your ledger",
+    description:
+      "Mark on a bank row (a transaction) of which the ledger did not say whether it has it, in place of plaid.transactionReview.duplicates.like",
+  },
   "plaid.institutionNotFound": {
     message: "Institution not found",
     description: "Empty state when a Plaid institution is unavailable",

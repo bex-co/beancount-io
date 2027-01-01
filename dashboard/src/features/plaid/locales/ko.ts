@@ -1004,6 +1004,17 @@ const koPlaid: Record<string, TranslationEntry> = {
     description:
       "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
   },
+  "plaid.transactionReview.duplicates.notCheckedDescription": {
+    message:
+      "원장을 확인할 수 없어 아무것도 제출되지 않았습니다. 잠시 후 다시 제출하세요. 그래도 제출하면 이미 원장에 있는 거래는 두 번 계산됩니다.",
+    description:
+      "What the question beside Submit says when the ledger did not answer whether it has the selected bank rows, in place of plaid.transactionReview.duplicates.description. Submit again is the ordinary Submit button, and submit anyway is the button plaid.transactionReview.duplicates.submitAnyway",
+  },
+  "plaid.transactionReview.duplicates.notChecked": {
+    message: "원장과 대조하지 못함",
+    description:
+      "Mark on a bank row (a transaction) of which the ledger did not say whether it has it, in place of plaid.transactionReview.duplicates.like",
+  },
   "plaid.institutionNotFound": {
     message: "기관을 찾을 수 없습니다",
     description: "Empty state when a Plaid institution is unavailable",

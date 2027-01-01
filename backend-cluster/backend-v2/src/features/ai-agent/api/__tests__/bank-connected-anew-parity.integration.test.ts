@@ -31,7 +31,10 @@ import { assembleMcpRegistry } from "@/server/api/composition-root";
 import type { Identity } from "@/server/api/identity";
 import { formatError } from "@/server/graphql/format-error";
 import { startV1TestServer } from "@/server/rest/__tests__/v1-test-server";
-import { MAY_BE_IMPORTED_HINT } from "@/shared/errors/lookup-hints";
+import {
+  LEDGER_NOT_CHECKED_HINT,
+  MAY_BE_IMPORTED_HINT,
+} from "@/shared/errors/lookup-hints";
 import type { McpRequestContext } from "../mcp-context";
 
 /**
@@ -145,9 +148,12 @@ const entry = (
 });
 
 async function fixture() {
-  /** What the ledger holds, and whether it says so. */
+  /** What the ledger holds, and whether it says so: to a query, and in its journal. */
   const entries: Entry[] = [];
-  const ledger = { answers: true };
+  const ledger = {
+    answers: true as boolean | "ids" | "postings",
+    lists: false,
+  };
   /** The bank as Plaid has it at present. A connection gives the accounts new ids. */
   const plaid = { connection: 0, update: {} as Update };
 
@@ -156,9 +162,10 @@ async function fixture() {
     _repo: string,
     { query: bql }: { query: string },
   ) => {
-    if (!ledger.answers) throw new Error("the ledger did not answer");
     const named = [...bql.matchAll(/'([^']+)'/g)].map(([, name]) => name);
     const [from, to] = bql.match(/\d{4}-\d\d-\d\d/g) ?? [];
+    if (![true, from ? "postings" : "ids"].includes(ledger.answers))
+      throw new Error("the ledger did not answer");
     const rows = from
       ? entries.flatMap(({ date, payee, narration, meta, postings }, id) =>
           postings
@@ -184,6 +191,35 @@ async function fixture() {
             : [],
         );
     return { data: { success: true, data: { result: { types: [], rows } } } };
+  };
+  /** The journal as the ledger service filters it: newest first, in pages. */
+  const getJournal = async (
+    _owner: string,
+    _repo: string,
+    page: Record<"limit" | "offset", number> &
+      Partial<Record<"account" | "time" | "filter", string>>,
+  ) => {
+    if (!ledger.lists) throw new Error("the ledger did not list its entries");
+    const [from, to] = page.time?.split(" - ") ?? [];
+    const under = (account: string) =>
+      `${account}:`.startsWith(`${page.account}:`);
+    const found = entries
+      .map((item, id) => ({
+        meta: null,
+        ...item,
+        payee: item.payee || null,
+        entry_hash: `hash-${id}`,
+      }))
+      .filter(
+        ({ date, meta, postings }) =>
+          (!from || (date >= from && date <= to)) &&
+          (!page.account || postings.some(({ account }) => under(account))) &&
+          (page.filter !== 'import-id:"^plaid:"' ||
+            meta?.["import-id"]?.startsWith("plaid:")),
+      )
+      .reverse();
+    const items = found.slice(page.offset, page.offset + page.limit);
+    return { data: { success: true, data: { items, total: found.length } } };
   };
   const layers = {
     database: {
@@ -254,6 +290,7 @@ async function fixture() {
             getLedgerFile: async () => ({ data: { success: true, data: {} } }),
           },
           shell: { queryShellPost },
+          journal: { getJournal },
           entries: {
             addBulkEntries: async (
               _owner: string,
@@ -561,9 +598,120 @@ describe("a bank that was disconnected and connected anew", () => {
     expect(namedIn(answer)).toEqual([]);
   });
 
-  it("imports without a mark while the ledger does not answer", async () => {
+  // w31-routine/781. Until then it was imported, and nothing said so.
+  it.each(SURFACES)(
+    "asks on %s about each row while the ledger cannot be checked, and takes the same answer",
+    async (surface) => {
+      f.ledger.answers = false;
+      for (const dryRun of [true, false])
+        expect(await f.importOn[surface](rowsOf(ALL), dryRun)).toMatchObject({
+          code: "BAD_USER_INPUT",
+          // In the words that an older dashboard recognizes, as above.
+          message:
+            'Transactions "new-sushi", "fresh", "new-rent" may be the same as ones that the bank sent under other ids, or that were entered by other means: the ledger could not be checked for them, so look for each there, and delete the staged rows that you find',
+          hint: LEDGER_NOT_CHECKED_HINT,
+          possibleDuplicates: [
+            ["new-sushi", "2026-12-20"],
+            ["fresh", "2026-12-29"],
+            ["new-rent", "2026-12-01"],
+          ].map(([transactionId, date]) => ({
+            transactionId,
+            importId: null,
+            date,
+            payee: null,
+            narration: null,
+            reason: "NOT_CHECKED",
+          })),
+        });
+      expect(f.entries).toHaveLength(2);
+
+      expect(await f.importOn[surface](anyway(ALL))).toBe("ok");
+      expect(f.entries).toHaveLength(5);
+    },
+  );
+
+  it.each(SURFACES)(
+    "checks on %s with the journal of a ledger that no query can read",
+    async (surface) => {
+      Object.assign(f.ledger, { answers: false, lists: true });
+      for (const dryRun of [true, false])
+        expect(await f.importOn[surface](rowsOf(ALL), dryRun)).toMatchObject({
+          code: "BAD_USER_INPUT",
+          hint: MAY_BE_IMPORTED_HINT,
+          possibleDuplicates: [
+            {
+              transactionId: "new-sushi",
+              importId: "plaid:old-sushi",
+              date: "2026-12-20",
+              payee: "Sushi Place",
+              narration: "TST* SUSHI PLACE",
+            },
+            { transactionId: "new-rent", importId: "plaid:old-rent" },
+          ],
+        });
+      expect(f.entries).toHaveLength(2);
+
+      // Nobody is asked about a row that the ledger does not have.
+      expect(await f.importOn[surface](rowsOf(["fresh"]))).toBe("ok");
+      // Nor is one booked twice whose id the ledger has, whatever the answer.
+      await db.update(plaidTransactions).set({ syncedToLedger: false });
+      expect(await f.importOn[surface](anyway(["fresh"]))).toMatchObject({
+        message: expect.stringMatching(/^Transaction fresh is already in the/),
+      });
+      expect(f.entries).toHaveLength(3);
+    },
+  );
+
+  it.each([
+    ["the import ids", "postings", ["old-sushi", null, "old-rent"]],
+    ["the postings", "ids", [null, null, null]],
+  ] as const)(
+    "asks about each row once while only %s cannot be read",
+    async (_what, answers, found) => {
+      f.ledger.answers = answers;
+      const answer = await f.importOn.rest(rowsOf(ALL));
+      const { possibleDuplicates } = answer as Refusal;
+      expect(
+        new Map(
+          (possibleDuplicates as Record<string, string | null>[]).map(
+            ({ transactionId, importId }) => [transactionId, importId],
+          ),
+        ),
+      ).toEqual(
+        new Map(ALL.map((id, i) => [id, found[i] && `plaid:${found[i]}`])),
+      );
+      expect(possibleDuplicates).toHaveLength(3);
+      expect(f.entries).toHaveLength(2);
+    },
+  );
+
+  it("asks nothing about a row whose own id is found while the postings cannot be read", async () => {
+    expect(await f.importOn.rest(rowsOf(["fresh"]))).toBe("ok");
+    await db.update(plaidTransactions).set({ syncedToLedger: false });
+    f.ledger.answers = "ids";
+    const answer = await f.importOn.rest(rowsOf(["fresh", "new-sushi"]));
+    expect(answer).toMatchObject({
+      message: expect.stringMatching(/^Transaction fresh is already in the/),
+    });
+    expect(namedIn(answer)).toEqual(["new-sushi"]);
+  });
+
+  it("names a row that is booked beside those that could not be checked", async () => {
+    expect(await f.importOn.rest(rowsOf(["fresh"]))).toBe("ok");
+    // No answer imports this one before the ledger does (w31-routine/675).
+    await f.sync({
+      added: [{ transactionId: "posted", pendingTransactionId: "pend" }],
+    });
     f.ledger.answers = false;
-    expect(await f.importOn.mcp(rowsOf(["new-sushi"]))).toBe("ok");
+    const answer = await f.importOn.rest(
+      rowsOf(["fresh", "new-sushi", "posted"]),
+    );
+    expect(answer).toMatchObject({
+      message: expect.stringMatching(
+        /^Transaction fresh already synced to ledger\. Transaction new-sushi may be the same as one that the bank sent under another id\b/,
+      ),
+    });
+    expect(namedIn(answer)).toEqual(["new-sushi"]);
   });
 
   it("goes by the source account that the row is booked on", async () => {
@@ -764,6 +912,32 @@ describe("an entry that looks like a staged row", () => {
       code: "SERVICE_UNAVAILABLE",
     });
     expect(await f.importOn.mcp(anyway(["again"]))).toBe("ok");
+  });
+
+  // w31-routine/675, on a ledger that no query can read.
+  it("is found by a posted row's pending id in the journal, and such a row waits for one of the two", async () => {
+    await f.sync({
+      added: [{ transactionId: "pend", date: "2026-12-21", isPending: true }],
+    });
+    expect(await f.importOn.mcp(rowsOf(["pend"]))).toBe("ok");
+    const posted = { amount: 48, date: "2026-12-22" };
+    await f.sync({
+      removed: ["pend"],
+      added: [
+        { ...posted, transactionId: "post", pendingTransactionId: "pend" },
+        { ...posted, transactionId: "free", pendingTransactionId: "never" },
+      ],
+    });
+    f.ledger.answers = false;
+    for (const rows of [rowsOf(["row", "post"]), anyway(["free"])])
+      expect(await f.importOn.mcp(rows)).toMatchObject({
+        code: "SERVICE_UNAVAILABLE",
+      });
+    f.ledger.lists = true;
+    expect(await f.importOn.mcp(anyway(["post"]))).toMatchObject({
+      message: expect.stringMatching(/^Transaction post is the posted version/),
+    });
+    expect(await f.importOn.mcp(rowsOf(["free"]))).toBe("ok");
   });
 
   it("is none when it is the pending version of another row", async () => {

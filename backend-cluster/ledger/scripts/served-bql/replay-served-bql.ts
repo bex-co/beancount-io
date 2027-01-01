@@ -20,13 +20,16 @@
  * tests mock the answers. `bankImportLookup` is what a hosted bank import asks
  * before it writes, and it has to find the entry an earlier import wrote
  * (w2/146). `bankImportLookalikes` is how it finds the entries that a staged row looks
- * like (w31-routine/779). `holdings` and `accountEntryCounts` are what the hosted holdings and
+ * like (w31-routine/779). `bankImportJournal` is what it asks the journal where BQL gives
+ * no answer, and has to find the same (w31-routine/781). `holdings` and `accountEntryCounts` are what the hosted holdings and
  * account list are built from.
  */
-import { deepStrictEqual } from "node:assert";
+import { deepStrictEqual, rejects } from "node:assert";
 import { readFileSync } from "node:fs";
 import { join } from "node:path";
+import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { LedgerShellService } from "@/features/ledger/service/ledger-shell-service";
+import { DirectiveType } from "@/foundation/ledger-api-types";
 import { singleFileRepoFactory } from "../single-file-repo";
 
 type Claims = {
@@ -36,6 +39,7 @@ type Claims = {
   queries: string[];
   bankImportLookup: string;
   bankImportLookalikes: string;
+  bankImportJournal: Record<"imported" | "lookalikes", object>;
   holdings: { lots: string; prices: string; priceCurrencies: string };
   accountEntryCounts: string;
 };
@@ -155,6 +159,28 @@ const BANK_LOOKALIKES_LEDGER = `2026-01-01 open Assets:Bank:Checking USD
 2026-06-07 * "The day after"
   Assets:Bank:Checking  -1.00 USD
   Expenses:Food
+`;
+
+/**
+ * BQL reads a copy of these entries, which the engine refuses: the sale took the
+ * average of the whole purchase, of which the plugin then leaves a third by that day.
+ */
+const UNREADABLE_BY_BQL = `plugin "fava.plugins.amortize_over"
+2026-01-01 open Assets:Broker "AVERAGE"
+
+2026-02-01 * "spread"
+  amortize_months: 3
+  Assets:Broker  6 ACME {20.00 USD}
+  Assets:Bank:Checking
+
+2026-02-02 * "buy"
+  Assets:Broker  4 ACME {30.00 USD}
+  Assets:Bank:Checking
+
+2026-02-03 * "sell"
+  Assets:Broker  -2 ACME {}
+  Assets:Bank:Checking
+
 `;
 
 /**
@@ -358,6 +384,66 @@ async function verifyHoldingsReads({
   ]);
 }
 
+/** A bank import's two questions to the journal find what its queries do, BQL or not. */
+async function verifyBankImportByJournal({
+  bankImportLookalikes,
+  bankImportJournal,
+}: Claims): Promise<void> {
+  const unreadable = UNREADABLE_BY_BQL + BANK_LOOKALIKES_LEDGER;
+  await rejects(run(bankImportLookalikes, shellOver(unreadable)), {
+    message: /^BQL cannot read this ledger, /,
+  });
+  for (const ledger of [BANK_LOOKALIKES_LEDGER, unreadable]) {
+    const journal = new LedgerJournalService(
+      singleFileRepoFactory(ledger) as never,
+      {} as never,
+    );
+    const list = async (filters: object) => {
+      const { data } = await journal.getJournal({
+        ledgerId: "served/bql",
+        userId: undefined,
+        query: {
+          ...filters,
+          directiveTypes: [DirectiveType.Transaction],
+          limit: 1000,
+        },
+      });
+      return data as unknown as {
+        entry_hash: string;
+        date: string;
+        payee: string | null;
+        narration: string;
+        meta: Record<string, string> | null;
+        postings: { account: string; units: { number: string; currency: string } }[];
+      }[];
+    };
+    const ids = (meta: Record<string, string> | null) => [
+      meta?.["import-id"],
+      meta?.["import-id-2"],
+    ];
+    deepStrictEqual(
+      (await list(bankImportJournal.imported)).map(({ meta }) => ids(meta)),
+      [["plaid:out", "plaid:in"]],
+    );
+    // Newest first, and each entry with all of its postings.
+    const entries = await list(bankImportJournal.lookalikes);
+    deepStrictEqual(
+      entries.flatMap(({ date, payee, narration, meta, postings }) =>
+        postings
+          .filter(({ account }) => account === "Assets:Bank:Checking")
+          .map(({ units }) => [date, payee, narration, units.number, units.currency, ...ids(meta)]),
+      ),
+      [
+        ["2026-06-06", "Transfer", "", "-7000.00", "USD", "plaid:out", "plaid:in"],
+        ["2026-06-05", "Split", "", "-5.00", "USD", undefined, undefined],
+        ["2026-06-05", "Split", "", "-5.00", "USD", undefined, undefined],
+        ["2026-06-04", null, "By hand", "-3.1", "USD", undefined, undefined],
+      ],
+    );
+    deepStrictEqual(new Set(entries.map((entry) => entry.entry_hash)).size, 3);
+  }
+}
+
 /** The statement each claim stands for. */
 function statementsFor(claims: Claims): string[] {
   return [
@@ -435,6 +521,7 @@ export async function verifyServedBql(): Promise<void> {
   const entryIds = lookalikes.rows.map(([id]) => id);
   deepStrictEqual(new Set(entryIds).size, 3);
   deepStrictEqual(entryIds[1], entryIds[2]);
+  await verifyBankImportByJournal(claims);
 
   // The categorize playbook's query tells the pending import from the posted one.
   const dedup = await run(
@@ -454,6 +541,6 @@ export async function verifyServedBql(): Promise<void> {
   await verifyHoldingsReads(claims);
 
   console.log(
-    `✓ the engine runs all ${statements.length} BQL claims the MCP surface serves, the spending total is one currency, the close lists each commodity held and asserted and its business figures hold, a bank import finds what the ledger holds and what it wrote while pending, and the hosted holdings and account list read every lot, price and posting`,
+    `✓ the engine runs all ${statements.length} BQL claims the MCP surface serves, the spending total is one currency, the close lists each commodity held and asserted and its business figures hold, a bank import finds what the ledger holds, by its journal too where no query reads it, and what it wrote while pending, and the hosted holdings and account list read every lot, price and posting`,
   );
 }

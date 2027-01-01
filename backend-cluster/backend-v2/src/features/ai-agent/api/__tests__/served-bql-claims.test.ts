@@ -7,7 +7,9 @@ import {
   holdingsDetailQuery,
 } from "@/features/ledger/utils/holdings";
 import {
+  bankEntries,
   bankPostingsQuery,
+  IMPORTED_ENTRIES,
   importedTransactionsQuery,
 } from "@/features/plaid/utils/plaid-constants";
 import type { Identity } from "@/server/api/identity";
@@ -38,6 +40,7 @@ import { MCP_TOOLS } from "../mcp-tools";
  * import's for what the ledger already holds, the holdings reads, and the
  * postings per account. No client reads those, but their unit tests mock the
  * answer, and the first found nothing on a real ledger for two months (w2/146).
+ * With them go the journal filters that a bank import falls back to.
  */
 const identity: Identity = {
   userId: "usr_1",
@@ -112,6 +115,14 @@ describe("the BQL claims in the served text", () => {
       "2026-06-04",
       "2026-06-06",
     ),
+    bankImportJournal: {
+      imported: IMPORTED_ENTRIES,
+      lookalikes: bankEntries(
+        "Assets:Bank:Checking",
+        "2026-06-04",
+        "2026-06-06",
+      ),
+    },
     holdings: {
       lots: holdingsDetailQuery(),
       prices: HOLDINGS_PRICES_QUERY,

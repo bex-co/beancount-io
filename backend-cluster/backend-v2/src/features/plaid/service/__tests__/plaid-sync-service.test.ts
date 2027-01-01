@@ -191,6 +191,10 @@ describe("PlaidSyncService", () => {
     // to "nothing changed" so existing cases exercise the transaction path.
     mockPlaidClient.getAccounts.mockResolvedValue([]);
     mockPlaidAccountModel.getByItemId.mockResolvedValue([]);
+    // A ledger that answers, and holds nothing.
+    mockFavaApiClient.shell.queryShellPost.mockResolvedValue({
+      data: { data: { result: { rows: [] } } },
+    });
     mockAssertLedgerAccess.mockResolvedValue({
       permission: "write",
       ledgerOwnerId: "user_test",
@@ -817,18 +821,31 @@ describe("PlaidSyncService", () => {
         expect(mockFavaApiClient.entries.addBulkEntries).toHaveBeenCalled();
       });
 
-      it("does not block the import when the lookup fails", async () => {
+      it("asks when the lookup fails, and does not block the import", async () => {
         mockFavaApiClient.shell.queryShellPost.mockRejectedValue(
           new Error("ledger unavailable"),
         );
+        const submit = (inputs: typeof txInputs) =>
+          service.submitTransactionsToLedger(
+            systemIdentity(userId),
+            ledgerOwner,
+            ledgerName,
+            inputs,
+          );
 
-        const result = await service.submitTransactionsToLedger(
-          systemIdentity(userId),
-          ledgerOwner,
-          ledgerName,
-          txInputs,
+        await expect(submit(txInputs)).rejects.toMatchObject({
+          category: "BAD_USER_INPUT",
+          metadata: {
+            possibleDuplicates: [
+              { transactionId: "tx_1", reason: "NOT_CHECKED" },
+            ],
+          },
+        });
+        expect(mockFavaApiClient.entries.addBulkEntries).not.toHaveBeenCalled();
+
+        const result = await submit(
+          txInputs.map((input) => ({ ...input, allowDuplicate: true })),
         );
-
         expect(result.addedCount).toBe(1);
       });
     });
