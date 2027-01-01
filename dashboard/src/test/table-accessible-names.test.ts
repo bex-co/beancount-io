@@ -15,7 +15,7 @@ const SCANNED = ["features/ledger-data", "features/reports"];
 // Unnamed tables that predate this check: file → count. It may only shrink.
 const UNNAMED_ALLOWED: Record<string, number> = {
   // Print-only statement tables; each sits under its section's <h2>.
-  "features/reports/export/printable-statement.tsx": 6,
+  "features/reports/export/printable-statement.tsx": 4,
 };
 
 const RULE =

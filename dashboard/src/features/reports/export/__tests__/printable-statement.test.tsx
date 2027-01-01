@@ -368,12 +368,43 @@ describe("PrintableStatement", () => {
       .closest("section")!;
     expect(
       within(detail).getAllByText(
-        "An intentionally long account name that must wrap",
+        "Income:Consulting:An intentionally long account name that must wrap",
       ),
     ).toHaveLength(2);
     expect(within(detail).getAllByText("USD").length).toBeGreaterThan(1);
     expect(within(detail).getAllByText("VACHR").length).toBeGreaterThan(1);
     expect(within(detail).getByText("1,234.50")).toBeInTheDocument();
+  });
+
+  it("distinguishes profit-and-loss accounts sharing a last segment", () => {
+    const copy = structuredClone(document);
+    const insurance = (accountPath: string) => ({
+      accountPath,
+      label: "Insurance",
+      depth: 2,
+      rowKind: "account" as const,
+      amounts: [{ unit: "USD", rawAmount: "10.00", displayAmount: "10.00" }],
+    });
+    copy.sections[1].rows.push(
+      insurance("Expenses:Health:Insurance"),
+      insurance("Expenses:Travel:Insurance"),
+    );
+    render(<PrintableStatement document={copy} />);
+    const detail = screen
+      .getByRole("heading", {
+        name: "reports.export.supportingAccountDetail",
+      })
+      .closest("section")!;
+    expect(
+      within(detail).getByText("Expenses:Health:Insurance"),
+    ).toBeInTheDocument();
+    expect(
+      within(detail).getByText("Expenses:Travel:Insurance"),
+    ).toBeInTheDocument();
+    expect(within(detail).queryByText("Insurance")).not.toBeInTheDocument();
+    expect(
+      within(detail).getByText("Expenses:Health:Insurance").closest("bdi"),
+    ).not.toBeNull();
   });
 
   it("discloses when the ledger name stands in for the reporting entity", () => {
@@ -437,9 +468,11 @@ describe("PrintableStatement", () => {
         name: "reports.export.supportingAccountDetail",
       })
       .closest("section")!;
-    expect(within(detail).getByText("Cash")).toBeInTheDocument();
-    expect(within(detail).getByText("Loans")).toBeInTheDocument();
-    expect(within(detail).getByText("Opening-Balances")).toBeInTheDocument();
+    expect(within(detail).getByText("Assets:Cash")).toBeInTheDocument();
+    expect(within(detail).getByText("Liabilities:Loans")).toBeInTheDocument();
+    expect(
+      within(detail).getByText("Equity:Opening-Balances"),
+    ).toBeInTheDocument();
     expect(
       within(detail).getByText("reports.export.totalAssets"),
     ).toBeInTheDocument();

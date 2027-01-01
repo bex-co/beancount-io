@@ -10,6 +10,7 @@ import {
   isLikelyPlaceholderStatementIdentity,
   type StatementExportDocument,
   type StatementRow,
+  type StatementSection,
 } from "./model";
 import {
   getBalanceSheetSummaryItems,
@@ -31,6 +32,67 @@ import {
 
 function rowAmounts(row: StatementRow) {
   return row.amounts.length > 0 ? row.amounts : [null];
+}
+
+function SupportingDetail({
+  sections,
+  formatAmount,
+  rowLabel,
+  heading,
+  accountColumn,
+  unit,
+  amount,
+}: {
+  sections: StatementSection[];
+  formatAmount: (amount: StatementPresentationAmount) => string;
+  rowLabel: (sectionKey: StatementSection["key"], row: StatementRow) => string;
+  heading: string;
+  accountColumn: string;
+  unit: string;
+  amount: string;
+}) {
+  return (
+    <section className="statement-print-supporting-detail">
+      <h2>{heading}</h2>
+      {sections.map((section) => (
+        <section className="statement-print-section" key={section.key}>
+          <h3>{section.label}</h3>
+          <table>
+            <thead>
+              <tr>
+                <th scope="col">{accountColumn}</th>
+                <th scope="col">{unit}</th>
+                <th scope="col">{amount}</th>
+              </tr>
+            </thead>
+            <tbody>
+              {section.rows.flatMap((row) =>
+                rowAmounts(row).map((rowAmount, amountIndex) => (
+                  <tr
+                    className={`statement-print-row statement-print-row-${row.rowKind}`}
+                    key={`${row.accountPath}-${rowAmount?.unit ?? "empty"}-${amountIndex}`}
+                  >
+                    <th
+                      scope="row"
+                      style={{
+                        paddingInlineStart: `${0.5 + row.depth * 1.25}rem`,
+                      }}
+                    >
+                      <bdi>{rowLabel(section.key, row)}</bdi>
+                    </th>
+                    <td>{rowAmount?.unit ?? "—"}</td>
+                    <td className="statement-print-amount">
+                      {rowAmount ? formatAmount(rowAmount) : "—"}
+                    </td>
+                  </tr>
+                )),
+              )}
+            </tbody>
+          </table>
+        </section>
+      ))}
+    </section>
+  );
 }
 
 export function PrintableStatement({
@@ -172,7 +234,7 @@ export function PrintableStatement({
     sectionKey: StatementExportDocument["sections"][number]["key"],
     row: StatementRow,
   ) => {
-    if (row.rowKind !== "total") return row.label;
+    if (row.rowKind !== "total") return row.accountPath;
     if (sectionKey === "assets") return t("reports.export.totalAssets");
     if (sectionKey === "liabilities") {
       return t("reports.export.totalLiabilities");
@@ -294,46 +356,15 @@ export function PrintableStatement({
           )}
 
           {supportingSections.length > 0 && (
-            <section className="statement-print-supporting-detail">
-              <h2>{t("reports.export.supportingAccountDetail")}</h2>
-              {supportingSections.map((section) => (
-                <section className="statement-print-section" key={section.key}>
-                  <h3>{section.label}</h3>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">{t("common.accountColumn")}</th>
-                        <th scope="col">{t("reports.export.unit")}</th>
-                        <th scope="col">{t("reports.export.amount")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {section.rows.flatMap((row) =>
-                        rowAmounts(row).map((amount, amountIndex) => (
-                          <tr
-                            className={`statement-print-row statement-print-row-${row.rowKind}`}
-                            key={`${row.accountPath}-${amount?.unit ?? "empty"}-${amountIndex}`}
-                          >
-                            <th
-                              scope="row"
-                              style={{
-                                paddingInlineStart: `${0.5 + row.depth * 1.25}rem`,
-                              }}
-                            >
-                              {row.label}
-                            </th>
-                            <td>{amount?.unit ?? "—"}</td>
-                            <td className="statement-print-amount">
-                              {amount ? formatAmount(amount) : "—"}
-                            </td>
-                          </tr>
-                        )),
-                      )}
-                    </tbody>
-                  </table>
-                </section>
-              ))}
-            </section>
+            <SupportingDetail
+              sections={supportingSections}
+              formatAmount={formatAmount}
+              rowLabel={(_, row) => row.accountPath}
+              heading={t("reports.export.supportingAccountDetail")}
+              accountColumn={t("common.accountColumn")}
+              unit={t("reports.export.unit")}
+              amount={t("reports.export.amount")}
+            />
           )}
         </>
       ) : document.kind === "cash_flow" ? (
@@ -372,46 +403,15 @@ export function PrintableStatement({
           )}
 
           {cashFlowSupportingSections.length > 0 && (
-            <section className="statement-print-supporting-detail">
-              <h2>{t("reports.export.supportingAccountDetail")}</h2>
-              {cashFlowSupportingSections.map((section) => (
-                <section className="statement-print-section" key={section.key}>
-                  <h3>{section.label}</h3>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">{t("common.accountColumn")}</th>
-                        <th scope="col">{t("reports.export.unit")}</th>
-                        <th scope="col">{t("reports.export.amount")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {section.rows.flatMap((row) =>
-                        rowAmounts(row).map((amount, amountIndex) => (
-                          <tr
-                            className={`statement-print-row statement-print-row-${row.rowKind}`}
-                            key={`${row.accountPath}-${amount?.unit ?? "empty"}-${amountIndex}`}
-                          >
-                            <th
-                              scope="row"
-                              style={{
-                                paddingInlineStart: `${0.5 + row.depth * 1.25}rem`,
-                              }}
-                            >
-                              <bdi>{row.accountPath}</bdi>
-                            </th>
-                            <td>{amount?.unit ?? "—"}</td>
-                            <td className="statement-print-amount">
-                              {amount ? formatAmount(amount) : "—"}
-                            </td>
-                          </tr>
-                        )),
-                      )}
-                    </tbody>
-                  </table>
-                </section>
-              ))}
-            </section>
+            <SupportingDetail
+              sections={cashFlowSupportingSections}
+              formatAmount={formatAmount}
+              rowLabel={(_, row) => row.accountPath}
+              heading={t("reports.export.supportingAccountDetail")}
+              accountColumn={t("common.accountColumn")}
+              unit={t("reports.export.unit")}
+              amount={t("reports.export.amount")}
+            />
           )}
         </>
       ) : (
@@ -450,46 +450,15 @@ export function PrintableStatement({
           )}
 
           {balanceSheetSupportingSections.length > 0 && (
-            <section className="statement-print-supporting-detail">
-              <h2>{t("reports.export.supportingAccountDetail")}</h2>
-              {balanceSheetSupportingSections.map((section) => (
-                <section className="statement-print-section" key={section.key}>
-                  <h3>{section.label}</h3>
-                  <table>
-                    <thead>
-                      <tr>
-                        <th scope="col">{t("common.accountColumn")}</th>
-                        <th scope="col">{t("reports.export.unit")}</th>
-                        <th scope="col">{t("reports.export.amount")}</th>
-                      </tr>
-                    </thead>
-                    <tbody>
-                      {section.rows.flatMap((row) =>
-                        rowAmounts(row).map((amount, amountIndex) => (
-                          <tr
-                            className={`statement-print-row statement-print-row-${row.rowKind}`}
-                            key={`${row.accountPath}-${amount?.unit ?? "empty"}-${amountIndex}`}
-                          >
-                            <th
-                              scope="row"
-                              style={{
-                                paddingInlineStart: `${0.5 + row.depth * 1.25}rem`,
-                              }}
-                            >
-                              {balanceSheetDetailLabel(section.key, row)}
-                            </th>
-                            <td>{amount?.unit ?? "—"}</td>
-                            <td className="statement-print-amount">
-                              {amount ? formatAmount(amount) : "—"}
-                            </td>
-                          </tr>
-                        )),
-                      )}
-                    </tbody>
-                  </table>
-                </section>
-              ))}
-            </section>
+            <SupportingDetail
+              sections={balanceSheetSupportingSections}
+              formatAmount={formatAmount}
+              rowLabel={balanceSheetDetailLabel}
+              heading={t("reports.export.supportingAccountDetail")}
+              accountColumn={t("common.accountColumn")}
+              unit={t("reports.export.unit")}
+              amount={t("reports.export.amount")}
+            />
           )}
         </>
       )}
