@@ -347,6 +347,12 @@ const zhImporter: Record<string, TranslationEntry> = {
     description:
       "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
   },
+  "importer.configure.stillOpenDescription": {
+    message:
+      "之前的导入没有收到回应，其中的交易仍可能被添加。请稍后重试。如果仍然导入，之后被添加的交易会被重复计算。",
+    description:
+      "What the question beside Import (importer.configure.maybeInLedger) says when an earlier import of some of the selected rows got no answer and the ledger does not show them yet. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
   "importer.configure.importAnyway": {
     message: "仍然导入",
     description:
@@ -579,6 +585,27 @@ const zhImporter: Record<string, TranslationEntry> = {
     message: "前 {count} 笔交易已导入，并已取消选择。其余交易未导入：{message}",
     description:
       "A later import batch was refused after {count} rows landed, plural form other",
+  },
+  "importer.configure.partiallyUnconfirmed_other": {
+    message:
+      "前 {count} 笔交易已导入，并已取消选择。其余交易无法确认：{message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form other",
+  },
+  "importer.configure.unconfirmedTitle": {
+    message: "无法确认是否已导入",
+    description:
+      "Title of the message beside Import when no answer came back, so that the transactions may or may not be in the ledger",
+  },
+  "importer.configure.importUnconfirmed": {
+    message: "交易可能已经添加，请先查看日记账再重新导入。",
+    description:
+      "Follows the reason an import failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Import, also alone",
+  },
+  "importer.configure.landedAfterAll": {
+    message: "导入没有收到回应，但已标记的行已在你的账本中。",
+    description:
+      "Takes the place of importer.configure.unconfirmedTitle and its text once the ledger shows the transactions of that import. The marks on the rows are importer.configure.alreadyInLedger, and the rows are no longer selected: avoid a word that also means selected",
   },
   "importer.configure.sourceAccountRequired": {
     message: "源账户是必需的",

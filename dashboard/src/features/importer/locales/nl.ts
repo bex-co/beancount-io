@@ -387,6 +387,12 @@ const nlImporter: Record<string, TranslationEntry> = {
     description:
       "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
   },
+  "importer.configure.stillOpenDescription": {
+    message:
+      "Een eerdere import kreeg geen antwoord en de transacties ervan kunnen nog worden toegevoegd. Probeer het over een ogenblik opnieuw. Als je toch importeert, telt dubbel wat er nog bij komt.",
+    description:
+      "What the question beside Import (importer.configure.maybeInLedger) says when an earlier import of some of the selected rows got no answer and the ledger does not show them yet. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
   "importer.configure.importAnyway": {
     message: "Toch importeren",
     description:
@@ -652,6 +658,35 @@ const nlImporter: Record<string, TranslationEntry> = {
       "De eerste {count} transacties zijn geïmporteerd en niet meer geselecteerd. De rest is niet geïmporteerd: {message}",
     description:
       "A later import batch was refused after {count} rows landed, plural form other",
+  },
+  "importer.configure.partiallyUnconfirmed_one": {
+    message:
+      "De eerste {count} transactie is geïmporteerd en niet meer geselecteerd. De rest is niet bevestigd: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form one",
+  },
+  "importer.configure.partiallyUnconfirmed_other": {
+    message:
+      "De eerste {count} transacties zijn geïmporteerd en niet meer geselecteerd. De rest is niet bevestigd: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form other",
+  },
+  "importer.configure.unconfirmedTitle": {
+    message: "Import niet bevestigd",
+    description:
+      "Title of the message beside Import when no answer came back, so that the transactions may or may not be in the ledger",
+  },
+  "importer.configure.importUnconfirmed": {
+    message:
+      "Mogelijk zijn de transacties toch toegevoegd. Controleer het journaal voordat je ze opnieuw importeert.",
+    description:
+      "Follows the reason an import failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Import, also alone",
+  },
+  "importer.configure.landedAfterAll": {
+    message:
+      "De import kreeg geen antwoord, maar de gemarkeerde rijen staan in je grootboek.",
+    description:
+      "Takes the place of importer.configure.unconfirmedTitle and its text once the ledger shows the transactions of that import. The marks on the rows are importer.configure.alreadyInLedger, and the rows are no longer selected: avoid a word that also means selected",
   },
   "importer.configure.sourceAccountRequired": {
     message: "Bronrekening is verplicht",

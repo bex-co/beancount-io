@@ -46,7 +46,7 @@ const GENERIC_ERROR_KEY = "common.errors.generic";
 const FILE_CONTENT_LIMIT =
   /\bfile content must be at most 1 MiB \(1048576 bytes\); received \d+ bytes$/;
 
-type ErrorContext = "file-write";
+type ErrorContext = "file-write" | "entry-write";
 
 /**
  * A limit's words by whose plan set it (ADR 001 D13). The owner's limit reads
@@ -547,6 +547,10 @@ function isFetchFailureMessage(message: string): boolean {
  * layout provides): a higher plan is offered only to the ledger's owner, and
  * only where billing is shown.
  *
+ * With `"entry-write"`, a save that got no answer also says that the entry may
+ * be in the ledger: an entry changed after that is saved beside it
+ * (w31-routine/783).
+ *
  * The returned function keeps a stable identity across renders (it reads the
  * latest `t`, language and reader through a ref), so it is safe in
  * effect/callback dependency arrays without re-triggering them.
@@ -580,11 +584,14 @@ export function useErrorMessage(
           limit: formatLedgerSize(size.limitKb * KB, i18n.language),
         });
       }
-      return withAiTokensUsed(
+      const message = withAiTokensUsed(
         t(getErrorMessageKey(error, fallbackKey, context)),
         error,
         t,
       );
+      return context === "entry-write" && mayHaveBeenWritten(error)
+        ? `${message} ${t("common.errors.entryMaybeSaved")}`
+        : message;
     },
     [context],
   );

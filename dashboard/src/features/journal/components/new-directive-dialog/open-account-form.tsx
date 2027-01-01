@@ -46,7 +46,7 @@ export function OpenAccountForm({
   onDirtyChange,
 }: OpenAccountFormProps) {
   const { t } = useTranslations();
-  const formatError = useErrorMessage();
+  const formatError = useErrorMessage("entry-write");
   const [addEntryOpen] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite();
   const [error, setError] = useState<string | null>(null);

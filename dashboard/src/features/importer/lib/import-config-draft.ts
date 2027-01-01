@@ -9,6 +9,23 @@ export type ImportConfigRowDraft = {
 };
 
 /**
+ * An import of some of the file's rows that got no answer, until the server
+ * says what became of it (w31-routine/783). Rows are named by ParsedRow.id.
+ */
+export type OpenImport = {
+  requestId: string;
+  /** The rows that went out, and may be in the ledger. */
+  rows: readonly string[];
+  /** Rows that went out although the ledger seemed to have them: that it
+   * still does proves nothing. */
+  marked: readonly string[];
+  /** What went out, as JSON. The same again is booked once (w23-routine/557). */
+  sent: string;
+  /** The server has had it, and refused other rows under its id. */
+  known: boolean;
+};
+
+/**
  * Configuration draft for the active import file. Keyed by ParsedRow.id so
  * preview edits/deletions cannot shift one row's mapping onto another.
  * Financial fields always come from the latest parse — never from the draft.
@@ -25,6 +42,8 @@ export type ImportConfigDraft = {
   /** The reader said the file lists a card's purchases as positive. */
   purchasesPositive?: boolean;
   rows: Record<string, ImportConfigRowDraft>;
+  /** Kept here, so that going back to Preview does not forget it. */
+  openImport?: OpenImport;
 };
 
 export type ImportConfigTransactionValues = {
@@ -126,6 +145,7 @@ export function toImportConfigDraft(
   values: ImportConfigFormValues,
   retained: Record<string, ImportConfigRowDraft> = {},
   currencySetBy?: CurrencySetBy,
+  openImport?: OpenImport,
 ): ImportConfigDraft {
   const rows: Record<string, ImportConfigRowDraft> = { ...retained };
   for (const txn of values.transactions) {
@@ -139,6 +159,7 @@ export function toImportConfigDraft(
     defaultCurrency: values.defaultCurrency,
     ...(currencySetBy && { currencySetBy }),
     ...(values.purchasesPositive && { purchasesPositive: true }),
+    ...(openImport && { openImport }),
     rows,
   };
 }

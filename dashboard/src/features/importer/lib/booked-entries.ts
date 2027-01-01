@@ -37,7 +37,8 @@ export interface BookedEntries {
   entries: readonly JournalDirectiveType[];
   /** Every entry of those days. */
   whole: boolean;
-  /** A page failed, or the user has waited long enough. */
+  /** A page failed, or the user has waited long enough. When `whole`, that is
+   * about reading them again. */
   missed: boolean;
 }
 
@@ -99,7 +100,7 @@ export function bookedEntriesReader(
     for (const end of waiting) end();
   };
   const fail = () => {
-    if (!booked.whole) tell({ ...booked, missed: true });
+    tell({ ...booked, missed: true });
     settle();
   };
   const add = (answer?: JournalPage) => {
@@ -136,21 +137,28 @@ export function bookedEntriesReader(
   const readNewest = () => {
     askedAt = Date.now();
     subscription?.unsubscribe();
-    subscription = client.watchQuery(page(0)).subscribe(({ data, loading }) => {
-      reading += 1;
-      if (loading) {
-        askedAt = Date.now();
-        return;
-      }
-      entries = [];
-      try {
-        add(data?.getLedgerJournal as JournalPage | undefined);
-      } catch {
-        fail();
-        return;
-      }
-      void readOlder();
-    });
+    subscription = client
+      .watchQuery(page(0))
+      .subscribe(({ data, loading, error }) => {
+        reading += 1;
+        if (loading) {
+          askedAt = Date.now();
+          return;
+        }
+        // It comes with the last answer, which is not one to this reading.
+        if (error) {
+          fail();
+          return;
+        }
+        entries = [];
+        try {
+          add(data?.getLedgerJournal as JournalPage | undefined);
+        } catch {
+          fail();
+          return;
+        }
+        void readOlder();
+      });
   };
 
   return {
@@ -170,11 +178,12 @@ export function bookedEntriesReader(
     /**
      * Waits until the reading has ended, but no longer than `WAIT_MS`, and
      * answers with what is known then. One that failed goes on from its last
-     * page; one that takes longer goes on by itself.
+     * page; one that takes longer goes on by itself. `again` reads all of it
+     * once more, since an import that got no answer may have been booked.
      */
-    finish: () =>
+    finish: (again = false) =>
       new Promise<BookedEntries>((resolve) => {
-        if (!show || booked.whole) {
+        if (!show || (booked.whole && !again)) {
           resolve(booked);
           return;
         }
@@ -189,7 +198,7 @@ export function bookedEntriesReader(
         }, WAIT_MS);
         waiting.add(end);
         if (askedAt !== null && Date.now() - askedAt < STALLED_MS) return;
-        if (entries.length > 0) void readOlder();
+        if (entries.length > 0 && !again) void readOlder();
         else readNewest();
       }),
   };

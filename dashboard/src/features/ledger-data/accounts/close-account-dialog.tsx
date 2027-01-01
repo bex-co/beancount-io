@@ -55,7 +55,7 @@ export function CloseAccountDialog({
   fallbackFocusRef,
 }: CloseAccountDialogProps) {
   const { t } = useTranslations();
-  const formatError = useErrorMessage();
+  const formatError = useErrorMessage("entry-write");
   const [error, setError] = useState<string | null>(null);
   const [addEntryClose] = useMutation(BulkEntriesDocument);
   // One in-flight close owns this opening: dismissal waits for it, and its

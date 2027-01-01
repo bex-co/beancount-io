@@ -389,6 +389,12 @@ const deImporter: Record<string, TranslationEntry> = {
     description:
       "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
   },
+  "importer.configure.stillOpenDescription": {
+    message:
+      "Ein früherer Import hat keine Antwort erhalten, und seine Transaktionen kommen vielleicht noch hinzu. Versuchen Sie es in einem Moment noch einmal. Wenn Sie trotzdem importieren, zählt doppelt, was noch hinzukommt.",
+    description:
+      "What the question beside Import (importer.configure.maybeInLedger) says when an earlier import of some of the selected rows got no answer and the ledger does not show them yet. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
   "importer.configure.importAnyway": {
     message: "Trotzdem importieren",
     description:
@@ -655,6 +661,35 @@ const deImporter: Record<string, TranslationEntry> = {
       "Die ersten {count} Transaktionen wurden importiert und sind nicht mehr ausgewählt. Der Rest wurde nicht importiert: {message}",
     description:
       "A later import batch was refused after {count} rows landed, plural form other",
+  },
+  "importer.configure.partiallyUnconfirmed_one": {
+    message:
+      "Die erste {count} Transaktion wurde importiert und ist nicht mehr ausgewählt. Der Rest ist nicht bestätigt: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form one",
+  },
+  "importer.configure.partiallyUnconfirmed_other": {
+    message:
+      "Die ersten {count} Transaktionen wurden importiert und sind nicht mehr ausgewählt. Der Rest ist nicht bestätigt: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form other",
+  },
+  "importer.configure.unconfirmedTitle": {
+    message: "Import nicht bestätigt",
+    description:
+      "Title of the message beside Import when no answer came back, so that the transactions may or may not be in the ledger",
+  },
+  "importer.configure.importUnconfirmed": {
+    message:
+      "Möglicherweise wurden die Transaktionen trotzdem hinzugefügt. Prüfen Sie das Journal, bevor Sie sie erneut importieren.",
+    description:
+      "Follows the reason an import failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Import, also alone",
+  },
+  "importer.configure.landedAfterAll": {
+    message:
+      "Der Import hat keine Antwort erhalten, aber die gekennzeichneten Zeilen stehen in Ihrem Hauptbuch.",
+    description:
+      "Takes the place of importer.configure.unconfirmedTitle and its text once the ledger shows the transactions of that import. The marks on the rows are importer.configure.alreadyInLedger, and the rows are no longer selected: avoid a word that also means selected",
   },
   "importer.configure.sourceAccountRequired": {
     message: "Quellkonto ist erforderlich",

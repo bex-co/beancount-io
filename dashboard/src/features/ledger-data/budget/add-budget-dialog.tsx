@@ -154,7 +154,7 @@ export function AddBudgetDialog({
   fallbackFocusRef,
 }: AddBudgetDialogProps) {
   const { t } = useTranslations();
-  const formatError = useErrorMessage();
+  const formatError = useErrorMessage("entry-write");
   // The ledger's own income root: a renamed one ("Revenue") counts too.
   const incomeRoot = useLedger().ledgerData.options.nameIncome;
   const fiscalYearEnd = useFiscalYearEnd();

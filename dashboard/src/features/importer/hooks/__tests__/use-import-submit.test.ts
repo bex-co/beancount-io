@@ -749,6 +749,40 @@ describe("useImportSubmit", () => {
       expect(sent()[2]).toEqual(sent()[1]);
     });
 
+    it("says which rows a call without an answer held, and sends what is left of them under its id (w31-routine/783)", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockMutate
+        .mockResolvedValueOnce(accepted)
+        .mockRejectedValueOnce(lost())
+        .mockResolvedValue(accepted);
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+      const rows = transactions(3500);
+
+      let outcome: unknown;
+      await act(async () => {
+        outcome = await result.current.submitImport(rows, opens);
+      });
+      const { requestId } = sent()[1]!;
+      expect(outcome).toEqual({
+        success: false,
+        message:
+          "Connection problem. Please check your internet connection and try again. The transactions may have been added anyway, so check the Journal before importing them again.",
+        // The last 1,502 rows were never sent.
+        successCount: 998,
+        unanswered: { requestId, count: 1000, known: false },
+      });
+
+      await importAll(() =>
+        result.current.submitImport(rows.slice(999), [], requestId),
+      );
+      const again = sent().slice(2);
+      expect(again.map((call) => call.entries.length)).toEqual([
+        1000, 1000, 501,
+      ]);
+      expect(again[0]!.requestId).toBe(requestId);
+      expect(new Set(again.map((call) => call.requestId)).size).toBe(3);
+    });
+
     it("sends only the opens still missing after a refused first call (w23-routine/557)", async () => {
       vi.spyOn(console, "error").mockImplementation(() => {});
       mockMutate

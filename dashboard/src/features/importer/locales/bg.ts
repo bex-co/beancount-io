@@ -386,6 +386,12 @@ const bgImporter: Record<string, TranslationEntry> = {
     description:
       "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
   },
+  "importer.configure.stillOpenDescription": {
+    message:
+      "Предишно импортиране остана без отговор и транзакциите му може все още да бъдат добавени. Опитайте отново след малко. Ако импортирате въпреки това, добавеното ще се отчете два пъти.",
+    description:
+      "What the question beside Import (importer.configure.maybeInLedger) says when an earlier import of some of the selected rows got no answer and the ledger does not show them yet. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
   "importer.configure.importAnyway": {
     message: "Импортирай въпреки това",
     description:
@@ -650,6 +656,35 @@ const bgImporter: Record<string, TranslationEntry> = {
       "Първите {count} транзакции са импортирани и вече не са избрани. Останалите не са импортирани: {message}",
     description:
       "A later import batch was refused after {count} rows landed, plural form other",
+  },
+  "importer.configure.partiallyUnconfirmed_one": {
+    message:
+      "Първата {count} транзакция е импортирана и вече не е избрана. Останалите не са потвърдени: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form one",
+  },
+  "importer.configure.partiallyUnconfirmed_other": {
+    message:
+      "Първите {count} транзакции са импортирани и вече не са избрани. Останалите не са потвърдени: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form other",
+  },
+  "importer.configure.unconfirmedTitle": {
+    message: "Импортирането не е потвърдено",
+    description:
+      "Title of the message beside Import when no answer came back, so that the transactions may or may not be in the ledger",
+  },
+  "importer.configure.importUnconfirmed": {
+    message:
+      "Възможно е транзакциите все пак да са добавени, затова проверете журнала, преди да ги импортирате отново.",
+    description:
+      "Follows the reason an import failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Import, also alone",
+  },
+  "importer.configure.landedAfterAll": {
+    message:
+      "Импортирането остана без отговор, но обозначените редове са в главната ви книга.",
+    description:
+      "Takes the place of importer.configure.unconfirmedTitle and its text once the ledger shows the transactions of that import. The marks on the rows are importer.configure.alreadyInLedger, and the rows are no longer selected: avoid a word that also means selected",
   },
   "importer.configure.sourceAccountRequired": {
     message: "Изходната сметка е задължителна",

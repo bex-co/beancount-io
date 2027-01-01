@@ -32,6 +32,7 @@ export const PLURAL_BASE_KEYS = [
   "importer.configure.importButton",
   "importer.configure.maybeInLedger",
   "importer.configure.partiallyImported",
+  "importer.configure.partiallyUnconfirmed",
   "importer.error.tooManyRowsDescription",
   "importer.finish.successMessage",
   "importer.preview.errorsCount",

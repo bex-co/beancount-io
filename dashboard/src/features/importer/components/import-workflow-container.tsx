@@ -13,8 +13,7 @@ import {
 } from "./steps";
 import { useImportWorkflow } from "../hooks/use-import-workflow";
 import { useImportSubmit } from "../hooks/use-import-submit";
-import type { ImportTransaction } from "../types";
-import type { AddEntryInput } from "@/graphql/definitions";
+import type { SubmitImport } from "../types";
 
 type ImportWorkflowContainerProps = {
   ledgerId: string;
@@ -51,11 +50,8 @@ export function ImportWorkflowContainer({
   });
 
   // Handlers
-  const handleSubmit = async (
-    transactions: ImportTransaction[],
-    openEntries?: readonly AddEntryInput[],
-  ) => {
-    const result = await submitImport(transactions, openEntries);
+  const handleSubmit: SubmitImport = async (...batch) => {
+    const result = await submitImport(...batch);
     if (result.success) workflow.moveToFinish();
     return result;
   };

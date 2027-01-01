@@ -3,6 +3,7 @@ import type {
   JournalDirective,
   JournalTransaction,
 } from "@/common/types/journal";
+import type { OpenImport } from "./import-config-draft";
 
 /** An import row as far as a duplicate check needs it. */
 interface DuplicateCandidate {
@@ -82,4 +83,16 @@ export function rowsNotChecked(
       .map(({ id }) => id)
       .filter((id) => !duplicates.has(id)),
   );
+}
+
+/**
+ * The rows of an import without an answer that the ledger does not show, so
+ * that they may still come, or are somewhere else, as after another Source
+ * Account was chosen.
+ */
+export function rowsStillOpen(
+  { rows, marked }: Pick<OpenImport, "rows" | "marked">,
+  duplicates: ReadonlySet<string>,
+): string[] {
+  return [...marked, ...rows.filter((id) => !duplicates.has(id))];
 }

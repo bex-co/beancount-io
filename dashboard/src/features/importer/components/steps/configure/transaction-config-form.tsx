@@ -25,7 +25,7 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@/common/components/ui/alert";
-import { AlertCircle, CopyCheck } from "lucide-react";
+import { AlertCircle, CheckCircle2, CopyCheck } from "lucide-react";
 import { cn } from "@/common/lib/utils/utils";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
@@ -46,6 +46,7 @@ import type {
   ParsedRow,
   ImportResult,
   ImportTransaction,
+  SubmitImport,
 } from "../../../types";
 import {
   buildImportConfigFormValues,
@@ -53,6 +54,7 @@ import {
   retainedRowChoices,
   toImportConfigDraft,
   type ImportConfigDraft,
+  type OpenImport,
 } from "../../../lib/import-config-draft";
 import {
   findHeaderCurrencyConflict,
@@ -66,8 +68,8 @@ import { AccountCurrencyNotice } from "@/common/components/account-currency-noti
 import { refusesCurrency } from "@/common/lib/beancount/account-currency";
 import { negateDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import { useAccountCurrency } from "@/common/hooks/use-account-currency";
-import type { AddEntryInput } from "@/graphql/definitions";
 import { useImportDuplicates } from "../../../hooks/use-import-duplicates";
+import { rowsStillOpen } from "../../../lib/import-duplicates";
 import { importAccountAvailability } from "../../../lib/import-account-availability";
 import { looksReversed } from "../../../utils/card-sign";
 
@@ -88,10 +90,7 @@ interface TransactionConfigFormProps {
    * Sends the batch, with the accounts the reader chose to open; a refusal
    * leaves this form mounted with its draft.
    */
-  onSubmit: (
-    transactions: ImportTransaction[],
-    openEntries?: readonly AddEntryInput[],
-  ) => Promise<ImportResult>;
+  onSubmit: SubmitImport;
   onBack: () => void;
   onAiReading?: (reading: boolean) => void;
 }
@@ -113,6 +112,7 @@ export function TransactionConfigForm({
   const reversedHintId = useId();
   const { primaryCurrency, ledgerData } = useLedger();
   const validRows = useMemo(() => getValidImportRows(rows), [rows]);
+  const openImport = configDraft?.openImport;
 
   // Which accounts the ledger can post to on a row's date, and which
   // currencies each one's `open` allows (w5/1277, w0/m13).
@@ -252,6 +252,7 @@ export function TransactionConfigForm({
           },
           retainedChoices,
           currencySetBy(SOURCE_POSTING),
+          openImport,
         ),
       );
     });
@@ -262,6 +263,7 @@ export function TransactionConfigForm({
     primaryCurrency,
     retainedChoices,
     currencySetBy,
+    openImport,
   ]);
 
   const { categorizeTransactions, loading: aiLoading } =
@@ -328,7 +330,11 @@ export function TransactionConfigForm({
   // The ledger's answer to the last attempt, shown once beside Import while
   // every row, account and selection stays as it was, so the reader fixes the
   // one row it names and imports again (w5/1276). A new attempt clears it.
-  const [refusal, setRefusal] = useState<string | null>(null);
+  const [refusal, setRefusal] = useState<{
+    message: string | null;
+    /** It was not refused: it got no answer (w31-routine/783). */
+    unanswered: boolean;
+  } | null>(null);
 
   const staysOnPage = useStaysOnPage();
   /** The user has pressed "Import anyway" (w31-routine/782). */
@@ -350,9 +356,66 @@ export function TransactionConfigForm({
     if (!(await stays())) return false;
     if (selected.some(({ id }) => found.has(id) && !duplicates.has(id)))
       stoppedBy.current = "duplicates";
-    else if (selected.some(({ id }) => found.unfinished?.rows.has(id)))
+    else if (selected.some(({ id }) => found.unfinished?.unsure.has(id)))
       stoppedBy.current = "unchecked";
     return stoppedBy.current === null;
+  };
+
+  /** The rows that go out, as the ledger gets them. */
+  const toImport = (data: FormData): ImportTransaction[] =>
+    data.transactions
+      .filter((txn) => txn.selected)
+      .map((txn) => ({
+        rowIndex: txn.rowIndex,
+        date: txn.date,
+        payee: txn.payee,
+        description: txn.description,
+        // Never the raw cell: `(12.50)` or comma-decimal `-1.000` would be
+        // refused or written as a different number.
+        amount: reversed
+          ? negateDecimalNumber(txn.amountDecimal)
+          : txn.amountDecimal,
+        sourceAccount: data.sourceAccount,
+        targetAccount: txn.targetAccount,
+        currency: data.defaultCurrency,
+      }));
+
+  /**
+   * The import that is open once one of `transactions`, the rows `ids`, went
+   * out: that one got no answer, or an earlier one still has none.
+   */
+  const openAfter = (
+    { requestId, count, known }: NonNullable<ImportResult["unanswered"]>,
+    successCount: number,
+    transactions: ImportTransaction[],
+    ids: string[],
+  ): OpenImport | undefined => {
+    if (count === 0) {
+      return (
+        openImport && {
+          ...openImport,
+          known,
+          // Not the same to the server after all, so the user decides.
+          sent: known && repeated ? "" : openImport.sent,
+        }
+      );
+    }
+    const sent = ids.slice(successCount, successCount + count);
+    const booked = (id: string) => duplicates.has(id);
+    return {
+      requestId,
+      rows: [
+        ...new Set([
+          ...(openImport?.rows ?? []),
+          ...sent.filter((id) => !booked(id)),
+        ]),
+      ],
+      marked: [
+        ...new Set([...(openImport?.marked ?? []), ...sent.filter(booked)]),
+      ],
+      sent: JSON.stringify(transactions.slice(successCount)),
+      known: false,
+    };
   };
 
   const handleSubmit = async (data: FormData) => {
@@ -369,23 +432,22 @@ export function TransactionConfigForm({
       (txn) => txn.selected,
     );
     if (!anyway && !(await isChecked(selectedTransactions))) return false;
-    const transactions: ImportTransaction[] = selectedTransactions.map(
-      (txn) => ({
-        rowIndex: txn.rowIndex,
-        date: txn.date,
-        payee: txn.payee,
-        description: txn.description,
-        // Never the raw cell: `(12.50)` or comma-decimal `-1.000` would be
-        // refused or written as a different number.
-        amount: reversed
-          ? negateDecimalNumber(txn.amountDecimal)
-          : txn.amountDecimal,
-        sourceAccount: data.sourceAccount,
-        targetAccount: txn.targetAccount,
-        currency: data.defaultCurrency,
-      }),
+    const transactions = toImport(data);
+    // Rows that may be in the ledger go out under the id of the call that got
+    // no answer: the server refuses them if it has had that one. The check
+    // above cannot see one that is still being written, or was booked on
+    // another account.
+    const earlier =
+      repeated ||
+      (!anyway && selectedTransactions.some(({ id }) => openIds.has(id)))
+        ? openImport
+        : undefined;
+    const result = await onSubmit(
+      transactions,
+      availability.openEntries,
+      ...(earlier ? [earlier.requestId] : []),
     );
-    const result = await onSubmit(transactions, availability.openEntries);
+    const unanswered = Boolean(result.unanswered);
     if (!result.success && result.successCount > 0) {
       // The import goes in batches, and one refused after the first leaves
       // the earlier ones in the ledger (w5/1532). Those rows are unselected,
@@ -402,14 +464,34 @@ export function TransactionConfigForm({
           ),
         { shouldDirty: true },
       );
-      setRefusal(
-        t("importer.configure.partiallyImported", {
-          count: result.successCount,
-          message: result.message ?? "",
-        }),
-      );
+      setRefusal({
+        message: t(
+          unanswered
+            ? "importer.configure.partiallyUnconfirmed"
+            : "importer.configure.partiallyImported",
+          { count: result.successCount, message: result.message ?? "" },
+        ),
+        unanswered,
+      });
     } else if (!result.success) {
-      setRefusal(result.message);
+      setRefusal({ message: result.message, unanswered });
+    }
+    if (!result.success && (earlier || unanswered)) {
+      onConfigDraftChange(
+        toImportConfigDraft(
+          form.getValues(),
+          retainedChoices,
+          currencySetBy(SOURCE_POSTING),
+          // Any other answer settles the earlier one as well.
+          result.unanswered &&
+            openAfter(
+              result.unanswered,
+              result.successCount,
+              transactions,
+              selectedTransactions.map(({ id }) => id),
+            ),
+        ),
+      );
     }
     return result.success;
   };
@@ -508,6 +590,11 @@ export function TransactionConfigForm({
   const sourceCurrencies = accounts.currencies(watchedSource);
   const currencyRefused = refusesCurrency(sourceCurrencies, watchedCurrency);
 
+  /** Import would send again what got no answer, and the server books it once. */
+  const repeated =
+    openImport !== undefined &&
+    JSON.stringify(toImport(form.getValues())) === openImport.sent;
+
   // Rows the ledger already holds start unselected, so a re-upload or an
   // overlapping statement is not booked twice (w2/122); the reader can still
   // select one. Only a change in what is flagged moves a checkbox, so a
@@ -517,7 +604,14 @@ export function TransactionConfigForm({
     bookedRows,
     watchedSource,
     watchedCurrency,
+    openImport,
+    repeated,
   );
+  const openIds = new Set(
+    openImport ? rowsStillOpen(openImport, duplicates) : [],
+  );
+  /** The import that got no answer was booked: its rows are marked now. */
+  const landed = openImport !== undefined && openIds.size === 0;
   const duplicatesKey = [...duplicates].sort().join("\n");
   const flaggedRef = useRef(new Set<string>());
   const autoUnselectedRef = useRef(new Set<string>());
@@ -544,12 +638,12 @@ export function TransactionConfigForm({
   }, [duplicatesKey, form]);
 
   // The ledger could not be asked about some rows, or has not answered for
-  // long enough. They stay selected, and the user decides (w31-routine/782).
-  const uncheckedIds = duplicates.unfinished?.missed
-    ? duplicates.unfinished.rows
-    : undefined;
+  // long enough, or an earlier import of them may still be going on. They stay
+  // selected, and the user decides (w31-routine/782, 783).
+  const { missed: checkMissed, unsure: unsureIds } =
+    duplicates.unfinished ?? {};
   const uncheckedCount = watchedTransactions.filter(
-    (txn) => txn.selected && uncheckedIds?.has(txn.id),
+    (txn) => txn.selected && unsureIds?.has(txn.id),
   ).length;
   const duplicatesRef = useRef<HTMLParagraphElement>(null);
   const uncheckedRef = useRef<HTMLDivElement>(null);
@@ -569,6 +663,18 @@ export function TransactionConfigForm({
       });
     hasAsked.current = asksAboutUnchecked;
   }, [asksAboutUnchecked]);
+  const confirmed = landed && refusal?.unanswered;
+  // Import, which has the focus after an attempt, has no rows left once they
+  // were found, and the focus moves on to the line that counts them.
+  const nothingLeft = landed && !pending && selectedCount === 0;
+  useEffect(() => {
+    const focused = document.activeElement;
+    if (
+      nothingLeft &&
+      (focused === document.body || focused === importButtonRef.current)
+    )
+      duplicatesRef.current?.focus({ preventScroll: true });
+  }, [nothingLeft]);
   useEffect(() => {
     if (pending || !stoppedBy.current) return;
     const notice =
@@ -810,7 +916,7 @@ export function TransactionConfigForm({
               )}
               <AccountMappingTable
                 duplicateIds={duplicates}
-                uncheckedIds={uncheckedIds}
+                uncheckedIds={checkMissed ? unsureIds : undefined}
                 labelledBy={targetsHeadingId}
                 control={form.control}
                 ledgerId={ledgerId}
@@ -826,12 +932,29 @@ export function TransactionConfigForm({
             </div>
 
             {refusal && (
-              <Alert variant="destructive" id={refusalId}>
-                <AlertCircle className="h-4 w-4" />
-                <AlertTitle>{t("importer.finish.failedTitle")}</AlertTitle>
-                <AlertDescription>
-                  <p className="break-words">{refusal}</p>
-                </AlertDescription>
+              <Alert
+                variant={confirmed ? "default" : "destructive"}
+                id={refusalId}
+              >
+                {confirmed ? (
+                  <CheckCircle2 className="h-4 w-4" />
+                ) : (
+                  <AlertCircle className="h-4 w-4" />
+                )}
+                <AlertTitle className="line-clamp-none">
+                  {t(
+                    confirmed
+                      ? "importer.configure.landedAfterAll"
+                      : refusal.unanswered
+                        ? "importer.configure.unconfirmedTitle"
+                        : "importer.finish.failedTitle",
+                  )}
+                </AlertTitle>
+                {!confirmed && (
+                  <AlertDescription>
+                    <p className="break-words">{refusal.message}</p>
+                  </AlertDescription>
+                )}
               </Alert>
             )}
 
@@ -844,7 +967,13 @@ export function TransactionConfigForm({
                   })}
                 </AlertTitle>
                 <AlertDescription>
-                  <p>{t("importer.configure.notCheckedDescription")}</p>
+                  <p>
+                    {t(
+                      checkMissed
+                        ? "importer.configure.notCheckedDescription"
+                        : "importer.configure.stillOpenDescription",
+                    )}
+                  </p>
                   <div className="mt-2 flex flex-wrap gap-2">
                     <Button
                       type="button"

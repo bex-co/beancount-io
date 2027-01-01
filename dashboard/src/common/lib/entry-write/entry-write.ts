@@ -35,6 +35,28 @@ export function isEntryWriteInProgress(error: unknown): boolean {
 }
 
 /**
+ * Whether `error` is the server's refusal of an id that it has had with another
+ * request. That one was written, is being written, or was never answered.
+ */
+export function isRequestIdTaken(error: unknown): boolean {
+  return (
+    CombinedGraphQLErrors.is(error) &&
+    error.errors.some(
+      ({ extensions }) =>
+        extensions?.code === "VALIDATION_FAILED" &&
+        extensions.field === "requestId",
+    )
+  );
+}
+
+/** Whether the save that threw `error` may have landed, or may still. */
+export function gotNoAnswer(error: unknown): boolean {
+  return (
+    error instanceof EntryWriteMaybeSavedError || mayHaveBeenWritten(error)
+  );
+}
+
+/**
  * Send `write`, retrying with the same request (and so the same id) while the
  * server reports the first attempt as still in progress. Any other failure is
  * the caller's to show, unchanged.
@@ -106,12 +128,9 @@ export function settlesEarlierTry(error: unknown): boolean {
   );
 }
 
-/** Whether a save that threw `error` may have landed, or may still. */
+/** Whether a save, or an earlier try of it, may have landed, or may still. */
 function isUnsettled(error: unknown, wasUnsettled: boolean): boolean {
-  if (error instanceof EntryWriteMaybeSavedError || mayHaveBeenWritten(error)) {
-    return true;
-  }
-  return wasUnsettled && !settlesEarlierTry(error);
+  return gotNoAnswer(error) || (wasUnsettled && !settlesEarlierTry(error));
 }
 
 /** What the hook knows of the entry being saved, until a save is answered. */
@@ -126,7 +145,7 @@ const newDraft = () => ({
 /**
  * The form's retry-safe write: `withRequestId(variables)` names a save, `send`
  * runs it with in-progress retries, and a save that may already have landed
- * refreshes the active queries (the journal among them) before it is shown.
+ * refreshes the active queries, the journal among them.
  * The nonce renews once a save is answered, not when one throws. The returned
  * object is stable, so it can sit in a callback's dependencies.
  *
@@ -186,8 +205,13 @@ export function useEntryWrite(open = true) {
         return result;
       } catch (error) {
         if (save) save.unsettled = isUnsettled(error, save.unsettled);
-        if (error instanceof EntryWriteMaybeSavedError) {
-          await client.refetchQueries({ include: "active" }).catch(() => {});
+        if (gotNoAnswer(error) || isRequestIdTaken(error)) {
+          const refresh = client
+            .refetchQueries({ include: "active" })
+            .catch(() => {});
+          // Without a connection, or behind a slow server, the message does
+          // not wait for it.
+          if (error instanceof EntryWriteMaybeSavedError) await refresh;
         }
         throw error;
       }

@@ -422,6 +422,12 @@ const caImporter: Record<string, TranslationEntry> = {
     description:
       "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
   },
+  "importer.configure.stillOpenDescription": {
+    message:
+      "Una importació anterior no ha rebut resposta i les seves transaccions encara es poden afegir. Torneu-ho a provar d'aquí a un moment. Si importeu igualment, el que s'afegeixi es comptarà dues vegades.",
+    description:
+      "What the question beside Import (importer.configure.maybeInLedger) says when an earlier import of some of the selected rows got no answer and the ledger does not show them yet. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
   "importer.configure.importAnyway": {
     message: "Importa igualment",
     description:
@@ -715,6 +721,41 @@ const caImporter: Record<string, TranslationEntry> = {
       "S’han importat les {count} primeres transaccions i ja no estan seleccionades. La resta no s’ha importat: {message}",
     description:
       "A later import batch was refused after {count} rows landed, plural form other",
+  },
+  "importer.configure.partiallyUnconfirmed_one": {
+    message:
+      "S’ha importat {count} transacció, la primera, i ja no està seleccionada. La resta no s’ha confirmat: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form one",
+  },
+  "importer.configure.partiallyUnconfirmed_many": {
+    message:
+      "S’han importat les {count} primeres transaccions i ja no estan seleccionades. La resta no s’ha confirmat: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form many",
+  },
+  "importer.configure.partiallyUnconfirmed_other": {
+    message:
+      "S’han importat les {count} primeres transaccions i ja no estan seleccionades. La resta no s’ha confirmat: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form other",
+  },
+  "importer.configure.unconfirmedTitle": {
+    message: "Importació sense confirmar",
+    description:
+      "Title of the message beside Import when no answer came back, so that the transactions may or may not be in the ledger",
+  },
+  "importer.configure.importUnconfirmed": {
+    message:
+      "És possible que les transaccions s'hagin afegit igualment; comproveu el Diari abans de tornar-les a importar.",
+    description:
+      "Follows the reason an import failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Import, also alone",
+  },
+  "importer.configure.landedAfterAll": {
+    message:
+      "La importació no ha rebut resposta, però les files assenyalades són al vostre llibre major.",
+    description:
+      "Takes the place of importer.configure.unconfirmedTitle and its text once the ledger shows the transactions of that import. The marks on the rows are importer.configure.alreadyInLedger, and the rows are no longer selected: avoid a word that also means selected",
   },
   "importer.configure.sourceAccountRequired": {
     message: "El compte d'origen és obligatori",

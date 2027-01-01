@@ -447,6 +447,12 @@ const skImporter: Record<string, TranslationEntry> = {
     description:
       "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
   },
+  "importer.configure.stillOpenDescription": {
+    message:
+      "Predchádzajúci import zostal bez odpovede a jeho transakcie sa ešte môžu pridať. O chvíľu to skúste znova. Ak napriek tomu importujete, čo sa pridá, započíta sa dvakrát.",
+    description:
+      "What the question beside Import (importer.configure.maybeInLedger) says when an earlier import of some of the selected rows got no answer and the ledger does not show them yet. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
   "importer.configure.importAnyway": {
     message: "Napriek tomu importovať",
     description:
@@ -766,6 +772,47 @@ const skImporter: Record<string, TranslationEntry> = {
       "Prvých {count} transakcií bolo importovaných a už nie sú vybrané. Ostatné neboli importované: {message}",
     description:
       "A later import batch was refused after {count} rows landed, plural form other",
+  },
+  "importer.configure.partiallyUnconfirmed_one": {
+    message:
+      "Prvá {count} transakcia bola importovaná a už nie je vybraná. Ostatné nie sú potvrdené: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form one",
+  },
+  "importer.configure.partiallyUnconfirmed_few": {
+    message:
+      "Prvé {count} transakcie boli importované a už nie sú vybrané. Ostatné nie sú potvrdené: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form few",
+  },
+  "importer.configure.partiallyUnconfirmed_many": {
+    message:
+      "Prvé {count} transakcie boli importované a už nie sú vybrané. Ostatné nie sú potvrdené: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form many",
+  },
+  "importer.configure.partiallyUnconfirmed_other": {
+    message:
+      "Prvých {count} transakcií bolo importovaných a už nie sú vybrané. Ostatné nie sú potvrdené: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form other",
+  },
+  "importer.configure.unconfirmedTitle": {
+    message: "Import nie je potvrdený",
+    description:
+      "Title of the message beside Import when no answer came back, so that the transactions may or may not be in the ledger",
+  },
+  "importer.configure.importUnconfirmed": {
+    message:
+      "Transakcie sa možno aj tak pridali, preto pred opätovným importom skontrolujte Denník.",
+    description:
+      "Follows the reason an import failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Import, also alone",
+  },
+  "importer.configure.landedAfterAll": {
+    message:
+      "Import zostal bez odpovede, ale vyznačené riadky sú vo vašej účtovnej knihe.",
+    description:
+      "Takes the place of importer.configure.unconfirmedTitle and its text once the ledger shows the transactions of that import. The marks on the rows are importer.configure.alreadyInLedger, and the rows are no longer selected: avoid a word that also means selected",
   },
   "importer.configure.sourceAccountRequired": {
     message: "Zdrojový účet je povinný",

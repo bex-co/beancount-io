@@ -130,7 +130,7 @@ export function TransactionForm({
     () => isCommaDecimalLanguage(i18n.language),
     [i18n.language],
   );
-  const formatError = useErrorMessage();
+  const formatError = useErrorMessage("entry-write");
   const [addTransaction] = useMutation(BulkEntriesDocument);
   const [appendTransaction] = useMutation(AppendLedgerTextDocument);
   const entryWrite = useEntryWrite();

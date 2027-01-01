@@ -350,6 +350,12 @@ const jaImporter: Record<string, TranslationEntry> = {
     description:
       "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
   },
+  "importer.configure.stillOpenDescription": {
+    message:
+      "前回のインポートは応答がなく、その取引がこれから追加される可能性があります。しばらくしてからもう一度お試しください。それでもインポートすると、追加された取引は二重に計上されます。",
+    description:
+      "What the question beside Import (importer.configure.maybeInLedger) says when an earlier import of some of the selected rows got no answer and the ledger does not show them yet. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
   "importer.configure.importAnyway": {
     message: "それでもインポート",
     description:
@@ -589,6 +595,29 @@ const jaImporter: Record<string, TranslationEntry> = {
       "最初の {count} 件のトランザクションをインポートし、選択を外しました。残りはインポートされていません：{message}",
     description:
       "A later import batch was refused after {count} rows landed, plural form other",
+  },
+  "importer.configure.partiallyUnconfirmed_other": {
+    message:
+      "最初の {count} 件のトランザクションをインポートし、選択を外しました。残りは確認できていません：{message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form other",
+  },
+  "importer.configure.unconfirmedTitle": {
+    message: "インポートを確認できませんでした",
+    description:
+      "Title of the message beside Import when no answer came back, so that the transactions may or may not be in the ledger",
+  },
+  "importer.configure.importUnconfirmed": {
+    message:
+      "取引が追加されている可能性があります。再度インポートする前に仕訳帳を確認してください。",
+    description:
+      "Follows the reason an import failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Import, also alone",
+  },
+  "importer.configure.landedAfterAll": {
+    message:
+      "インポートの応答はありませんでしたが、印の付いた行は台帳に入っています。",
+    description:
+      "Takes the place of importer.configure.unconfirmedTitle and its text once the ledger shows the transactions of that import. The marks on the rows are importer.configure.alreadyInLedger, and the rows are no longer selected: avoid a word that also means selected",
   },
   "importer.configure.sourceAccountRequired": {
     message: "ソース口座は必須です",

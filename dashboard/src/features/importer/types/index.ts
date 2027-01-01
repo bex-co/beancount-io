@@ -1,6 +1,7 @@
 /**
  * Types for multi-format importer feature
  */
+import type { AddEntryInput } from "@/graphql/definitions";
 
 export type FileFormat = "csv" | "pdf" | "ofx" | "image" | "unknown";
 
@@ -130,10 +131,32 @@ export type ImportStep =
 
 export type ImportResult = {
   success: boolean;
-  /** Why the ledger refused the batch; always set when `success` is false. */
+  /**
+   * Why the ledger refused the batch, or that it gave no answer; always set
+   * when `success` is false.
+   */
   message: string | null;
   successCount: number;
+  /**
+   * The call that got no answer, if one did: the `count` rows after the first
+   * `successCount` may be in the ledger (w31-routine/783). None of these when
+   * it was an earlier call under the same `requestId`. `known` says that the
+   * server has had that one, and so refused other rows.
+   */
+  unanswered?: { requestId: string; count: number; known: boolean };
 };
+
+/**
+ * Sends the batch, with the accounts the reader chose to open. `earlierId`
+ * names an earlier call that got no answer, and the rows go out under it: the
+ * server takes one request under an id, so either these are booked or those
+ * were. The same rows are booked once.
+ */
+export type SubmitImport = (
+  transactions: ImportTransaction[],
+  openEntries?: readonly AddEntryInput[],
+  earlierId?: string,
+) => Promise<ImportResult>;
 
 export type CSVParseResult = {
   rows: ParsedRow[];

@@ -1,5 +1,5 @@
 import { act, renderHook } from "@testing-library/react";
-import { beforeEach, describe, expect, it, vi } from "vitest";
+import { beforeEach, describe, expect, it, onTestFinished, vi } from "vitest";
 import { CombinedGraphQLErrors, ServerError } from "@apollo/client/errors";
 import { LedgerEntryType, type AddEntryInput } from "@/graphql/definitions";
 import { getErrorMessageKey } from "@/common/lib/errors/error-message";
@@ -132,6 +132,34 @@ describe("useEntryWrite", () => {
     expect(result.current.withRequestId(rent).requestId).toBe(first);
     expect(refetchQueries).not.toHaveBeenCalled();
   });
+
+  it.each([
+    ["an answer that was lost", new TypeError("Failed to fetch")],
+    [
+      "an id that the server has had with another entry",
+      new CombinedGraphQLErrors({
+        errors: [
+          {
+            message: "requestId was already used",
+            extensions: { code: "VALIDATION_FAILED", field: "requestId" },
+          },
+        ],
+      }),
+    ],
+  ])(
+    "reads the journal again after %s, and does not wait for it",
+    async (_, error) => {
+      onTestFinished(() => void refetchQueries.mockReset());
+      refetchQueries.mockReturnValue(new Promise(() => {}));
+      const { result } = renderHook(() => useEntryWrite());
+      await act(() =>
+        expect(result.current.send(() => Promise.reject(error))).rejects.toBe(
+          error,
+        ),
+      );
+      expect(refetchQueries).toHaveBeenCalledWith({ include: "active" });
+    },
+  );
 
   it("keeps the id of a save that may still land, so the next attempt cannot write it twice (w23-routine/553)", async () => {
     vi.useFakeTimers();

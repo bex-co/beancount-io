@@ -1,21 +1,13 @@
 import { TransactionConfigForm } from "./transaction-config-form";
-import type {
-  CSVParseResult,
-  ImportResult,
-  ImportTransaction,
-} from "../../../types";
+import type { CSVParseResult, SubmitImport } from "../../../types";
 import type { ImportConfigDraft } from "../../../lib/import-config-draft";
-import type { AddEntryInput } from "@/graphql/definitions";
 
 type ConfigureStepProps = {
   parseResult: CSVParseResult;
   ledgerId: string;
   configDraft: ImportConfigDraft | null;
   onConfigDraftChange: (draft: ImportConfigDraft) => void;
-  onSubmit: (
-    transactions: ImportTransaction[],
-    openEntries?: readonly AddEntryInput[],
-  ) => Promise<ImportResult>;
+  onSubmit: SubmitImport;
   onBack: () => void;
   /** Told when AI Fill begins, and when it has ended or this step is gone. */
   onAiReading?: (reading: boolean) => void;

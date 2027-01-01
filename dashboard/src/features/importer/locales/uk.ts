@@ -447,6 +447,12 @@ const ukImporter: Record<string, TranslationEntry> = {
     description:
       "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
   },
+  "importer.configure.stillOpenDescription": {
+    message:
+      "Попередній імпорт залишився без відповіді, і його транзакції ще можуть бути додані. Спробуйте ще раз трохи згодом. Якщо все одно імпортувати, те, що буде додано, врахується двічі.",
+    description:
+      "What the question beside Import (importer.configure.maybeInLedger) says when an earlier import of some of the selected rows got no answer and the ledger does not show them yet. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
   "importer.configure.importAnyway": {
     message: "Усе одно імпортувати",
     description:
@@ -766,6 +772,47 @@ const ukImporter: Record<string, TranslationEntry> = {
       "Перші {count} транзакції імпортовано, і їх більше не вибрано. Решту не імпортовано: {message}",
     description:
       "A later import batch was refused after {count} rows landed, plural form other",
+  },
+  "importer.configure.partiallyUnconfirmed_one": {
+    message:
+      "Першу {count} транзакцію імпортовано, і її більше не вибрано. Решту не підтверджено: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form one",
+  },
+  "importer.configure.partiallyUnconfirmed_few": {
+    message:
+      "Перші {count} транзакції імпортовано, і їх більше не вибрано. Решту не підтверджено: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form few",
+  },
+  "importer.configure.partiallyUnconfirmed_many": {
+    message:
+      "Перші {count} транзакцій імпортовано, і їх більше не вибрано. Решту не підтверджено: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form many",
+  },
+  "importer.configure.partiallyUnconfirmed_other": {
+    message:
+      "Перші {count} транзакції імпортовано, і їх більше не вибрано. Решту не підтверджено: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form other",
+  },
+  "importer.configure.unconfirmedTitle": {
+    message: "Імпорт не підтверджено",
+    description:
+      "Title of the message beside Import when no answer came back, so that the transactions may or may not be in the ledger",
+  },
+  "importer.configure.importUnconfirmed": {
+    message:
+      "Можливо, транзакції все ж додано — перевірте Журнал, перш ніж імпортувати їх знову.",
+    description:
+      "Follows the reason an import failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Import, also alone",
+  },
+  "importer.configure.landedAfterAll": {
+    message:
+      "Імпорт залишився без відповіді, але позначені рядки є у вашій книзі.",
+    description:
+      "Takes the place of importer.configure.unconfirmedTitle and its text once the ledger shows the transactions of that import. The marks on the rows are importer.configure.alreadyInLedger, and the rows are no longer selected: avoid a word that also means selected",
   },
   "importer.configure.sourceAccountRequired": {
     message: "Вихідний рахунок обов'язковий",

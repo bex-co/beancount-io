@@ -11,6 +11,7 @@ import { useMutation } from "@apollo/client/react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { BalanceForm } from "../balance-form";
 import { NoteForm } from "../note-form";
+import { OpenAccountForm } from "../open-account-form";
 import { TransactionForm } from "../transaction-form";
 
 /**
@@ -259,6 +260,41 @@ describe("New Entry saves again after an answer that was lost (w23-routine/557)"
       expect(kinds(sent()[1]!)).toEqual([form.kind]);
     },
   );
+
+  it.each(FORMS)(
+    "$name: says that the entry may be there, but not of one that was refused (w31-routine/783)",
+    async (form) => {
+      mutate
+        .mockRejectedValueOnce(lost())
+        .mockRejectedValueOnce(refusal("FORBIDDEN"));
+      const { save } = await start(form);
+
+      await save();
+      expect(
+        screen.getByText(
+          "Connection problem. Please check your internet connection and try again. This entry was still being saved, so it may already be in your ledger. Check the journal before saving it again.",
+        ),
+      ).toBeVisible();
+
+      form.edit();
+      await save();
+      expect(
+        screen.getByText("You don't have permission to perform this action."),
+      ).toBeVisible();
+    },
+  );
+
+  it("Open: says so too (w31-routine/783)", async () => {
+    mutate.mockRejectedValueOnce(lost());
+    render(<OpenAccountForm ledgerId="owner/ledger" />);
+    type(screen.getByPlaceholderText("Assets:Bank:Checking"), NEW_ACCOUNT);
+    const button = screen.getByRole("button", { name: /^Create/ });
+    await waitFor(() => expect(button).toBeEnabled());
+    await userEvent.click(button);
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      /try again\. This entry was still being saved, so it may already be in your ledger\./,
+    );
+  });
 
   it("Note: a save still in progress after every retry is resent as it was", async () => {
     vi.useFakeTimers({ shouldAdvanceTime: true });

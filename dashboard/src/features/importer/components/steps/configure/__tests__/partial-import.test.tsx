@@ -1,10 +1,15 @@
 import { render, screen, waitFor } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { useState } from "react";
 import { describe, expect, it, vi } from "vitest";
 import { TransactionConfigForm } from "../transaction-config-form";
 import { buildParsedRow } from "../../../../utils/csv-validator";
 import type { ImportConfigDraft } from "../../../../lib/import-config-draft";
-import type { ImportResult, ImportTransaction } from "../../../../types";
+import type {
+  ImportResult,
+  ImportTransaction,
+  SubmitImport,
+} from "../../../../types";
 
 /**
  * Import goes in batches the server takes (w5/1532). When it refuses one
@@ -106,5 +111,51 @@ describe("Configure after a partial import (w5/1532)", () => {
       "Payee 4",
       "Payee 5",
     ]);
+  });
+
+  it("does not say that the rest was not imported when the answer was lost (w31-routine/783)", async () => {
+    const user = userEvent.setup();
+    const unanswered = { requestId: "lost", count: 1, known: false };
+    const onSubmit = vi
+      .fn<SubmitImport>()
+      .mockResolvedValueOnce({
+        success: false,
+        successCount: 3,
+        message: "No answer.",
+        unanswered,
+      })
+      .mockResolvedValue({ success: true, successCount: 1, message: null });
+    function Workflow() {
+      const [configDraft, setConfigDraft] = useState(draft);
+      return (
+        <TransactionConfigForm
+          rows={rows}
+          ledgerId="owner/ledger"
+          configDraft={configDraft}
+          onConfigDraftChange={setConfigDraft}
+          onSubmit={onSubmit}
+          onBack={() => {}}
+        />
+      );
+    }
+    render(<Workflow />);
+    await user.click(
+      screen.getByRole("button", { name: "Import 5 Transactions" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "Import not confirmedThe first 3 transactions were imported and are now unselected. The rest are not confirmed: No answer.",
+    );
+
+    // Row 4 went out without an answer; row 5 was never sent, and is its own.
+    const importRest = () =>
+      user.click(screen.getByRole("button", { name: /^Import \d/ }));
+    await importRest();
+    expect(onSubmit.mock.calls[1][2]).toBe("lost");
+    await user.click(
+      screen.getByRole("checkbox", { name: "Select transaction 4" }),
+    );
+    await importRest();
+    expect(onSubmit.mock.calls[2]).toHaveLength(2);
   });
 });

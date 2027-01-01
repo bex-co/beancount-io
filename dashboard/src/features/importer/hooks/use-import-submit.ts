@@ -1,4 +1,10 @@
-import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
+import {
+  gotNoAnswer,
+  isRequestIdTaken,
+  settlesEarlierTry,
+  useEntryWrite,
+} from "@/common/lib/entry-write/entry-write";
+import { EntryWriteMaybeSavedError } from "@/common/lib/entry-write/entry-write-maybe-saved-error";
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useMutation } from "@apollo/client/react";
 import { BulkEntriesDocument, LedgerEntryType } from "@/graphql/definitions";
@@ -14,7 +20,7 @@ import type {
   LedgerTransactionInput,
   LedgerPostingInput,
 } from "@/graphql/definitions";
-import type { ImportTransaction, ImportResult } from "../types";
+import type { ImportTransaction, ImportResult, SubmitImport } from "../types";
 
 /**
  * The most entries one `bulkEntries` call may carry; the server refuses a
@@ -34,11 +40,12 @@ export type UseImportSubmitReturn = {
    * each all-or-nothing (w5/1532). A refusal after the first call is a
    * partial import: `successCount` says how many of `transactions`, from the
    * front, the ledger already holds.
+   *
+   * A call that got no answer may have been booked: `unanswered` says which
+   * rows it held, and its `requestId` is what the next attempt goes out under
+   * as `earlierId` (w31-routine/783).
    */
-  submitImport: (
-    transactions: ImportTransaction[],
-    openEntries?: readonly AddEntryInput[],
-  ) => Promise<ImportResult>;
+  submitImport: SubmitImport;
   importResult: ImportResult | null;
   isSubmitting: boolean;
 };
@@ -57,6 +64,8 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
   const writeOutcome = useWriteOutcome(ledgerId);
   const refreshAfterWrite = useLedgerWriteRefresh();
   const canWriteRef = useRef(canWrite);
+  /** The ids under which a call got no answer, until the server settles it. */
+  const unansweredIds = useRef(new Set<string>());
 
   useEffect(() => {
     canWriteRef.current = canWrite;
@@ -71,6 +80,7 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
     async (
       transactions: ImportTransaction[],
       openEntries: readonly AddEntryInput[] = [],
+      earlierId?: string,
     ): Promise<ImportResult> => {
       // One outcome per attempt, reported to analytics bare: the event name
       // answers how often imports land or are refused, and no ledger content
@@ -82,12 +92,14 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
         // from the batches the server accepted, since it reports only
         // overall success.
         successCount = 0,
+        unanswered?: ImportResult["unanswered"],
       ) => {
         const result: ImportResult = {
           success,
           message:
             success || message ? message : t("importer.finish.failedMessage"),
           successCount,
+          ...(unanswered && { unanswered }),
         };
         setImportResult(result);
         track(success ? "import_completed" : "import_failed", {});
@@ -97,6 +109,20 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
       if (!canWriteRef.current) {
         return settle(false, t("common.errors.forbidden"));
       }
+
+      /** Why a call failed, and that it may have been booked all the same. */
+      const explain = (error: unknown, unanswered: boolean) =>
+        [
+          // Neither has more to say than the sentence below.
+          !(
+            error instanceof EntryWriteMaybeSavedError ||
+            isRequestIdTaken(error)
+          ) && formatError(error),
+          unanswered && t("importer.configure.importUnconfirmed"),
+        ]
+          .filter(Boolean)
+          .join(" ");
+      let unanswered: ImportResult["unanswered"];
 
       setIsSubmitting(true);
       const startTime = Date.now();
@@ -159,18 +185,34 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
             ledgerId,
             entries: entries.slice(start, start + MAX_BULK_ENTRIES),
           });
+          if (start === 0 && earlierId) variables.requestId = earlierId;
+          const { requestId } = variables;
           try {
             const result = await entryWrite.send(() =>
               bulkEntries({ variables }),
             );
+            unansweredIds.current.delete(requestId);
             message = result.data?.bulkEntries?.message || null;
             refused = !(result.data?.bulkEntries?.success ?? false);
             if (!refused) landed += 1;
           } catch (error) {
+            const lost = gotNoAnswer(error);
+            const known = isRequestIdTaken(error);
+            if (lost || known) {
+              unansweredIds.current.add(requestId);
+            } else if (settlesEarlierTry(error)) {
+              unansweredIds.current.delete(requestId);
+            }
+            if (unansweredIds.current.has(requestId)) {
+              const rows = variables.entries.filter(
+                (entry) => entry.transaction,
+              );
+              unanswered = { requestId, count: lost ? rows.length : 0, known };
+            }
             // Nothing landed yet: the attempt fails as one request would.
             if (start === 0) throw error;
             console.error("Import error:", error);
-            message = formatError(error);
+            message = explain(error, unanswered !== undefined);
             refused = true;
           }
           start += MAX_BULK_ENTRIES;
@@ -195,11 +237,16 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
           refreshAfterWrite();
           void writeOutcome.report(before);
         }
-        return settle(!refused, message, written);
+        return settle(!refused, message, written, unanswered);
       } catch (error) {
         console.error("Import error:", error);
         // Handle network/API errors
-        return settle(false, formatError(error));
+        return settle(
+          false,
+          explain(error, unanswered !== undefined),
+          0,
+          unanswered,
+        );
       } finally {
         setIsSubmitting(false);
       }

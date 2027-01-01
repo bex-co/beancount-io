@@ -101,7 +101,7 @@ export function BalanceForm({
   onDirtyChange,
 }: BalanceFormProps) {
   const { t } = useTranslations();
-  const formatError = useErrorMessage();
+  const formatError = useErrorMessage("entry-write");
   const [addBalance] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite();
   // A refusal by the ledger keeps the day it refused. Beancount checks a

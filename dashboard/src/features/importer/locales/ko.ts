@@ -348,6 +348,12 @@ const koImporter: Record<string, TranslationEntry> = {
     description:
       "What the question beside Import says when the ledger did not answer whether it has the selected rows. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
   },
+  "importer.configure.stillOpenDescription": {
+    message:
+      "이전 가져오기에 대한 응답이 없었으며 해당 거래가 아직 추가될 수 있습니다. 잠시 후 다시 시도하세요. 그래도 가져오면 추가된 거래는 두 번 계산됩니다.",
+    description:
+      "What the question beside Import (importer.configure.maybeInLedger) says when an earlier import of some of the selected rows got no answer and the ledger does not show them yet. The buttons common.tryAgain, which checks again, and importer.configure.importAnyway follow",
+  },
   "importer.configure.importAnyway": {
     message: "그래도 가져오기",
     description:
@@ -585,6 +591,28 @@ const koImporter: Record<string, TranslationEntry> = {
       "처음 {count}건의 거래를 가져오고 선택 해제했습니다. 나머지는 가져오지 못했습니다: {message}",
     description:
       "A later import batch was refused after {count} rows landed, plural form other",
+  },
+  "importer.configure.partiallyUnconfirmed_other": {
+    message:
+      "처음 {count}건의 거래를 가져오고 선택 해제했습니다. 나머지는 확인되지 않았습니다: {message}",
+    description:
+      "An import got no answer after {count} rows landed; {message} is the reason and importer.configure.importUnconfirmed, plural form other",
+  },
+  "importer.configure.unconfirmedTitle": {
+    message: "가져오기를 확인할 수 없음",
+    description:
+      "Title of the message beside Import when no answer came back, so that the transactions may or may not be in the ledger",
+  },
+  "importer.configure.importUnconfirmed": {
+    message:
+      "거래가 이미 추가되었을 수 있습니다. 다시 가져오기 전에 분개장을 확인하세요.",
+    description:
+      "Follows the reason an import failed when no answer came back from the ledger, so that the transactions may have been added. Shown beside Import, also alone",
+  },
+  "importer.configure.landedAfterAll": {
+    message: "가져오기에 대한 응답은 없었지만 표시된 행은 원장에 있습니다.",
+    description:
+      "Takes the place of importer.configure.unconfirmedTitle and its text once the ledger shows the transactions of that import. The marks on the rows are importer.configure.alreadyInLedger, and the rows are no longer selected: avoid a word that also means selected",
   },
   "importer.configure.sourceAccountRequired": {
     message: "소스 계정은 필수입니다",
