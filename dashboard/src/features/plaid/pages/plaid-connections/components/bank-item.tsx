@@ -43,7 +43,7 @@ import {
   useRefreshBankLists,
   useUnlinkItem,
 } from "../../../hooks/use-plaid-accounts";
-import { useReturnedFocus } from "../../../hooks/use-returned-focus";
+import { useReturnedFocus } from "@/common/hooks/use-returned-focus";
 import { usePlaidReauth } from "../../plaid-settings/hooks/use-plaid-reauth";
 import { usePlaidManageAccounts } from "../../plaid-settings/hooks/use-plaid-manage-accounts";
 import {

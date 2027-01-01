@@ -34,7 +34,9 @@ import {
 } from "@/common/components/ui/select";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { cn } from "@/common/lib/utils/utils";
+import { useReturnedFocus } from "@/common/hooks/use-returned-focus";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { useStaysOnPage } from "@/common/lib/router/leave-question";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { AccountCombobox } from "@/common/components/ledger-comboboxes";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
@@ -113,25 +115,22 @@ export function AccountMappingTable({
     onAiReading?.(true);
     return () => onAiReading?.(false);
   }, [loading, onAiReading]);
+  const aiFillButton = useRef<HTMLButtonElement>(null);
+  useReturnedFocus(aiFillButton, loading);
 
-  // Async feedback belongs to the live attempt: unmounting (Back to
-  // Preview) aborts the lazy query, and that deliberate cancellation must
-  // not surface as a failure toast from an unmounted table (w4/1074).
-  const mountedRef = useRef(true);
-  useEffect(() => {
-    mountedRef.current = true;
-    return () => {
-      mountedRef.current = false;
-    };
-  }, []);
+  // Async feedback belongs to the live attempt: leaving, or Back to Preview,
+  // aborts the lazy query, and that deliberate cancellation must not surface
+  // as a failure toast (w4/1074).
+  const staysOnPage = useStaysOnPage();
 
   const handleAICategorize = async () => {
     if (!onAICategorize) return;
 
+    const stays = staysOnPage();
     setIsAILoading(true);
     try {
       const applied = await onAICategorize();
-      if (!mountedRef.current) return;
+      if (!(await stays())) return;
       // Only suggestions confident enough to fill a target count; a
       // completed request that filled nothing says so (w4/324).
       toast.success(t("importer.accountMapping.aiSuccess"), {
@@ -143,13 +142,12 @@ export function AccountMappingTable({
             : t("importer.accountMapping.aiNoneApplied"),
       });
     } catch (err) {
-      if (!mountedRef.current) return;
-      if (err instanceof Error && err.name === "AbortError") return;
+      if (!(await stays())) return;
       toast.error(t("importer.accountMapping.aiFailed"), {
         description: formatError(err),
       });
     } finally {
-      if (mountedRef.current) setIsAILoading(false);
+      setIsAILoading(false);
     }
   };
 
@@ -346,6 +344,7 @@ export function AccountMappingTable({
                   <span>{t("importer.accountMapping.targetAccount")}</span>
                   {onAICategorize && (
                     <Button
+                      ref={aiFillButton}
                       onClick={handleAICategorize}
                       disabled={disabled || loading || transactionCount === 0}
                       variant="ghost"

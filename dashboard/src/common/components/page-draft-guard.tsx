@@ -26,6 +26,10 @@ import { openLeaveQuestion } from "@/common/lib/router/leave-question";
  * Pass `question` where nothing was typed and "Discard what you typed?" would
  * not say what is lost, as while AI reads a file (`AiReadingGuard`).
  *
+ * Pass `onStepAnswer` while a step inside the page that loses the same, as Back
+ * in Smart Import, waits for the question: it is called once, with whether to
+ * take the step (w31-routine/746).
+ *
  * Keep editing returns the focus to where it was. Pass `editor` for a page whose
  * editor should take it when it was nowhere.
  */
@@ -33,11 +37,13 @@ export function PageDraftGuard({
   dirty,
   writing = false,
   question,
+  onStepAnswer,
   editor,
 }: {
   dirty: boolean;
   writing?: boolean;
   question?: LeaveQuestion;
+  onStepAnswer?: (taken: boolean) => void;
   editor?: () => HTMLElement | null | undefined;
 }) {
   const lastPageFocus = useRef<HTMLElement | null>(null);
@@ -68,12 +74,18 @@ export function PageDraftGuard({
       !isLanguageOnlyTransition(current, next),
     disabled: !writing,
   });
-  const asking = blocker.status === "blocked";
+  const asking = blocker.status === "blocked" || onStepAnswer !== undefined;
   // Work under way on the page waits for the answer (`useStaysOnPage`).
   const answer = useRef<(leaves: boolean) => void>(undefined);
   useEffect(() => {
     if (asking) answer.current = openLeaveQuestion();
   }, [asking]);
+  const settle = (leaves: boolean) => {
+    answer.current?.(leaves);
+    onStepAnswer?.(leaves);
+    if (leaves) blocker.proceed?.();
+    else blocker.reset?.();
+  };
 
   return (
     <DiscardDraftDialog
@@ -86,14 +98,8 @@ export function PageDraftGuard({
           ? lastPageFocus.current
           : (editor?.() ?? document.getElementById(MAIN_CONTENT_ID))
       }
-      onKeep={() => {
-        answer.current?.(false);
-        blocker.reset?.();
-      }}
-      onDiscard={() => {
-        answer.current?.(true);
-        blocker.proceed?.();
-      }}
+      onKeep={() => settle(false)}
+      onDiscard={() => settle(true)}
     />
   );
 }

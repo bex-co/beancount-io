@@ -6,15 +6,22 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useDraftSignInRequired } from "@/common/lib/auth/draft-session";
 
 /**
- * For a page on which AI reads a file: while it does, leaving asks first,
- * because the result would be lost and another try spends AI tokens again
- * (w31-routine/725). A session that ends elsewhere meanwhile keeps the page.
- * The work itself asks `useStaysOnPage` before it sends a request to AI.
+ * For a page on which AI reads a file, or fills in accounts (AI Fill): while it
+ * does, leaving asks first, because the result would be lost and another try
+ * spends AI tokens again (w31-routine/725). A session that ends elsewhere meanwhile keeps the page.
+ * The work itself asks `useStaysOnPage` before it sends a request to AI. For a
+ * step inside the page that ends the work, see `onStepAnswer` of the guard.
  *
  * Keep it mounted when the reading ends: a question that is open then still
  * needs its answer.
  */
-export function AiReadingGuard({ reading }: { reading: boolean }) {
+export function AiReadingGuard({
+  reading,
+  onStepAnswer,
+}: {
+  reading: boolean;
+  onStepAnswer?: (taken: boolean) => void;
+}) {
   const { t } = useTranslations();
   const signInRequired = useDraftSignInRequired();
   const wasReading = useRef(false);
@@ -32,6 +39,7 @@ export function AiReadingGuard({ reading }: { reading: boolean }) {
       {reading && <DraftSessionNotice />}
       <PageDraftGuard
         dirty={reading}
+        onStepAnswer={onStepAnswer}
         question={{
           title: t("common.leaveReadingTitle"),
           description: t("common.leaveReadingDescription"),

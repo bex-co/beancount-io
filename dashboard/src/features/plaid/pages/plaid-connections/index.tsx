@@ -15,7 +15,7 @@ import type { MappingDraft } from "./components/account-mapping-form";
 import { BankItem } from "./components/bank-item";
 import { PlaidItemsView, PlaidPage } from "../../components/plaid-states";
 import { wasBankDisconnected } from "../../hooks/use-plaid-accounts";
-import { useReturnedFocus } from "../../hooks/use-returned-focus";
+import { useReturnedFocus } from "@/common/hooks/use-returned-focus";
 import { useRevealedNotice } from "../../hooks/use-revealed-notice";
 import type { PlaidItem } from "../../types";
 import { createLedgerId, decodeLedgerId } from "@/common/lib/utils/encode";

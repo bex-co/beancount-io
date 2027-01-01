@@ -42,7 +42,7 @@ import {
   useSubmitPlaidTransactions,
   useDeletePlaidTransactions,
 } from "../hooks/use-plaid-accounts";
-import { useReturnedFocus } from "../hooks/use-returned-focus";
+import { useReturnedFocus } from "@/common/hooks/use-returned-focus";
 import {
   AccountCombobox,
   SourceFileCombobox,
@@ -76,6 +76,7 @@ import {
 } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { ledgerDateFormat } from "@/common/lib/format/ledger-date";
+import { useStaysOnPage } from "@/common/lib/router/leave-question";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import { Amount } from "@/common/components/amount";
 import { BulkTargetPopover } from "./bulk-target-popover";
@@ -125,9 +126,9 @@ const COLUMN = {
 } as const;
 
 /** What leaving would lose now: accounts the reader chose for rows still in the
- * list, or, while a Submit or Delete is under way, those that stay if it is
- * refused. */
-export type ReviewDraft = "changed" | "saving" | null;
+ * list, those that stay if the Submit or Delete under way is refused, or the
+ * suggestions that AI Fill is waiting for. */
+export type ReviewDraft = "changed" | "saving" | "reading" | null;
 
 interface TransactionReviewTableProps {
   /** Omit (or pass null) to review unsynced transactions across every mapped account in the ledger. */
@@ -188,6 +189,7 @@ export function TransactionReviewTable({
   const { suggestCategories, loading: aiLoading } = useSuggestPlaidCategories();
   const aiFillButton = useRef<HTMLButtonElement>(null);
   useReturnedFocus(aiFillButton, aiLoading);
+  const staysOnPage = useStaysOnPage();
   const { submitTransactions, refreshLedger } = useSubmitPlaidTransactions();
   const { deleteTransactions } = useDeletePlaidTransactions();
   // One write at a time, each handing focus back to the control that started
@@ -252,7 +254,8 @@ export function TransactionReviewTable({
 
   // Ticked rows, suggestions left as they are, the filters and the file cost a
   // click to get back: only accounts the reader chose are asked about, also
-  // those of rows that a filter hides (w31-routine/700).
+  // those of rows that a filter hides (w31-routine/700). Suggestions still on
+  // their way would be lost for good (w31-routine/746).
   const hasChosenAccounts = transactions.some(({ id, ledgerAccount }) => {
     const target = targetAccounts.get(id);
     const source = sourceAccountOverrides.get(id);
@@ -261,11 +264,14 @@ export function TransactionReviewTable({
       Boolean(source && source !== ledgerAccount)
     );
   });
-  const draft: ReviewDraft = !hasChosenAccounts
-    ? null
-    : writing
+  const draft: ReviewDraft =
+    hasChosenAccounts && writing
       ? "saving"
-      : "changed";
+      : aiLoading
+        ? "reading"
+        : hasChosenAccounts
+          ? "changed"
+          : null;
   useEffect(() => {
     onDraftChange?.(draft);
     return () => onDraftChange?.(null);
@@ -423,6 +429,7 @@ export function TransactionReviewTable({
   };
 
   const handleAICategorize = async () => {
+    const stays = staysOnPage();
     // Targets as AI Fill found them. A target the reader picks, or applies
     // with Set for selected, while the suggestions are pending is theirs: a
     // suggestion fills only a row still holding what it held then (w4/323).
@@ -455,6 +462,7 @@ export function TransactionReviewTable({
         setSuggestedTargets((earlier) => new Map([...earlier, ...filled]));
       }
 
+      if (!(await stays())) return;
       // The rows actually filled, as Smart Import reports them (w4/324).
       toast({
         title: t("plaid.transactionReview.toast.categorizationComplete"),
@@ -467,6 +475,8 @@ export function TransactionReviewTable({
             : t("plaid.transactionReview.toast.categorizationNoneApplied"),
       });
     } catch (err) {
+      // Leaving ended it.
+      if (!(await stays())) return;
       // The page already asks the reader to sign in again.
       if (isDraftSessionError(err))
         return onSignInAsked?.(aiFillButton.current);

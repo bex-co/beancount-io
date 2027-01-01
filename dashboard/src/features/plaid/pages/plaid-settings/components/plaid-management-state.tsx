@@ -7,7 +7,7 @@ import {
   useRefreshBankLists,
   useSyncAllTransactions,
 } from "../../../hooks/use-plaid-accounts";
-import { useReturnedFocus } from "../../../hooks/use-returned-focus";
+import { useReturnedFocus } from "@/common/hooks/use-returned-focus";
 import {
   TransactionReviewTable,
   type ReviewDraft,

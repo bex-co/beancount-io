@@ -39,6 +39,8 @@ export function ImportWorkflowContainer({
   const { currentStep, hasDraft } = workflow;
   const stepContainer = useStepHeadingFocus(currentStep);
   const [aiReading, setAiReading] = useState(false);
+  /** Back to Preview would end AI Fill, and waits for the answer. */
+  const [goingBack, setGoingBack] = useState(false);
 
   // Back, a link, a reload and Upload Different File ask before dropping
   // rows or choices; a session that ends elsewhere keeps them (w5/1311).
@@ -87,7 +89,7 @@ export function ImportWorkflowContainer({
         configDraft={workflow.configDraft}
         onConfigDraftChange={workflow.setConfigDraft}
         onSubmit={handleSubmit}
-        onBack={workflow.handleBack}
+        onBack={() => (aiReading ? setGoingBack(true) : workflow.handleBack())}
         onAiReading={setAiReading}
       />
     );
@@ -106,7 +108,17 @@ export function ImportWorkflowContainer({
   return (
     <div ref={stepContainer} className="space-y-6">
       <PageDraftGuard dirty={hasDraft && !aiReading} writing={isSubmitting} />
-      <AiReadingGuard reading={aiReading} />
+      <AiReadingGuard
+        reading={aiReading}
+        onStepAnswer={
+          goingBack
+            ? (taken) => {
+                setGoingBack(false);
+                if (taken) workflow.handleBack();
+              }
+            : undefined
+        }
+      />
       {confirmation}
       {step}
     </div>

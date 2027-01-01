@@ -1,6 +1,7 @@
 import "../../english";
 import { useState } from "react";
 import { useParams } from "@tanstack/react-router";
+import { AiReadingGuard } from "@/common/components/ai-reading-guard";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { PlaidOnboardingState } from "./components/plaid-onboarding-state";
@@ -19,15 +20,18 @@ export function PlaidSettingsPage() {
   /** The ledger whose first bank Get Started has connected. */
   const [connected, setConnected] = useState<string>();
   const { noticeRef, reveal } = useRevealedNotice();
+  const aiReading = draft === "reading";
 
   return (
     <PlaidPage ledgerId={ledgerId}>
-      <PageDraftGuard dirty={draft !== null} writing={draft === "saving"} />
-      {draft && (
-        <div ref={noticeRef} className="empty:hidden">
-          <DraftSessionNotice />
-        </div>
-      )}
+      <PageDraftGuard
+        dirty={draft !== null && !aiReading}
+        writing={draft === "saving"}
+      />
+      <div ref={noticeRef} className="empty:hidden">
+        {draft && !aiReading && <DraftSessionNotice />}
+        <AiReadingGuard reading={aiReading} />
+      </div>
       <PlaidItemsView ledgerId={ledgerId}>
         {(items, reading) =>
           items.length === 0 ? (
@@ -38,6 +42,8 @@ export function PlaidSettingsPage() {
             />
           ) : (
             <PlaidManagementState
+              // What runs for one ledger ends with it, as on any other page.
+              key={ledgerId}
               items={items}
               ledgerId={ledgerId}
               connected={connected === ledgerId}

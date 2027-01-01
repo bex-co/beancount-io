@@ -17,7 +17,7 @@ import {
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatCount } from "@/common/hooks/use-format-count";
-import { useReturnedFocus } from "../../../hooks/use-returned-focus";
+import { useReturnedFocus } from "@/common/hooks/use-returned-focus";
 import { usePlaidConnection } from "../hooks/use-plaid-connection";
 
 interface PlaidOnboardingStateProps {

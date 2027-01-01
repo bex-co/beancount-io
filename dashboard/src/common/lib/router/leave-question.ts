@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef } from "react";
 
-/** The last question before leaving a page: whether the user leaves. */
+/** The last question before leaving a page or a step: whether the user does. */
 let lastQuestion: Promise<boolean> | undefined;
 
 /** A page asks before it is left. Call the result with the answer. */
