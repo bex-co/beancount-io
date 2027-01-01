@@ -20,6 +20,23 @@ export function graphQLErrorCodes(err: unknown): string[] {
   );
 }
 
+/** The text of an Apollo error and of the network error that it carries. */
+function errorText(error: unknown): string {
+  const read = (candidate: unknown): string => {
+    const message = (candidate as { message?: unknown } | null)?.message;
+    return typeof message === "string" ? message : "";
+  };
+  return `${read(error)} ${read((error as { networkError?: unknown } | null)?.networkError)}`;
+}
+
+/**
+ * Whether a request failed before it was sent, as the token refresh ahead of it
+ * did: whatever it asked for, the server never heard of it.
+ */
+export function failedBeforeSending(error: unknown): boolean {
+  return /OAuth refresh failed/i.test(errorText(error));
+}
+
 /**
  * Whether a read of the selected ledger answered that it no longer exists —
  * deleted, renamed, or access withdrawn on the web. Every Home card used to

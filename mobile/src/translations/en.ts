@@ -469,6 +469,12 @@ export const en = {
   ledgerWriteOffline: "You're offline. Nothing was saved.",
   ledgerWriteUnconfirmed:
     "The server didn't confirm the save. Check before trying again.",
+  ledgerWriteEarlierSave:
+    "Not saved. An earlier save may already be in your ledger.",
+  earlierSaveHint:
+    "If you find the earlier entry, correct it there. If not, save again in a minute, or save this as another entry.",
+  earlierSaveCheck: "Check ledger",
+  earlierSaveAnother: "Save as another entry",
   ledgerDeleteOffline: "You're offline. Nothing was deleted.",
   ledgerDeleteUnconfirmed:
     "The server didn't confirm the delete. Check before trying again.",

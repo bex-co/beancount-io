@@ -241,13 +241,37 @@ describe("useEntryWrite", () => {
       // Still being written after every retry; the screen says so.
     }
 
+    // Under an id of its own, the edited entry was written beside this one
+    // (w31-routine/785).
     const edited = { ...rent, entries: [{ amount: "2100.00" }] };
-    expect(sent.includes(hook.withRequestId(edited).requestId)).toBe(false);
+    expect(sent.includes(hook.withRequestId(edited).requestId)).toBe(true);
 
     await save(async () => "saved");
     expect(sent.length).toBe(5);
     expect(new Set(sent).size).toBe(1);
     expect(sent.includes(hook.withRequestId(rent).requestId)).toBe(false);
+  });
+
+  it("says that an earlier save may be there when the server has the id with other content (w31-routine/785)", async () => {
+    const { hook, invalidations } = loadHook();
+    let caught: unknown;
+    try {
+      await hook.send(async () => {
+        throw new ApolloError({
+          graphQLErrors: [
+            new GraphQLError("requestId was already used", {
+              extensions: { code: "VALIDATION_FAILED", field: "requestId" },
+            }),
+          ],
+        });
+      });
+    } catch (error) {
+      caught = error;
+    }
+
+    expect((caught as Error).name).toBe("EarlierSaveError");
+    // The list may still be the one from before that save.
+    expect(invalidations).toEqual(["entries"]);
   });
 
   it("ends the reads for an unconfirmed save once a later Done saves it (w23-routine/550)", async () => {

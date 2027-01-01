@@ -1,7 +1,10 @@
 import { useCallback, useMemo, useRef } from "react";
 import { useApolloClient } from "@apollo/client";
 import { invalidateLedgerData } from "./apollo/invalidate-ledger";
-import { graphQLErrorExtensions } from "./graphql-error-codes";
+import {
+  failedBeforeSending,
+  graphQLErrorExtensions,
+} from "./graphql-error-codes";
 import { fnv1a32, newRequestId } from "./request-id";
 
 /**
@@ -16,6 +19,12 @@ import { fnv1a32, newRequestId } from "./request-id";
  * throws keeps it, one still in progress after every retry above all: the
  * server may be about to write that one (w23-routine/553). The nonce ends with
  * the screen, so a form opened again starts a new one.
+ *
+ * Once a save got no answer, a changed entry goes out under that save's id too:
+ * under one of its own, the ledger would hold both (w31-routine/785). The
+ * server writes it when the first one never arrived, and refuses it when that
+ * one was written, is being written, or was never answered by the ledger
+ * service either. The screen then asks (`useEarlierSave`).
  */
 
 /** Waits before retrying a write the server reports as still in progress. */
@@ -33,12 +42,52 @@ export class EntryWriteMaybeSavedError extends Error {
   }
 }
 
+/**
+ * Nothing was saved, since an earlier save of the entry may be in the ledger:
+ * the server has its id with other content, or may have forgotten the id.
+ */
+export class EarlierSaveError extends Error {
+  constructor() {
+    super("An earlier save of the entry may be in the ledger");
+    this.name = "EarlierSaveError";
+  }
+}
+
+/**
+ * How long the server is sure to know an id: 24 hours (`runIdempotentEntryWrite`
+ * in `backend-cluster/backend-v2`), less an hour for a request that takes its
+ * time. A phone can keep a form for longer.
+ */
+const ID_KNOWN_MS = 23 * 60 * 60 * 1000;
+
 /** Whether `error` is the server's "this requestId is still writing" answer. */
 export function isEntryWriteInProgress(error: unknown): boolean {
   return graphQLErrorExtensions(error).some(
     (extensions) =>
       extensions.code === "CONFLICT" && extensions.requestInProgress === true,
   );
+}
+
+/** Whether the server refused an id that it has with other content. */
+function isRequestIdTaken(error: unknown): boolean {
+  return graphQLErrorExtensions(error).some(
+    ({ code, field }) => code === "VALIDATION_FAILED" && field === "requestId",
+  );
+}
+
+/** What the server answers when the ledger service did not answer it. */
+const NO_ANSWER_CODES: ReadonlySet<unknown> = new Set([
+  "SERVICE_UNAVAILABLE",
+  "INTERNAL_SERVER_ERROR",
+]);
+
+/** Whether the save that threw `error` may be in the ledger, or land yet. */
+function mayHaveLanded(error: unknown): boolean {
+  if (error instanceof EntryWriteMaybeSavedError) return true;
+  const refusals = graphQLErrorExtensions(error);
+  return refusals.length > 0
+    ? refusals.some(({ code }) => NO_ANSWER_CODES.has(code))
+    : !failedBeforeSending(error);
 }
 
 /**
@@ -69,42 +118,74 @@ export function fingerprint(content: unknown): string {
   return fnv1a32(content).toString(16).padStart(8, "0");
 }
 
+/** What the screen knows of its entry, until a save of it is answered. */
+const newDraft = () => ({
+  nonce: null as string | null,
+  /** The id that the last save went out with. */
+  sent: null as string | null,
+  /** The first save that got no answer: its id, and when it was sent. */
+  unanswered: null as { requestId: string; since: number } | null,
+});
+
 /**
  * The screen's retry-safe write: `withRequestId(variables)` names a save,
  * `send` runs it with in-progress retries, and a save that may already have
  * landed refreshes the ledger's data as it is reported. The nonce renews once
  * a save is answered, not when one throws. The returned object is stable, so it
  * can sit in a callback's dependencies.
+ *
+ * Inside `send`, `withRequestId` throws {@link EarlierSaveError} instead of
+ * naming a save so late that the server may have forgotten the id. `send`
+ * throws it too when the server has the id with other content. `startAnother`
+ * is the user's word that the next save is of another entry.
  */
 export function useEntryWrite() {
   const client = useApolloClient();
-  const nonce = useRef<string | null>(null);
+  const draft = useRef(newDraft());
   const withRequestId = useCallback(
     <V extends object>(variables: V): V & { requestId: string } => {
-      nonce.current ??= newRequestId("w");
-      return {
-        ...variables,
-        requestId: `${nonce.current}-${fingerprint(variables)}`,
-      };
+      const { current } = draft;
+      const { unanswered } = current;
+      if (unanswered && Date.now() - unanswered.since > ID_KNOWN_MS) {
+        throw new EarlierSaveError();
+      }
+      current.nonce ??= newRequestId("w");
+      current.sent =
+        unanswered?.requestId ?? `${current.nonce}-${fingerprint(variables)}`;
+      return { ...variables, requestId: current.sent };
     },
     [],
   );
+  const startAnother = useCallback(() => {
+    draft.current = newDraft();
+  }, []);
   const send = useCallback(
     async <T>(write: () => Promise<T>): Promise<T> => {
+      const since = Date.now();
       try {
         const result = await sendEntryWrite(write);
-        nonce.current = null;
+        startAnother();
         return result;
       } catch (error) {
-        if (error instanceof EntryWriteMaybeSavedError) {
+        const { current } = draft;
+        if (current.sent !== null && mayHaveLanded(error)) {
+          // The first one's time stays: that may be the one that arrived, and
+          // the server forgets it first.
+          current.unanswered ??= { requestId: current.sent, since };
+        }
+        const taken = isRequestIdTaken(error);
+        if (taken || error instanceof EntryWriteMaybeSavedError) {
           // Not awaited: the form is held until this throws, and a read has no
           // time limit.
           void invalidateLedgerData(client, "entries");
         }
-        throw error;
+        throw taken ? new EarlierSaveError() : error;
       }
     },
-    [client],
+    [client, startAnother],
   );
-  return useMemo(() => ({ withRequestId, send }), [withRequestId, send]);
+  return useMemo(
+    () => ({ withRequestId, send, startAnother }),
+    [withRequestId, send, startAnother],
+  );
 }

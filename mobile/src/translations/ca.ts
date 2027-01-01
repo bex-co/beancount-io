@@ -487,6 +487,12 @@ export const ca: Translations = {
   ledgerWriteOffline: "No teniu connexió. No s'ha desat res.",
   ledgerWriteUnconfirmed:
     "El servidor no ha confirmat el desat. Comproveu-ho abans de tornar-ho a provar.",
+  ledgerWriteEarlierSave:
+    "No s'ha desat. Aquesta entrada potser ja és al vostre llibre per un intent anterior.",
+  earlierSaveHint:
+    "Si trobeu l'entrada anterior, corregiu-la allà. Si no, torneu a desar d'aquí a un minut o deseu aquesta com una altra entrada.",
+  earlierSaveCheck: "Comprova el llibre",
+  earlierSaveAnother: "Desa com una altra entrada",
   ledgerDeleteOffline: "No teniu connexió. No s'ha suprimit res.",
   ledgerDeleteUnconfirmed:
     "El servidor no ha confirmat la supressió. Comproveu-ho abans de tornar-ho a provar.",

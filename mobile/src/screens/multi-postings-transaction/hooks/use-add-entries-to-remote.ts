@@ -42,5 +42,10 @@ export const useAddEntriesToRemote = () => {
     [client, entryWrite, mutate],
   );
 
-  return { error, mutate: mutateAndInvalidate, data };
+  return {
+    error,
+    mutate: mutateAndInvalidate,
+    data,
+    startAnother: entryWrite.startAnother,
+  };
 };

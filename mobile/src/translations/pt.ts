@@ -483,6 +483,12 @@ export const pt: Translations = {
   ledgerWriteOffline: "Você está offline. Nada foi salvo.",
   ledgerWriteUnconfirmed:
     "O servidor não confirmou o salvamento. Verifique antes de tentar novamente.",
+  ledgerWriteEarlierSave:
+    "Não foi salvo. Este lançamento pode já estar no seu livro por uma tentativa anterior.",
+  earlierSaveHint:
+    "Se encontrar o lançamento anterior, corrija-o lá. Se não, salve novamente daqui a um minuto ou salve este como outro lançamento.",
+  earlierSaveCheck: "Verificar o livro",
+  earlierSaveAnother: "Salvar como outro lançamento",
   ledgerDeleteOffline: "Você está offline. Nada foi excluído.",
   ledgerDeleteUnconfirmed:
     "O servidor não confirmou a exclusão. Verifique antes de tentar novamente.",

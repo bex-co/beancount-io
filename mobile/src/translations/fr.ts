@@ -485,6 +485,12 @@ export const fr: Translations = {
   ledgerWriteOffline: "Vous êtes hors ligne. Rien n'a été enregistré.",
   ledgerWriteUnconfirmed:
     "Le serveur n'a pas confirmé l'enregistrement. Vérifiez avant de réessayer.",
+  ledgerWriteEarlierSave:
+    "Non enregistré. Cette écriture est peut-être déjà dans votre grand livre après un enregistrement précédent.",
+  earlierSaveHint:
+    "Si vous trouvez l'écriture précédente, corrigez-la à cet endroit. Sinon, enregistrez à nouveau dans une minute, ou enregistrez celle-ci comme une autre écriture.",
+  earlierSaveCheck: "Vérifier le grand livre",
+  earlierSaveAnother: "Enregistrer comme une autre écriture",
   ledgerDeleteOffline: "Vous êtes hors ligne. Rien n'a été supprimé.",
   ledgerDeleteUnconfirmed:
     "Le serveur n'a pas confirmé la suppression. Vérifiez avant de réessayer.",

@@ -477,6 +477,12 @@ export const nl: Translations = {
   ledgerWriteOffline: "Je bent offline. Er is niets opgeslagen.",
   ledgerWriteUnconfirmed:
     "De server heeft het opslaan niet bevestigd. Controleer het voordat je het opnieuw probeert.",
+  ledgerWriteEarlierSave:
+    "Niet opgeslagen. Deze boeking staat mogelijk al in je grootboek door een eerdere poging.",
+  earlierSaveHint:
+    "Vind je de eerdere boeking, corrigeer haar dan daar. Zo niet, sla dan over een minuut opnieuw op, of sla deze op als een andere boeking.",
+  earlierSaveCheck: "Grootboek bekijken",
+  earlierSaveAnother: "Opslaan als andere boeking",
   ledgerDeleteOffline: "Je bent offline. Er is niets verwijderd.",
   ledgerDeleteUnconfirmed:
     "De server heeft het verwijderen niet bevestigd. Controleer het voordat je het opnieuw probeert.",

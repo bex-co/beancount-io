@@ -72,6 +72,8 @@ import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
 import { useSession } from "@/common/hooks/use-session";
 import { useLedgerMeta } from "@/common/hooks/use-ledger-meta";
 import { useOperatingCurrency } from "@/common/hooks/use-operating-currency";
+import { EarlierSaveError } from "@/common/entry-write";
+import { useEarlierSave } from "@/common/hooks/use-earlier-save";
 import { useAddEntriesToRemote } from "@/screens/multi-postings-transaction/hooks/use-add-entries-to-remote";
 import { useOpeningAccounts } from "@/screens/multi-postings-transaction/hooks/use-opening-accounts";
 import { ListItem } from "@/screens/multi-postings-transaction/list-item";
@@ -711,7 +713,8 @@ const MultiPostingsTransactionScreenComponent = () => {
   // A failed first read leaves no accounts and a blind currency: not an empty
   // ledger to save into (w21/861).
   const metaFailed = Boolean(metaError) && ledgerMeta === undefined;
-  const { mutate } = useAddEntriesToRemote();
+  const { mutate, startAnother } = useAddEntriesToRemote();
+  const askAboutEarlierSave = useEarlierSave(startAnother);
 
   // Optional prefill, currently supplied by the receipt scanner after the LLM
   // reads a photo. Absent for a plain "new transaction".
@@ -1003,6 +1006,8 @@ const MultiPostingsTransactionScreenComponent = () => {
         loadingMessage: t("saving"),
         successMessage: t("saveSuccess"),
         failureMessage: t("saveFailed"),
+        // Asked about below instead.
+        quietFailure: (error) => error instanceof EarlierSaveError,
         // No `afterSuccess`: `mutate` already re-reads the ledger, the screen
         // that opened this one included (w23-routine/400).
         goBackOnSuccess: false,
@@ -1011,6 +1016,16 @@ const MultiPostingsTransactionScreenComponent = () => {
     // Another press already owns the write.
     if (outcome === undefined) return;
     setSaveError(inlineSaveError(outcome));
+    if (!outcome.ok) {
+      askAboutEarlierSave(
+        outcome.error,
+        entry.postings.map(({ account }) => ({
+          pathname: "/account-detail",
+          params: { account, ledger: ledgerId },
+        })),
+        handleSave,
+      );
+    }
     if (outcome.ok) {
       // Mark the draft saved before leaving, so the discard guard stays quiet.
       savedOutRef.current = true;

@@ -68,6 +68,7 @@ import {
   ledgerSpelling,
   openAccountSubmitState,
 } from "./account-name";
+import { useEarlierSave } from "@/common/hooks/use-earlier-save";
 import { useSingleEntryWrite } from "@/common/hooks/use-single-entry-write";
 import { buildOpenAccountEntry } from "./open-account-entry";
 import { getFormatDate } from "@/common/format-util";
@@ -253,11 +254,12 @@ export function OpenAccountScreenComponent(): JSX.Element {
     error: metaError,
     refetch: refetchMeta,
   } = useLedgerMeta(userId, ledgerId);
-  const { writeEntry: openAccount, loading } = useSingleEntryWrite(
-    ledgerId,
-    buildOpenAccountEntry,
-    { haptics: true },
-  );
+  const {
+    writeEntry: openAccount,
+    loading,
+    startAnother,
+  } = useSingleEntryWrite(ledgerId, buildOpenAccountEntry, { haptics: true });
+  const askAboutEarlierSave = useEarlierSave(startAnother);
   const isHere = useIsHere();
 
   // The account picker's "Create <typed>" row lands here with the typed query
@@ -473,6 +475,16 @@ export function OpenAccountScreenComponent(): JSX.Element {
     }
 
     setSubmitError(result.message || t("openAccountFailed"));
+    askAboutEarlierSave(
+      result.error,
+      [
+        {
+          pathname: "/account-detail",
+          params: { account, ledger: ledgerId },
+        },
+      ],
+      handleSubmit,
+    );
   };
 
   const validationMessage = refusedForBudget

@@ -33,6 +33,8 @@ export function useSingleEntryWrite<TInput>(
 ): {
   writeEntry: (input: TInput) => Promise<SingleEntryWriteResult | null>;
   loading: boolean;
+  /** As in `useEntryWrite`. */
+  startAnother: () => void;
 } {
   const readBack = useReadBack(ledgerId);
   const [bulkEntries] = useBulkEntriesMutation();
@@ -97,5 +99,5 @@ export function useSingleEntryWrite<TInput>(
     ],
   );
 
-  return { writeEntry, loading };
+  return { writeEntry, loading, startAnother: entryWrite.startAnother };
 }

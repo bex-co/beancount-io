@@ -468,6 +468,12 @@ export const fa: Translations = {
   ledgerWriteOffline: "آفلاین هستید. چیزی ذخیره نشد.",
   ledgerWriteUnconfirmed:
     "سرور ذخیره‌سازی را تأیید نکرد. پیش از تلاش دوباره بررسی کنید.",
+  ledgerWriteEarlierSave:
+    "ذخیره نشد. این ورودی ممکن است از ذخیرهٔ پیشین در دفتر شما باشد.",
+  earlierSaveHint:
+    "اگر ورودی پیشین را پیدا کردید، آن را همان‌جا اصلاح کنید. اگر نه، یک دقیقهٔ دیگر دوباره ذخیره کنید یا این را به‌عنوان ورودی دیگری ذخیره کنید.",
+  earlierSaveCheck: "بررسی دفتر",
+  earlierSaveAnother: "ذخیره به‌عنوان ورودی دیگر",
   ledgerDeleteOffline: "آفلاین هستید. چیزی حذف نشد.",
   ledgerDeleteUnconfirmed:
     "سرور حذف را تأیید نکرد. پیش از تلاش دوباره بررسی کنید.",

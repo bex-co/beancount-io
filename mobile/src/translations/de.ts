@@ -490,6 +490,12 @@ export const de: Translations = {
   ledgerWriteOffline: "Sie sind offline. Es wurde nichts gespeichert.",
   ledgerWriteUnconfirmed:
     "Der Server hat das Speichern nicht bestätigt. Prüfen Sie nach, bevor Sie es erneut versuchen.",
+  ledgerWriteEarlierSave:
+    "Nicht gespeichert. Dieser Eintrag ist nach einem früheren Speichern möglicherweise schon in Ihrem Hauptbuch.",
+  earlierSaveHint:
+    "Wenn Sie den früheren Eintrag finden, korrigieren Sie ihn dort. Wenn nicht, speichern Sie in einer Minute noch einmal oder speichern Sie diesen als weiteren Eintrag.",
+  earlierSaveCheck: "Hauptbuch prüfen",
+  earlierSaveAnother: "Als weiteren Eintrag speichern",
   ledgerDeleteOffline: "Sie sind offline. Es wurde nichts gelöscht.",
   ledgerDeleteUnconfirmed:
     "Der Server hat das Löschen nicht bestätigt. Prüfen Sie nach, bevor Sie es erneut versuchen.",

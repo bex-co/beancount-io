@@ -1,4 +1,5 @@
 import {
+  failedBeforeSending,
   graphQLErrorCodes,
   graphQLErrorExtensions,
 } from "./graphql-error-codes";
@@ -371,9 +372,6 @@ function responseStatus(error: unknown): number | null {
   return null;
 }
 
-/** Failures raised before any write request was sent. */
-const PRE_SEND_FAILURE = /OAuth refresh failed/i;
-
 /** The codes GraphQL refuses a request with before running any of it. */
 const PRE_EXECUTION_CODES = new Set([
   "GRAPHQL_PARSE_FAILED",
@@ -406,14 +404,6 @@ function refusedBeforeRunning(error: unknown): boolean {
       ),
     )
   );
-}
-
-function errorText(error: unknown): string {
-  const read = (candidate: unknown): string => {
-    const message = (candidate as { message?: unknown } | null)?.message;
-    return typeof message === "string" ? message : "";
-  };
-  return `${read(error)} ${read((error as { networkError?: unknown } | null)?.networkError)}`;
 }
 
 function isTransportFailure(error: unknown): boolean {
@@ -529,6 +519,10 @@ export function ledgerWriteFailureMessage(
   if (error instanceof Error && error.name === "EntryWriteMaybeSavedError") {
     return i18n.t(unconfirmed);
   }
+  // Nothing was saved this time (w31-routine/785); by name as well.
+  if (error instanceof Error && error.name === "EarlierSaveError") {
+    return i18n.t("ledgerWriteEarlierSave");
+  }
   const refusal = describeLedgerRefusal(error, i18n, context);
   if (refusal) return refusal;
   if (codes.includes("BAD_USER_INPUT")) {
@@ -568,7 +562,7 @@ export function ledgerWriteFailureMessage(
   // have committed: "Nothing was saved" invited a retry that wrote the entry
   // twice (w21/351).
   return i18n.t(
-    PRE_SEND_FAILURE.test(errorText(error)) || kind === "delete-unsent"
+    failedBeforeSending(error) || kind === "delete-unsent"
       ? offline
       : unconfirmed,
   );

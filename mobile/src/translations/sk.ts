@@ -483,6 +483,12 @@ export const sk: Translations = {
   ledgerWriteOffline: "Ste offline. Nič sa neuložilo.",
   ledgerWriteUnconfirmed:
     "Server nepotvrdil uloženie. Skontrolujte to skôr, než to skúsite znova.",
+  ledgerWriteEarlierSave:
+    "Neuložené. Tento záznam už môže byť vo vašej knihe z predchádzajúceho uloženia.",
+  earlierSaveHint:
+    "Ak predchádzajúci záznam nájdete, opravte ho tam. Ak nie, uložte znova o minútu alebo uložte tento ako ďalší záznam.",
+  earlierSaveCheck: "Skontrolovať knihu",
+  earlierSaveAnother: "Uložiť ako ďalší záznam",
   ledgerDeleteOffline: "Ste offline. Nič sa neodstránilo.",
   ledgerDeleteUnconfirmed:
     "Server nepotvrdil odstránenie. Skontrolujte to skôr, než to skúsite znova.",

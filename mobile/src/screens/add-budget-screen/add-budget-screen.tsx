@@ -56,6 +56,7 @@ import { pushAccountPicker } from "@/screens/account-picker-screen/push-account-
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { isDraftDirty } from "@/common/draft-dirty";
 import { updateBudgetDates } from "./update-date";
+import { budgetRoute } from "@/screens/budget-screen/budget-focus";
 import { useBudgetGroups } from "@/screens/budget-screen/hooks/use-budget-groups";
 import {
   budgetInEffectDate,
@@ -67,6 +68,7 @@ import { FormLedgerName } from "@/components/form-ledger-name";
 import { LoadingTile } from "@/components/loading-tile";
 import { Picker } from "@/components/picker";
 import type { ColorTheme } from "@/types/theme-props";
+import { useEarlierSave } from "@/common/hooks/use-earlier-save";
 import { useSingleEntryWrite } from "@/common/hooks/use-single-entry-write";
 import {
   buildBudgetEntry,
@@ -333,10 +335,12 @@ function AddBudgetScreenImpl(): JSX.Element {
     loading: metaLoading,
     error: metaError,
   } = useLedgerMeta(userId, ledgerId);
-  const { writeEntry: saveBudget, loading } = useSingleEntryWrite(
-    ledgerId,
-    buildBudgetEntry,
-  );
+  const {
+    writeEntry: saveBudget,
+    loading,
+    startAnother,
+  } = useSingleEntryWrite(ledgerId, buildBudgetEntry);
+  const askAboutEarlierSave = useEarlierSave(startAnother);
   const isHere = useIsHere();
   const roots = useLedgerRootNames();
 
@@ -587,6 +591,11 @@ function AddBudgetScreenImpl(): JSX.Element {
       return;
     }
     setSubmitError(result.message || t("budgetSaveFailed"));
+    askAboutEarlierSave(
+      result.error,
+      [budgetRoute({ account, currency })],
+      handleSubmit,
+    );
   };
 
   const intervalItems = intervalChoice.options.map((value) => ({

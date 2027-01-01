@@ -431,6 +431,11 @@ export const zh: Translations = {
   ledgerRefusalQuoteHint: '要在文本中使用引号，请写成 \\"。',
   ledgerWriteOffline: "你已离线，未保存任何内容。",
   ledgerWriteUnconfirmed: "服务器未确认保存。请先检查，再重试。",
+  ledgerWriteEarlierSave: "未保存。这条记录可能已在之前保存时记入账本。",
+  earlierSaveHint:
+    "如果找到之前的记录，请在那里更正。如果没有，请过一分钟再保存，或将这条保存为另一条记录。",
+  earlierSaveCheck: "查看账本",
+  earlierSaveAnother: "保存为另一条记录",
   ledgerDeleteOffline: "你已离线，未删除任何内容。",
   ledgerDeleteUnconfirmed: "服务器未确认删除。请先检查，再重试。",
   ledgerWriteRateLimited: "更改过于频繁，请稍后再试。",

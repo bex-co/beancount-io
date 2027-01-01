@@ -483,6 +483,12 @@ export const es: Translations = {
   ledgerWriteOffline: "Estás sin conexión. No se guardó nada.",
   ledgerWriteUnconfirmed:
     "El servidor no confirmó el guardado. Comprueba antes de volver a intentarlo.",
+  ledgerWriteEarlierSave:
+    "No se guardó. Puede que esta entrada ya esté en tu libro por un intento anterior.",
+  earlierSaveHint:
+    "Si encuentras la entrada anterior, corrígela allí. Si no, vuelve a guardar dentro de un minuto o guarda esta como otra entrada.",
+  earlierSaveCheck: "Revisar el libro",
+  earlierSaveAnother: "Guardar como otra entrada",
   ledgerDeleteOffline: "Estás sin conexión. No se eliminó nada.",
   ledgerDeleteUnconfirmed:
     "El servidor no confirmó la eliminación. Comprueba antes de volver a intentarlo.",
