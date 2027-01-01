@@ -962,24 +962,23 @@ const bgCommon: Record<string, TranslationEntry> = {
     description: "Button that closes the dialog and discards its unsaved input",
   },
   "common.leaveReadingTitle": {
-    message: "Да напуснете ли, докато ИИ чете файла ви?",
+    message: "Да напуснете ли, докато ИИ работи?",
     description:
-      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+      "Title of the question before leaving a page while AI reads an uploaded receipt or statement, or suggests accounts (AI Fill)",
   },
   "common.leaveReadingDescription": {
     message:
-      "Ако напуснете сега, резултатът ще бъде загубен, а повторното четене на файла отново ще използва ИИ токени.",
+      "Ако напуснете сега, резултатът ще бъде загубен, а нов опит отново ще използва ИИ токени.",
     description:
-      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+      "Body of the question before leaving a page while AI reads an uploaded receipt or statement, or suggests accounts (AI Fill)",
   },
   "common.leaveReadingStay": {
     message: "Остани",
-    description: "Button that stays on the page until AI has read the file",
+    description: "Button that stays on the page until AI is done",
   },
   "common.leaveReadingLeave": {
     message: "Напусни страницата",
-    description:
-      "Button that leaves the page and gives up the result of the reading",
+    description: "Button that leaves the page and gives up AI's result",
   },
   "common.amountRecordedAs": {
     message: "Ще се запише като {value}",

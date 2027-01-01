@@ -214,7 +214,7 @@ describe.each([
   };
   const question = () =>
     screen.findByRole("dialog", {
-      name: "Leave while AI is reading your file?",
+      name: "Leave while AI is working?",
     });
   const onJournal = () => screen.findByRole("heading", { name: "Journal" });
   const stay = async () => {

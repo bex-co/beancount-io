@@ -943,24 +943,22 @@ const jaCommon: Record<string, TranslationEntry> = {
     description: "Button that closes the dialog and discards its unsaved input",
   },
   "common.leaveReadingTitle": {
-    message: "AI がファイルを読み取っています。ページを離れますか？",
+    message: "AI が処理中です。ページを離れますか？",
     description:
-      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+      "Title of the question before leaving a page while AI reads an uploaded receipt or statement, or suggests accounts (AI Fill)",
   },
   "common.leaveReadingDescription": {
-    message:
-      "今離れると結果は失われ、ファイルを読み取り直すと AI トークンを再び使用します。",
+    message: "今離れると結果は失われ、やり直すと AI トークンを再び使用します。",
     description:
-      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+      "Body of the question before leaving a page while AI reads an uploaded receipt or statement, or suggests accounts (AI Fill)",
   },
   "common.leaveReadingStay": {
     message: "留まる",
-    description: "Button that stays on the page until AI has read the file",
+    description: "Button that stays on the page until AI is done",
   },
   "common.leaveReadingLeave": {
     message: "ページを離れる",
-    description:
-      "Button that leaves the page and gives up the result of the reading",
+    description: "Button that leaves the page and gives up AI's result",
   },
   "common.amountRecordedAs": {
     message: "{value} として記録されます",

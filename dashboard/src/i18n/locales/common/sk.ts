@@ -995,24 +995,23 @@ const skCommon: Record<string, TranslationEntry> = {
     description: "Button that closes the dialog and discards its unsaved input",
   },
   "common.leaveReadingTitle": {
-    message: "Odísť, kým AI číta váš súbor?",
+    message: "Odísť, kým AI pracuje?",
     description:
-      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+      "Title of the question before leaving a page while AI reads an uploaded receipt or statement, or suggests accounts (AI Fill)",
   },
   "common.leaveReadingDescription": {
     message:
-      "Ak teraz odídete, výsledok sa stratí a opätovné čítanie súboru znova spotrebuje AI tokeny.",
+      "Ak teraz odídete, výsledok sa stratí a ďalší pokus znova spotrebuje AI tokeny.",
     description:
-      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+      "Body of the question before leaving a page while AI reads an uploaded receipt or statement, or suggests accounts (AI Fill)",
   },
   "common.leaveReadingStay": {
     message: "Zostať",
-    description: "Button that stays on the page until AI has read the file",
+    description: "Button that stays on the page until AI is done",
   },
   "common.leaveReadingLeave": {
     message: "Odísť zo stránky",
-    description:
-      "Button that leaves the page and gives up the result of the reading",
+    description: "Button that leaves the page and gives up AI's result",
   },
   "common.amountRecordedAs": {
     message: "Zaznamená sa ako {value}",

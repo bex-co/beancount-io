@@ -980,24 +980,23 @@ const frCommon: Record<string, TranslationEntry> = {
     description: "Button that closes the dialog and discards its unsaved input",
   },
   "common.leaveReadingTitle": {
-    message: "Quitter pendant que l'IA lit votre fichier ?",
+    message: "Quitter pendant que l'IA travaille ?",
     description:
-      "Title of the question before leaving a page while AI still reads the uploaded receipt or statement",
+      "Title of the question before leaving a page while AI reads an uploaded receipt or statement, or suggests accounts (AI Fill)",
   },
   "common.leaveReadingDescription": {
     message:
-      "Si vous quittez la page maintenant, le résultat sera perdu, et relire le fichier utilisera de nouveau des jetons d'IA.",
+      "Si vous quittez la page maintenant, le résultat sera perdu, et une autre tentative utilisera de nouveau des jetons d'IA.",
     description:
-      "Body of the question before leaving a page while AI still reads the uploaded receipt or statement",
+      "Body of the question before leaving a page while AI reads an uploaded receipt or statement, or suggests accounts (AI Fill)",
   },
   "common.leaveReadingStay": {
     message: "Rester",
-    description: "Button that stays on the page until AI has read the file",
+    description: "Button that stays on the page until AI is done",
   },
   "common.leaveReadingLeave": {
     message: "Quitter la page",
-    description:
-      "Button that leaves the page and gives up the result of the reading",
+    description: "Button that leaves the page and gives up AI's result",
   },
   "common.amountRecordedAs": {
     message: "Enregistré comme {value}",

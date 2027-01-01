@@ -172,7 +172,7 @@ const open = async (page: string, Page: () => React.ReactNode) => {
 };
 const question = () =>
   screen.findByRole("dialog", {
-    name: "Leave while AI is reading your file?",
+    name: "Leave while AI is working?",
   });
 const back = async () => {
   pressBack();

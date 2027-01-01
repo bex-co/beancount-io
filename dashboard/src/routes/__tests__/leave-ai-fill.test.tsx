@@ -199,7 +199,7 @@ const open = (page: string, Page: () => React.ReactNode) =>
 /** The one question, in 725's words. */
 const question = async () => {
   const asks = await screen.findByRole("dialog", {
-    name: "Leave while AI is reading your file?",
+    name: "Leave while AI is working?",
   });
   expect(asks).toHaveAccessibleDescription(
     /the result is lost.*uses AI tokens again/,
