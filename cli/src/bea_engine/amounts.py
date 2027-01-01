@@ -364,11 +364,16 @@ def parse_decimal_number(value: str, *, grouping: bool = True) -> Decimal:
             return Decimal(_without_group_separators(text))
         misplaced = misgrouped(text)
         if misplaced is not None:
+            # `misgrouped` names a token inside text; here it may advise only when
+            # that token is the whole amount, never an operand behind a sign.
             index, number = misplaced
-            raise ValueError(
-                f"Invalid amount {value!r}: it holds {misgrouping_name(text[index])}. "
-                f"{grouping_rule(text[index], number)}"
-            )
+            whole = _without_group_separators(text)
+            whole = whole.replace(",", ".") if text[index] == "," else decimal_comma_reading(whole) or whole
+            if whole == number:
+                raise ValueError(
+                    f"Invalid amount {value!r}: it holds {misgrouping_name(text[index])}. "
+                    f"{grouping_rule(text[index], number)}"
+                )
         # `1 250,50` is refused naming 1250.50, never the generic sentence (w1/607).
         joined = space_joined_numbers(typed)
         if joined and joined[0].typed == typed:

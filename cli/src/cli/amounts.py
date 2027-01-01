@@ -201,7 +201,13 @@ def parse_decimal_number(value: str) -> Decimal:
         return Decimal(_without_group_separators(text))
     misplaced = _misgrouped(text)
     if misplaced is not None:
-        raise UsageError(f"Invalid amount {value!r}: it {_misgrouping(text[misplaced[0]], misplaced[1])}")
+        # `_misgrouped` names a token inside text; here it may advise only when
+        # that token is the whole amount, never an operand behind a sign.
+        index, number = misplaced
+        whole = _without_group_separators(text)
+        whole = whole.replace(",", ".") if text[index] == "," else _decimal_comma_reading(whole) or whole
+        if whole == number:
+            raise UsageError(f"Invalid amount {value!r}: it {_misgrouping(text[index], number)}")
     # `1 250,50` is refused naming 1250.50, never the generic sentence (w1/607).
     joined = space_joined_numbers(typed)
     if joined and joined[0].typed == typed:
