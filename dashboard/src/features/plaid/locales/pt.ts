@@ -431,6 +431,30 @@ const ptPlaid: Record<string, TranslationEntry> = {
     message: "{added} adicionadas, {removed} removidas.",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "Contas que não são mais compartilhadas, excluídas aqui com o mapeamento: {accounts}. As entradas do seu livro-razão permanecem. Para compartilhar uma conta novamente, escolha Gerir contas no cartão do banco.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_one": {
+    message:
+      "Contas que não são mais compartilhadas, excluídas aqui com o mapeamento: {accounts}. {count} transação que ainda aguardava revisão também foi excluída. As entradas do seu livro-razão permanecem. Para compartilhar uma conta novamente, escolha Gerir contas no cartão do banco.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_many": {
+    message:
+      "Contas que não são mais compartilhadas, excluídas aqui com o mapeamento: {accounts}. {count} transações que ainda aguardavam revisão também foram excluídas. As entradas do seu livro-razão permanecem. Para compartilhar uma conta novamente, escolha Gerir contas no cartão do banco.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "Contas que não são mais compartilhadas, excluídas aqui com o mapeamento: {accounts}. {count} transações que ainda aguardavam revisão também foram excluídas. As entradas do seu livro-razão permanecem. Para compartilhar uma conta novamente, escolha Gerir contas no cartão do banco.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "Sem alterações nas contas",
     description: "Toast title when the account list came back identical",

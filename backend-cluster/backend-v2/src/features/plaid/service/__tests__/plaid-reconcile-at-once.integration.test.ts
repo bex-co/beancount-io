@@ -377,6 +377,94 @@ it("an account that another bank holds does not stop the others", async () => {
   expect(await stored("other")).toEqual([["card", "charge-card"]]);
 });
 
+/** What Reconnect and Manage accounts tell the user (w31-routine/776). */
+describe("the accounts that the user left out", () => {
+  const transactions = new PlaidTransactionPostgresModel();
+  const wait = (plaidAccountId: string, transactionId: string) =>
+    transactions.create(db, {
+      plaidAccountId,
+      transactionId,
+      date: new Date("2026-12-31"),
+      amount: "3",
+      name: "Example Cafe",
+      isPending: false,
+    });
+  const idOf = async (accountId: string) =>
+    (await new PlaidAccountPostgresModel().getByAccountId(db, accountId))!.id;
+
+  it("are named in the answer, each with how many transactions waited for review", async () => {
+    const savings = await idOf("savings");
+    await wait(savings, "second");
+    const { id: booked } = await wait(savings, "booked");
+    await transactions.markAsSyncedForAccounts(db, [booked], [savings], "hash");
+    await db
+      .update(plaidAccounts)
+      .set({ ledgerAccount: "Assets:Savings", mask: "5678" })
+      .where(eq(plaidAccounts.id, savings));
+    await new PlaidAccountPostgresModel().create(db, {
+      plaidItemId: BANK,
+      accountId: "card",
+      accountName: "Card",
+      accountType: "credit",
+    });
+    const server = buildServer();
+    server.plaid.accounts = ["checking"];
+
+    expect(await server.reconcile()).toEqual({
+      success: true,
+      addedCount: 0,
+      removedCount: 2,
+      removedAccounts: [
+        {
+          accountId: "savings",
+          accountName: "savings",
+          mask: "5678",
+          ledgerAccount: "Assets:Savings",
+          waitingTransactions: 2,
+        },
+        { accountId: "card", accountName: "Card", waitingTransactions: 0 },
+      ],
+    });
+    expect(await stored()).toEqual([CHECKING]);
+  });
+
+  it("are counted with what a sync stages while Plaid is asked again", async () => {
+    const savings = await idOf("savings");
+    const server = buildServer();
+    server.plaid.accounts = ["checking"];
+    server.plaid.onTheWay = (question) =>
+      question === 2 && wait(savings, "late");
+
+    expect(await server.reconcile()).toMatchObject({
+      removedAccounts: [{ accountId: "savings", waitingTransactions: 2 }],
+    });
+  });
+
+  // Plaid recommends to delete the data of such an account, so there is none to
+  // bring back.
+  it("start anew when the user takes them back", async () => {
+    await db.update(plaidAccounts).set({ ledgerAccount: "Assets:Bank" });
+    const server = buildServer();
+    server.plaid.accounts = ["checking"];
+    await server.reconcile();
+
+    server.plaid.accounts = ["checking", "savings"];
+
+    expect(await server.reconcile()).toEqual({
+      success: true,
+      addedCount: 1,
+      removedCount: 0,
+    });
+    expect(await stored()).toEqual([CHECKING, ["savings", null]]);
+    const [checking, savings] = await db
+      .select({ ledgerAccount: plaidAccounts.ledgerAccount })
+      .from(plaidAccounts)
+      .orderBy(asc(plaidAccounts.accountId));
+    expect(checking.ledgerAccount).toBe("Assets:Bank");
+    expect(savings.ledgerAccount).toBeNull();
+  });
+});
+
 async function waitUntil(reached: () => boolean | Promise<boolean>) {
   for (let i = 0; i < 500; i += 1) {
     if (await reached()) return;

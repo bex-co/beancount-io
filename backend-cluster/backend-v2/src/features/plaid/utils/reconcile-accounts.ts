@@ -22,7 +22,9 @@ export interface ReconcileAccountsParams {
    *
    * Deleting cascades to the account's `plaid_transactions` rows and is
    * irreversible, so only pass `true` from a path that runs immediately after
-   * the user confirmed their selection in Plaid's own Account Select pane.
+   * the user confirmed their selection in Plaid's own Account Select pane. There
+   * the user has ended our access to an account, and Plaid recommends to remove
+   * its data: https://plaid.com/docs/link/update-mode/ (w31-routine/776).
    * Unattended callers (transaction sync, webhooks, cron) must pass `false`:
    * adding is always safe to retry, removing is not.
    */
@@ -38,9 +40,21 @@ export interface ReconcileAccountsParams {
   dryRun?: boolean;
 }
 
+/** An account that was deleted, and what went with it. */
+export interface RemovedPlaidAccount {
+  accountId: string;
+  accountName: string;
+  mask?: string;
+  ledgerAccount?: string;
+  /** Its staged transactions that were not in the ledger yet. */
+  waitingTransactions: number;
+}
+
 export interface ReconcileAccountsResult {
   addedAccounts: PlaidAccount[];
   removedCount: number;
+  /** Set when accounts were deleted: the user has to be told which. */
+  removedAccounts?: RemovedPlaidAccount[];
   /** Accounts Plaid no longer shares that were left in place because `allowDeletes` was false. */
   staleCount: number;
   /** Set only by a preview: the diff that a real reconcile would act on. */
@@ -133,13 +147,26 @@ export async function reconcileAccounts(
       const added = await createAccount(tx, models, itemId, account);
       if (added) addedAccounts.push(added);
     }
+    const removedAccounts: RemovedPlaidAccount[] = [];
     for (const account of diff.toDelete) {
-      await models.plaidAccount.deleteForItem(tx, account.id, itemId);
+      const deleted = await models.plaidAccount.deleteForItem(
+        tx,
+        account.id,
+        itemId,
+      );
+      removedAccounts.push({
+        accountId: account.accountId,
+        accountName: account.accountName,
+        mask: account.mask,
+        ledgerAccount: account.ledgerAccount,
+        waitingTransactions: (deleted && deleted.waitingTransactions) || 0,
+      });
     }
 
     return {
       addedAccounts,
-      removedCount: diff.toDelete.length,
+      removedCount: removedAccounts.length,
+      ...(removedAccounts.length > 0 ? { removedAccounts } : {}),
       staleCount: diff.stale.length,
     };
   });

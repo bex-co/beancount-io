@@ -376,7 +376,7 @@ export const BANK_ROUTES = [
     path: `${V1}/banks/{itemId}/reconcile`,
     summary: "Re-read which accounts the bank shares",
     description:
-      "Adds accounts the bank now shares and removes ones it no longer does. `dry_run=true` returns that diff without applying it.",
+      "Adds accounts the bank now shares and removes ones it no longer does. `removedAccounts` names each one removed, with the number of staged transactions that were deleted with it. `dry_run=true` returns that diff without applying it.",
     params: itemPath,
     query: dryRunQuery,
     responses: { 200: json("Reconcile result, or a preview of one") },

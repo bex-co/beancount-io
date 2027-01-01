@@ -92,7 +92,7 @@ beforeAll(async () => {
 });
 beforeEach(() => jest.clearAllMocks());
 
-async function surfaces() {
+async function surfaces(preview = true) {
   const services = { plaidSync, plaidItem };
   const rest = await startV1TestServer(
     { services } as unknown as AppLayers,
@@ -109,7 +109,7 @@ async function surfaces() {
   return {
     rest: (method: string, path: string, body?: unknown) =>
       fetch(
-        `${rest.url}/api-gateway/v1/ledgers/alice/main${path}?dry_run=true`,
+        `${rest.url}/api-gateway/v1/ledgers/alice/main${path}?dry_run=${preview}`,
         {
           method,
           headers: { "content-type": "application/json" },
@@ -119,7 +119,7 @@ async function surfaces() {
     mcp: (tool: string, args: Record<string, unknown>) =>
       client.callTool({
         name: tool,
-        arguments: { ledger: "alice/main", dry_run: true, ...args },
+        arguments: { ledger: "alice/main", dry_run: preview, ...args },
       }),
     gql: (source: string) =>
       graphql({
@@ -239,6 +239,44 @@ describe.each(CASES)("the $name preview", (c) => {
       await f.close();
     }
   });
+});
+
+// w31-routine/776: what a reconcile deleted is gone, so its answer is where a
+// caller learns which accounts, and how much of the review queue went with them.
+it("names the accounts that a reconcile deleted on REST, MCP and GraphQL", async () => {
+  const removedAccounts = [
+    {
+      accountId: "acc_2",
+      accountName: "Savings",
+      mask: "5678",
+      ledgerAccount: "Assets:Savings",
+      waitingTransactions: 12,
+    },
+  ];
+  plaidItem.reconcileItemAccounts.mockResolvedValue({
+    success: true,
+    addedCount: 0,
+    removedCount: 1,
+    removedAccounts,
+  } as never);
+  const f = await surfaces(false);
+  try {
+    const rest = await f.rest("POST", "/banks/pitm_1/reconcile");
+    expect(await rest.json()).toMatchObject({ removedAccounts });
+    const tool = await f.mcp("reconcileBankAccounts", { itemId: "pitm_1" });
+    expect(JSON.stringify(tool.structuredContent)).toContain(
+      JSON.stringify(removedAccounts),
+    );
+    const gql = await f.gql(
+      'mutation { r: reconcilePlaidAccounts(itemId: "pitm_1", ledgerId: "alice/main") { removedAccounts { accountId accountName mask ledgerAccount waitingTransactions } } }',
+    );
+    expect(gql.errors).toBeUndefined();
+    expect(JSON.parse(JSON.stringify(gql.data))).toEqual({
+      r: { removedAccounts },
+    });
+  } finally {
+    await f.close();
+  }
 });
 
 it("refuses one true and one false preview flag on GraphQL", async () => {

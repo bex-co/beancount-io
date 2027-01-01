@@ -1,4 +1,4 @@
-import { eq, and, asc } from "drizzle-orm";
+import { eq, and, asc, sql } from "drizzle-orm";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import {
   PlaidAccount,
@@ -8,6 +8,7 @@ import {
 } from "./types";
 import { plaidAccounts } from "./schema";
 import { plaidItems } from "../plaid-item-model/schema";
+import { plaidTransactions } from "../plaid-transaction-model/schema";
 import { prefixedNanoidBase58 } from "@/shared/nanoid-base58";
 
 export class PlaidAccountPostgresModel implements IPlaidAccountModel {
@@ -192,8 +193,8 @@ export class PlaidAccountPostgresModel implements IPlaidAccountModel {
     db: DbExecutor,
     id: string,
     plaidItemId: string,
-  ): Promise<boolean> {
-    const rows = await db
+  ): Promise<{ waitingTransactions: number } | false> {
+    const [deleted] = await db
       .delete(plaidAccounts)
       .where(
         and(
@@ -201,7 +202,14 @@ export class PlaidAccountPostgresModel implements IPlaidAccountModel {
           eq(plaidAccounts.plaidItemId, plaidItemId),
         ),
       )
-      .returning({ id: plaidAccounts.id });
-    return rows.length === 1;
+      // Read by the statement that deletes them: the cascade runs at its end.
+      .returning({
+        waitingTransactions: sql<number>`(
+          select count(*)::int from ${plaidTransactions}
+          where ${plaidTransactions.plaidAccountId} = ${id}
+            and not ${plaidTransactions.syncedToLedger}
+        )`,
+      });
+    return deleted ?? false;
   }
 }

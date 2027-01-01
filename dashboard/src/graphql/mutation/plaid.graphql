@@ -23,6 +23,24 @@ mutation ReconcilePlaidAccounts($itemId: String!, $ledgerId: String!) {
     success
     addedCount
     removedCount
+    removedAccounts {
+      accountName
+      mask
+      waitingTransactions
+    }
+  }
+}
+
+# The same request without the names. An API that predates removedAccounts refuses
+# the document above whole, before it deletes anything, and accepts this one.
+mutation ReconcilePlaidAccountsWithoutRemovedAccounts(
+  $itemId: String!
+  $ledgerId: String!
+) {
+  reconcilePlaidAccounts(itemId: $itemId, ledgerId: $ledgerId) {
+    success
+    addedCount
+    removedCount
   }
 }
 

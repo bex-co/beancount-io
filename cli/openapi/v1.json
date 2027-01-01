@@ -21198,7 +21198,7 @@
     "/api-gateway/v1/ledgers/{owner}/{name}/banks/{itemId}/reconcile": {
       "post": {
         "summary": "Re-read which accounts the bank shares",
-        "description": "Adds accounts the bank now shares and removes ones it no longer does. `dry_run=true` returns that diff without applying it.",
+        "description": "Adds accounts the bank now shares and removes ones it no longer does. `removedAccounts` names each one removed, with the number of staged transactions that were deleted with it. `dry_run=true` returns that diff without applying it.",
         "tags": [
           "Ledger v1"
         ],

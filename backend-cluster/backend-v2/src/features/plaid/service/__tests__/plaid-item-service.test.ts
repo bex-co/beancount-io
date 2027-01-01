@@ -2041,6 +2041,12 @@ describe("PlaidItemService", () => {
         success: true,
         addedCount: 0,
         removedCount: 1,
+        removedAccounts: [
+          expect.objectContaining({
+            accountId: "acc_2",
+            accountName: "Account acc_2",
+          }),
+        ],
       });
     });
 

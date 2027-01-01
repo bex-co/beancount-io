@@ -403,6 +403,24 @@ const enPlaid: Record<string, TranslationEntry> = {
     message: "{added} added, {removed} removed.",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "No longer shared, so deleted here with the account mapping: {accounts}. Entries in your ledger stay. To share an account again, choose Manage accounts on the bank's card.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_one": {
+    message:
+      "No longer shared, so deleted here with the account mapping: {accounts}. {count} transaction still waiting for review was deleted too. Entries in your ledger stay. To share an account again, choose Manage accounts on the bank's card.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "No longer shared, so deleted here with the account mapping: {accounts}. {count} transactions still waiting for review were deleted too. Entries in your ledger stay. To share an account again, choose Manage accounts on the bank's card.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "No account changes",
     description: "Toast title when the account list came back identical",

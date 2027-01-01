@@ -4,17 +4,14 @@ import { useMutation } from "@apollo/client/react";
 import { usePlaidUpdateModeLinkToken } from "./use-plaid-update-mode-link-token";
 import { useDelayedReset } from "./use-delayed-reset";
 import { usePlaidLinkLauncher } from "./use-plaid-link-launcher";
+import { useReconcileAccounts } from "./use-reconcile-accounts";
 import { useBankErrorToast } from "../../../hooks/use-bank-error-toast";
 import { isReconnectUnsupported } from "../../../utils/bank-refusal-reason";
 import { PlaidLinkError } from "react-plaid-link";
 import {
-  GetPlaidAccountsDocument,
   RefreshPlaidItemStatusDocument,
-  ReconcilePlaidAccountsDocument,
   type RefreshPlaidItemStatusMutation,
   type RefreshPlaidItemStatusMutationVariables,
-  type ReconcilePlaidAccountsMutation,
-  type ReconcilePlaidAccountsMutationVariables,
 } from "@/graphql/definitions";
 import { useTranslations } from "@/common/hooks/use-translations";
 
@@ -151,11 +148,9 @@ export function usePlaidReauth(
   // shows Plaid's Account Select pane regardless of what we asked for, so a
   // plain reconnect can silently change which accounts are shared. Without this
   // our stored account list drifts away from Plaid's.
-  const [reconcileAccounts] = useMutation<
-    ReconcilePlaidAccountsMutation,
-    ReconcilePlaidAccountsMutationVariables
-  >(ReconcilePlaidAccountsDocument, {
-    refetchQueries: [GetPlaidAccountsDocument],
+  const { reconcileAccounts, describeRemoved } = useReconcileAccounts({
+    itemId,
+    ledgerId,
   });
 
   // Step 3: Handle successful reauthentication
@@ -179,18 +174,33 @@ export function usePlaidReauth(
       // Last, and read the bank after it: with this call the server also syncs
       // what the bank missed while it waited (w31-routine/753).
       let accountsFailure: unknown;
+      let removed: string | undefined;
       try {
-        await reconcileAccounts({ variables: { itemId, ledgerId } });
+        const accounts = await reconcileAccounts();
+        if (accounts?.removedCount)
+          removed =
+            describeRemoved(accounts) ??
+            `${t("plaid.accountMapping.manageAccountsUpdatedTitle")}: ${t(
+              "plaid.accountMapping.manageAccountsUpdated",
+              { added: accounts.addedCount, removed: accounts.removedCount },
+            )}`;
       } catch (failure) {
         accountsFailure = failure;
       }
 
       reconnected = true;
       setFlowState(ReauthFlowState.SUCCESS);
-      toast.success(reconnectedTitle, {
-        description: reconnectedDescription,
-        duration: 4000,
-      });
+      if (removed)
+        // Until it is closed: nothing else says that it happened.
+        toast.warning(reconnectedTitle, {
+          description: removed,
+          duration: Infinity,
+        });
+      else
+        toast.success(reconnectedTitle, {
+          description: reconnectedDescription,
+          duration: 4000,
+        });
       if (accountsFailure && !askToSignIn?.(accountsFailure)) {
         toast.error(accountsFailedTitle, {
           description: accountsFailedDescription,
@@ -217,6 +227,7 @@ export function usePlaidReauth(
     accountsFailedDescription,
     accountsFailedTitle,
     askToSignIn,
+    describeRemoved,
     onError,
     onSuccess,
     refreshItemStatus,
@@ -227,6 +238,7 @@ export function usePlaidReauth(
     reconnectedTitle,
     statusUpdateFailed,
     statusUpdateFailedDescription,
+    t,
   ]);
 
   const onPlaidExit = useCallback(

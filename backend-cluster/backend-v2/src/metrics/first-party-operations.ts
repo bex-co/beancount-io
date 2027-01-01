@@ -177,6 +177,7 @@ const CURRENT_OPERATIONS = [
   "PreviewPlanChange",
   "QueryShell",
   "ReconcilePlaidAccounts",
+  "ReconcilePlaidAccountsWithoutRemovedAccounts",
   "RefreshLedgerManagedPrices",
   "RefreshPlaidItemStatus",
   "RefreshToken",

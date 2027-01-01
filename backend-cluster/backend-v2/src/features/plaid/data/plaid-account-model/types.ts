@@ -64,9 +64,13 @@ export interface IPlaidAccountModel {
     plaidItemId: string,
     input: UpdatePlaidAccountInput,
   ): Promise<boolean>;
+  /**
+   * Deletes the account with its staged transactions, and says how many of those
+   * still waited for review. False when the Item has no such account.
+   */
   deleteForItem(
     db: DbExecutor,
     id: string,
     plaidItemId: string,
-  ): Promise<boolean>;
+  ): Promise<{ waitingTransactions: number } | false>;
 }

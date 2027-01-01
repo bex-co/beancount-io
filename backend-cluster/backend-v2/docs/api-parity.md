@@ -1234,6 +1234,15 @@ removed with its staged transactions only when a reconcile's last answer from
 Plaid lacks it. When that answer fails or names no account, nothing is changed and
 the reconcile is a `BAD_USER_INPUT`.
 
+A reconcile deletes an account that the user left out in Plaid's window, also at the
+end of the dashboard's Reconnect, as Plaid
+[recommends](https://plaid.com/docs/link/update-mode/) (w31-routine/776). Its answer
+names each such account in `removedAccounts`, with its mapping and the number of
+staged transactions that were not in the ledger yet and went with it
+(`waitingTransactions`). Entries in the ledger stay. When the user shares the account
+again, it is new: without a mapping, and without those transactions. The field is
+absent, in GraphQL null, when nothing was deleted, and on a preview.
+
 A bank that is being linked while its ledger or its user's account is deleted is
 not stored, and its connection is ended at Plaid (w31-routine/768).
 `exchangePlaidPublicToken`, which only GraphQL has, then answers `NOT_FOUND` with

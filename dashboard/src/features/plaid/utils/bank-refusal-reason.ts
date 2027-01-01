@@ -67,5 +67,16 @@ export const isReconnectUnsupported = (failure: unknown) =>
     : (failure as { error_code?: unknown } | null)?.error_code ===
       NO_LONGER_SUPPORTED;
 
+/**
+ * Whether the API refused a request because it does not know a field or an argument
+ * in it: the two are deployed separately. It does so before it runs anything, so the
+ * request can be made again without.
+ */
+export const predatesRequest = (failure: unknown) =>
+  CombinedGraphQLErrors.is(failure) &&
+  failure.errors.some(
+    ({ extensions }) => extensions?.code === "GRAPHQL_VALIDATION_FAILED",
+  );
+
 /** How long a toast shows `plaid.bankLinkUnreadable`, three sentences to read. */
 export const BANK_LINK_UNREADABLE_TOAST_MS = 30_000;

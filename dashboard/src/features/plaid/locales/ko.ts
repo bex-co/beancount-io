@@ -374,6 +374,18 @@ const koPlaid: Record<string, TranslationEntry> = {
     message: "{added}개 추가, {removed}개 제거되었습니다.",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "더 이상 공유되지 않아 계좌 매핑과 함께 삭제한 계좌: {accounts}. 장부의 항목은 그대로 남습니다. 계좌를 다시 공유하려면 은행 카드에서 계좌 관리를 선택하세요.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "더 이상 공유되지 않아 계좌 매핑과 함께 삭제한 계좌: {accounts}. 아직 검토를 기다리던 거래 {count}건도 삭제했습니다. 장부의 항목은 그대로 남습니다. 계좌를 다시 공유하려면 은행 카드에서 계좌 관리를 선택하세요.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "계좌 변경 없음",
     description: "Toast title when the account list came back identical",

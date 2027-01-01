@@ -454,6 +454,36 @@ const ukPlaid: Record<string, TranslationEntry> = {
     message: "Додано: {added}, вилучено: {removed}.",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "Видалено рахунки, до яких більше немає доступу, разом із їх зіставленням: {accounts}. Записи у вашій книзі залишаються. Щоб знову надати доступ до рахунку, виберіть «Керування рахунками» на картці банку.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_one": {
+    message:
+      "Видалено рахунки, до яких більше немає доступу, разом із їх зіставленням: {accounts}. Видалено також {count} транзакцію, яка ще чекала на перевірку. Записи у вашій книзі залишаються. Щоб знову надати доступ до рахунку, виберіть «Керування рахунками» на картці банку.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_few": {
+    message:
+      "Видалено рахунки, до яких більше немає доступу, разом із їх зіставленням: {accounts}. Видалено також {count} транзакції, які ще чекали на перевірку. Записи у вашій книзі залишаються. Щоб знову надати доступ до рахунку, виберіть «Керування рахунками» на картці банку.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_many": {
+    message:
+      "Видалено рахунки, до яких більше немає доступу, разом із їх зіставленням: {accounts}. Видалено також {count} транзакцій, які ще чекали на перевірку. Записи у вашій книзі залишаються. Щоб знову надати доступ до рахунку, виберіть «Керування рахунками» на картці банку.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "Видалено рахунки, до яких більше немає доступу, разом із їх зіставленням: {accounts}. Видалено також {count} транзакції, які ще чекали на перевірку. Записи у вашій книзі залишаються. Щоб знову надати доступ до рахунку, виберіть «Керування рахунками» на картці банку.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "Змін у рахунках немає",
     description: "Toast title when the account list came back identical",

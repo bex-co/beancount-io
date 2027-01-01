@@ -433,6 +433,30 @@ const caPlaid: Record<string, TranslationEntry> = {
     message: "{added} afegits, {removed} eliminats.",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "Comptes que ja no es comparteixen, eliminats aquí amb la seva assignació: {accounts}. Les entrades del vostre llibre es conserven. Per tornar a compartir un compte, trieu Gestiona els comptes a la targeta del banc.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_one": {
+    message:
+      "Comptes que ja no es comparteixen, eliminats aquí amb la seva assignació: {accounts}. També s'ha eliminat {count} transacció que encara esperava revisió. Les entrades del vostre llibre es conserven. Per tornar a compartir un compte, trieu Gestiona els comptes a la targeta del banc.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_many": {
+    message:
+      "Comptes que ja no es comparteixen, eliminats aquí amb la seva assignació: {accounts}. També s'han eliminat {count} transaccions que encara esperaven revisió. Les entrades del vostre llibre es conserven. Per tornar a compartir un compte, trieu Gestiona els comptes a la targeta del banc.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "Comptes que ja no es comparteixen, eliminats aquí amb la seva assignació: {accounts}. També s'han eliminat {count} transaccions que encara esperaven revisió. Les entrades del vostre llibre es conserven. Per tornar a compartir un compte, trieu Gestiona els comptes a la targeta del banc.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "Cap canvi als comptes",
     description: "Toast title when the account list came back identical",

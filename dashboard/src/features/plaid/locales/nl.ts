@@ -405,6 +405,24 @@ const nlPlaid: Record<string, TranslationEntry> = {
     message: "{added} toegevoegd, {removed} verwijderd.",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "Niet meer gedeeld en daarom hier verwijderd, met de rekeningkoppeling: {accounts}. Wat al in je grootboek staat, blijft staan. Kies Rekeningen beheren op de kaart van de bank om een rekening weer te delen.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_one": {
+    message:
+      "Niet meer gedeeld en daarom hier verwijderd, met de rekeningkoppeling: {accounts}. Ook {count} transactie die nog op controle wachtte, is verwijderd. Wat al in je grootboek staat, blijft staan. Kies Rekeningen beheren op de kaart van de bank om een rekening weer te delen.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "Niet meer gedeeld en daarom hier verwijderd, met de rekeningkoppeling: {accounts}. Ook {count} transacties die nog op controle wachtten, zijn verwijderd. Wat al in je grootboek staat, blijft staan. Kies Rekeningen beheren op de kaart van de bank om een rekening weer te delen.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "Geen wijzigingen in rekeningen",
     description: "Toast title when the account list came back identical",

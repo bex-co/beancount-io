@@ -406,6 +406,24 @@ const bgPlaid: Record<string, TranslationEntry> = {
     message: "Добавени: {added}, премахнати: {removed}.",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "Сметки, които вече не се споделят и са изтрити тук заедно със съпоставянето им: {accounts}. Записите в книгата ви остават. За да споделите отново сметка, изберете „Управление на сметките“ в картата на банката.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_one": {
+    message:
+      "Сметки, които вече не се споделят и са изтрити тук заедно със съпоставянето им: {accounts}. Изтрита е и {count} транзакция, която още чакаше преглед. Записите в книгата ви остават. За да споделите отново сметка, изберете „Управление на сметките“ в картата на банката.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "Сметки, които вече не се споделят и са изтрити тук заедно със съпоставянето им: {accounts}. Изтрити са и {count} транзакции, които още чакаха преглед. Записите в книгата ви остават. За да споделите отново сметка, изберете „Управление на сметките“ в картата на банката.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "Няма промени по сметките",
     description: "Toast title when the account list came back identical",

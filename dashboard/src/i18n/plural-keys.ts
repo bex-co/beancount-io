@@ -55,6 +55,7 @@ export const PLURAL_BASE_KEYS = [
   "page.overview.moreAccounts",
   "page.overview.notInTotalCount",
   "page.overview.pricesNotUpdated",
+  "plaid.accountMapping.accountsRemovedWaiting",
   "plaid.accountMapping.toast.acceptedAllDescription",
   "plaid.institutionDetail.transactionsCount",
   "plaid.management.toast.syncAllBanksPart",

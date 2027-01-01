@@ -1,5 +1,4 @@
 import type { ApolloCache } from "@apollo/client";
-import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { useMutation } from "@apollo/client/react";
 import { useCallback, useState } from "react";
 import {
@@ -9,16 +8,7 @@ import {
   type ExchangePlaidPublicTokenMutation,
   type ExchangePlaidPublicTokenMutationVariables,
 } from "@/graphql/definitions";
-
-/**
- * Whether the API predates `institutionId`: the two are deployed separately. It
- * refuses the request as written, before it uses the token.
- */
-const predatesInstitution = (error: unknown) =>
-  CombinedGraphQLErrors.is(error) &&
-  error.errors.some(
-    ({ extensions }) => extensions?.code === "GRAPHQL_VALIDATION_FAILED",
-  );
+import { predatesRequest } from "../../../utils/bank-refusal-reason";
 
 const readBanksAgain = {
   refetchQueries: [GetPlaidItemsDocument],
@@ -50,7 +40,7 @@ export function usePlaidTokenExchange() {
       setError(null);
     },
     onError: (failure) => {
-      if (!predatesInstitution(failure)) fail(failure);
+      if (!predatesRequest(failure)) fail(failure);
     },
   });
 
@@ -63,7 +53,7 @@ export function usePlaidTokenExchange() {
         });
         return data?.exchangePlaidPublicToken;
       } catch (failure) {
-        if (!predatesInstitution(failure)) throw failure;
+        if (!predatesRequest(failure)) throw failure;
       }
       try {
         const { data } = await client.mutate({

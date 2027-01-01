@@ -52,7 +52,11 @@ import {
 } from "../utils/mark-bank-repaired";
 import { readBankToken } from "../utils/read-bank-token";
 import { mapToCategorizationFormat } from "../utils/plaid-mapper";
-import { createAccount, reconcileAccounts } from "../utils/reconcile-accounts";
+import {
+  createAccount,
+  reconcileAccounts,
+  type RemovedPlaidAccount,
+} from "../utils/reconcile-accounts";
 import { LLMClient } from "@/features/llm/utils/llm-client";
 import { categorizeTransactions } from "@/features/llm/utils/categorize-transactions";
 import { estimateCategorizationTokens } from "@/features/llm/utils/categorize-transactions/estimate-tokens";
@@ -168,6 +172,8 @@ export interface PlaidAccountReconcileResult {
   success: boolean;
   addedCount: number;
   removedCount: number;
+  /** Set when accounts were deleted (w31-routine/776). */
+  removedAccounts?: RemovedPlaidAccount[];
   /** Set only by a preview (w3-routine/m8): the diff a real reconcile would act on. */
   dryRun?: true;
   wouldAdd?: Array<{ accountId: string; accountName: string; mask?: string }>;
@@ -1086,6 +1092,9 @@ export class PlaidItemService implements IPlaidItemService {
       success: true,
       addedCount: result.addedAccounts.length,
       removedCount: result.removedCount,
+      ...(result.removedAccounts
+        ? { removedAccounts: result.removedAccounts }
+        : {}),
       // Present only on a preview. `addedAccounts` is empty then, which is also
       // why the LLM auto-mapping above cannot fire on a dry run.
       ...(result.dryRun

@@ -375,6 +375,18 @@ const jaPlaid: Record<string, TranslationEntry> = {
     message: "{added} 件追加、{removed} 件削除しました。",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "共有されなくなったため、口座マッピングとともに削除した口座: {accounts}。台帳のエントリは残ります。口座をもう一度共有するには、銀行のカードで「口座を管理」を選択してください。",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "共有されなくなったため、口座マッピングとともに削除した口座: {accounts}。確認待ちの取引 {count} 件も削除しました。台帳のエントリは残ります。口座をもう一度共有するには、銀行のカードで「口座を管理」を選択してください。",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "口座の変更はありません",
     description: "Toast title when the account list came back identical",

@@ -1,18 +1,12 @@
 import { useCallback, useEffect, useEffectEvent, useState } from "react";
 import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { useMutation } from "@apollo/client/react";
 import { usePlaidUpdateModeLinkToken } from "./use-plaid-update-mode-link-token";
 import { useDelayedReset } from "./use-delayed-reset";
 import { usePlaidLinkLauncher } from "./use-plaid-link-launcher";
+import { useReconcileAccounts } from "./use-reconcile-accounts";
 import { useBankErrorToast } from "../../../hooks/use-bank-error-toast";
 import { PlaidLinkError } from "react-plaid-link";
-import {
-  GetPlaidAccountsDocument,
-  ReconcilePlaidAccountsDocument,
-  type ReconcilePlaidAccountsMutation,
-  type ReconcilePlaidAccountsMutationVariables,
-} from "@/graphql/definitions";
 
 enum ManageAccountsFlowState {
   IDLE = "idle",
@@ -88,13 +82,12 @@ export function usePlaidManageAccounts(
     reset: resetToken,
   } = usePlaidUpdateModeLinkToken();
 
-  const [reconcileAccounts, { error: reconcileError, reset: resetReconcile }] =
-    useMutation<
-      ReconcilePlaidAccountsMutation,
-      ReconcilePlaidAccountsMutationVariables
-    >(ReconcilePlaidAccountsDocument, {
-      refetchQueries: [GetPlaidAccountsDocument],
-    });
+  const {
+    reconcileAccounts,
+    describeRemoved,
+    error: reconcileError,
+    reset: resetReconcile,
+  } = useReconcileAccounts({ itemId, ledgerId });
 
   // Update mode does not issue an exchangeable public token, so the argument
   // Plaid hands us here is deliberately ignored. The `metadata.accounts` array
@@ -105,16 +98,15 @@ export function usePlaidManageAccounts(
     let summary: PlaidAccountReconcileSummary | undefined;
 
     try {
-      const { data } = await reconcileAccounts({
-        variables: { itemId, ledgerId },
-      });
+      const accounts = await reconcileAccounts();
 
       setFlowState(ManageAccountsFlowState.SUCCESS);
 
       summary = {
-        addedCount: data?.reconcilePlaidAccounts.addedCount ?? 0,
-        removedCount: data?.reconcilePlaidAccounts.removedCount ?? 0,
+        addedCount: accounts?.addedCount ?? 0,
+        removedCount: accounts?.removedCount ?? 0,
       };
+      const removed = accounts && describeRemoved(accounts);
 
       if (summary.addedCount === 0 && summary.removedCount === 0) {
         // Some institutions complete update mode without ever showing the
@@ -122,6 +114,12 @@ export function usePlaidManageAccounts(
         toast.info(t("plaid.accountMapping.manageAccountsNoChangesTitle"), {
           description: t("plaid.accountMapping.manageAccountsNoChanges"),
           duration: 6000,
+        });
+      } else if (removed) {
+        // Until it is closed: nothing else says that it happened.
+        toast.warning(t("plaid.accountMapping.manageAccountsUpdatedTitle"), {
+          description: removed,
+          duration: Infinity,
         });
       } else {
         toast.success(t("plaid.accountMapping.manageAccountsUpdatedTitle"), {
@@ -148,7 +146,7 @@ export function usePlaidManageAccounts(
 
     setSettled(true);
     if (summary) await onSuccess?.(summary);
-  }, [askToSignIn, onError, onSuccess, reconcileAccounts, itemId, ledgerId, t]);
+  }, [askToSignIn, describeRemoved, onError, onSuccess, reconcileAccounts, t]);
 
   const onPlaidExit = useCallback(
     (error: PlaidLinkError | null) => {

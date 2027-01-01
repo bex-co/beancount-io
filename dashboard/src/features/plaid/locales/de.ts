@@ -409,6 +409,24 @@ const dePlaid: Record<string, TranslationEntry> = {
     message: "{added} hinzugefügt, {removed} entfernt.",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "Nicht mehr freigegeben und deshalb hier mit der Kontozuordnung gelöscht: {accounts}. Die Einträge in Ihrem Hauptbuch bleiben erhalten. Um ein Konto wieder freizugeben, wählen Sie auf der Karte der Bank „Konten verwalten“.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_one": {
+    message:
+      "Nicht mehr freigegeben und deshalb hier mit der Kontozuordnung gelöscht: {accounts}. Auch {count} Transaktion, die noch auf Überprüfung wartete, wurde gelöscht. Die Einträge in Ihrem Hauptbuch bleiben erhalten. Um ein Konto wieder freizugeben, wählen Sie auf der Karte der Bank „Konten verwalten“.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "Nicht mehr freigegeben und deshalb hier mit der Kontozuordnung gelöscht: {accounts}. Auch {count} Transaktionen, die noch auf Überprüfung warteten, wurden gelöscht. Die Einträge in Ihrem Hauptbuch bleiben erhalten. Um ein Konto wieder freizugeben, wählen Sie auf der Karte der Bank „Konten verwalten“.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "Keine Kontoänderungen",
     description: "Toast title when the account list came back identical",

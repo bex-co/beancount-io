@@ -454,6 +454,36 @@ const skPlaid: Record<string, TranslationEntry> = {
     message: "Pridané: {added}, odstránené: {removed}.",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "Účty, ktoré sa už nezdieľajú a boli tu odstránené aj s priradením: {accounts}. Záznamy vo vašej knihe zostávajú. Ak chcete účet znova zdieľať, vyberte na karte banky Spravovať účty.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_one": {
+    message:
+      "Účty, ktoré sa už nezdieľajú a boli tu odstránené aj s priradením: {accounts}. Odstránená bola aj {count} transakcia, ktorá ešte čakala na kontrolu. Záznamy vo vašej knihe zostávajú. Ak chcete účet znova zdieľať, vyberte na karte banky Spravovať účty.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_few": {
+    message:
+      "Účty, ktoré sa už nezdieľajú a boli tu odstránené aj s priradením: {accounts}. Odstránené boli aj {count} transakcie, ktoré ešte čakali na kontrolu. Záznamy vo vašej knihe zostávajú. Ak chcete účet znova zdieľať, vyberte na karte banky Spravovať účty.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_many": {
+    message:
+      "Účty, ktoré sa už nezdieľajú a boli tu odstránené aj s priradením: {accounts}. Odstránených bolo aj {count} transakcie, ktoré ešte čakali na kontrolu. Záznamy vo vašej knihe zostávajú. Ak chcete účet znova zdieľať, vyberte na karte banky Spravovať účty.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "Účty, ktoré sa už nezdieľajú a boli tu odstránené aj s priradením: {accounts}. Odstránených bolo aj {count} transakcií, ktoré ešte čakali na kontrolu. Záznamy vo vašej knihe zostávajú. Ak chcete účet znova zdieľať, vyberte na karte banky Spravovať účty.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "Žiadne zmeny účtov",
     description: "Toast title when the account list came back identical",

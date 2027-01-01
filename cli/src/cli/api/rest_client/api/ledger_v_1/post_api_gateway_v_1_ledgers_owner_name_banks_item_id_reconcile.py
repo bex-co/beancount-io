@@ -127,8 +127,9 @@ def sync_detailed(
 ) -> Response[Any | V1Error]:
     """Re-read which accounts the bank shares
 
-     Adds accounts the bank now shares and removes ones it no longer does. `dry_run=true` returns that
-    diff without applying it.
+     Adds accounts the bank now shares and removes ones it no longer does. `removedAccounts` names each
+    one removed, with the number of staged transactions that were deleted with it. `dry_run=true`
+    returns that diff without applying it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -174,8 +175,9 @@ def sync(
 ) -> Any | V1Error | None:
     """Re-read which accounts the bank shares
 
-     Adds accounts the bank now shares and removes ones it no longer does. `dry_run=true` returns that
-    diff without applying it.
+     Adds accounts the bank now shares and removes ones it no longer does. `removedAccounts` names each
+    one removed, with the number of staged transactions that were deleted with it. `dry_run=true`
+    returns that diff without applying it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -216,8 +218,9 @@ async def asyncio_detailed(
 ) -> Response[Any | V1Error]:
     """Re-read which accounts the bank shares
 
-     Adds accounts the bank now shares and removes ones it no longer does. `dry_run=true` returns that
-    diff without applying it.
+     Adds accounts the bank now shares and removes ones it no longer does. `removedAccounts` names each
+    one removed, with the number of staged transactions that were deleted with it. `dry_run=true`
+    returns that diff without applying it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -261,8 +264,9 @@ async def asyncio(
 ) -> Any | V1Error | None:
     """Re-read which accounts the bank shares
 
-     Adds accounts the bank now shares and removes ones it no longer does. `dry_run=true` returns that
-    diff without applying it.
+     Adds accounts the bank now shares and removes ones it no longer does. `removedAccounts` names each
+    one removed, with the number of staged transactions that were deleted with it. `dry_run=true`
+    returns that diff without applying it.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

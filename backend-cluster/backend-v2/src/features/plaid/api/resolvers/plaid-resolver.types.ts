@@ -254,6 +254,28 @@ export class PlaidReconcileAccountChange {
   ledgerAccount?: string;
 }
 
+/** One account that a reconcile deleted (w31-routine/776). */
+@ObjectType()
+export class PlaidRemovedAccount {
+  @Field(() => String)
+  accountId: string;
+
+  @Field(() => String)
+  accountName: string;
+
+  @Field(() => String, { nullable: true })
+  mask?: string;
+
+  @Field(() => String, { nullable: true })
+  ledgerAccount?: string;
+
+  @Field(() => Number, {
+    description:
+      "Its staged transactions that still waited for review; they were deleted with it",
+  })
+  waitingTransactions: number;
+}
+
 /** One staged row a delete would remove (w1/211). */
 @ObjectType()
 export class PlaidDeletePreviewRow {
@@ -283,6 +305,12 @@ export class PlaidAccountReconcileResult {
       "Stored accounts Plaid no longer shares; these were deleted along with their transactions",
   })
   removedCount: number;
+
+  @Field(() => [PlaidRemovedAccount], {
+    nullable: true,
+    description: "The deleted accounts; null when none was",
+  })
+  removedAccounts?: PlaidRemovedAccount[];
 
   // A `dryRun` answer only (w1/211): the diff a real reconcile would act on.
   @Field(() => Boolean, { nullable: true })

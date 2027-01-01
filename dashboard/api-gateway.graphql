@@ -4304,9 +4304,24 @@ type PlaidAccountReconcileResult {
   Stored accounts Plaid no longer shares; these were deleted along with their transactions
   """
   removedCount: Float!
+
+  """The deleted accounts; null when none was"""
+  removedAccounts: [PlaidRemovedAccount!]
   dryRun: Boolean
   wouldAdd: [PlaidReconcileAccountChange!]
   wouldDelete: [PlaidReconcileAccountChange!]
+}
+
+type PlaidRemovedAccount {
+  accountId: String!
+  accountName: String!
+  mask: String
+  ledgerAccount: String
+
+  """
+  Its staged transactions that still waited for review; they were deleted with it
+  """
+  waitingTransactions: Float!
 }
 
 type PlaidReconcileAccountChange {

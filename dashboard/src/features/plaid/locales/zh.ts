@@ -377,6 +377,18 @@ const zhPlaid: Record<string, TranslationEntry> = {
     message: "新增 {added} 个，移除 {removed} 个。",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "以下账户不再共享，已连同账户映射一起删除：{accounts}。账本中的条目会保留。要重新共享账户，请在该银行的卡片上选择“管理账户”。",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "以下账户不再共享，已连同账户映射一起删除：{accounts}。仍在等待审核的 {count} 笔交易也已删除。账本中的条目会保留。要重新共享账户，请在该银行的卡片上选择“管理账户”。",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "账户没有变化",
     description: "Toast title when the account list came back identical",

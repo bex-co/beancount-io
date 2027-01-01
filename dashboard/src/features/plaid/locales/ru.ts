@@ -454,6 +454,36 @@ const ruPlaid: Record<string, TranslationEntry> = {
     message: "Добавлено: {added}, удалено: {removed}.",
     description: "Toast body summarising how the account list changed",
   },
+  "plaid.accountMapping.accountsRemoved": {
+    message:
+      "Удалены счета, к которым больше нет доступа, вместе с их сопоставлением: {accounts}. Записи в вашей книге остаются. Чтобы снова дать доступ к счёту, выберите «Управление счетами» в карточке банка.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_one": {
+    message:
+      "Удалены счета, к которым больше нет доступа, вместе с их сопоставлением: {accounts}. Удалена и {count} транзакция, которая ещё ждала проверки. Записи в вашей книге остаются. Чтобы снова дать доступ к счёту, выберите «Управление счетами» в карточке банка.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_few": {
+    message:
+      "Удалены счета, к которым больше нет доступа, вместе с их сопоставлением: {accounts}. Удалены и {count} транзакции, которые ещё ждали проверки. Записи в вашей книге остаются. Чтобы снова дать доступ к счёту, выберите «Управление счетами» в карточке банка.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_many": {
+    message:
+      "Удалены счета, к которым больше нет доступа, вместе с их сопоставлением: {accounts}. Удалено и {count} транзакций, которые ещё ждали проверки. Записи в вашей книге остаются. Чтобы снова дать доступ к счёту, выберите «Управление счетами» в карточке банка.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
+  "plaid.accountMapping.accountsRemovedWaiting_other": {
+    message:
+      "Удалены счета, к которым больше нет доступа, вместе с их сопоставлением: {accounts}. Удалено и {count} транзакции, которые ещё ждали проверки. Записи в вашей книге остаются. Чтобы снова дать доступ к счёту, выберите «Управление счетами» в карточке банка.",
+    description:
+      "Toast body after Reconnect or Manage accounts, when the user left accounts out in Plaid's window - interpolation: {accounts} is a list of their names, one or more, and {count} is how many of their transactions the user had not put in the ledger yet; plaid.accountMapping.manageAccounts is a button on the bank's card",
+  },
   "plaid.accountMapping.manageAccountsNoChangesTitle": {
     message: "Изменений в счетах нет",
     description: "Toast title when the account list came back identical",
