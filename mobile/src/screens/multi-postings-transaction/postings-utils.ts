@@ -132,6 +132,29 @@ export function emptyRowStartsNegative(index: number): boolean {
 const MAX_AMOUNT_DIGITS = 28;
 
 /**
+ * `whole` without its grouping separators, or null when `whole` is not
+ * grouped in threes — or, for commas, Indian-style (a lead of one or two
+ * digits, pairs, then a final three: `12,34,567`) — as the dashboard
+ * groups them (`ungroup` in its `typed-amount.ts`, whose tests pin the
+ * same spellings).
+ */
+function ungroup(whole: string, separator: string): string | null {
+  const [first = "", ...rest] = whole.split(separator);
+  if (/^\d{1,3}$/.test(first) && rest.every((group) => /^\d{3}$/.test(group)))
+    return first + rest.join("");
+  const last = rest[rest.length - 1] ?? "";
+  if (
+    separator === "," &&
+    rest.length >= 2 &&
+    /^\d{1,2}$/.test(first) &&
+    rest.slice(0, -1).every((group) => /^\d{2}$/.test(group)) &&
+    /^\d{3}$/.test(last)
+  )
+    return first + rest.join("");
+  return null;
+}
+
+/**
  * Read typed or pasted amount text. Accepts an optional leading `-`, a single
  * `.` decimal separator, or a single `,` as a decimal separator (`1,25` →
  * `1.25`). Thousands grouping is read with a `.` after the groups
@@ -215,75 +238,66 @@ export function readTypedAmount(
     );
   }
 
-  // A decimal mark with no digits after it is the amount so far, mid-typing, and
-  // Beancount reads "123." as 123: not an error to show under every keystroke
-  // (w21/996). "1,234," stays a guess we don't make: its comma may still grow
-  // the next group.
-  let normalized = trimmed.replace(/^(-?\d+)[.,]$/, "$1");
-  // The same mark after a grouped whole — "1,234." while "1,234.56" is typed,
-  // "1.234," (German) while "1.234,56" is — is that whole so far, as the
-  // dashboard reads both and bea's grammar reads "1,234." as 1234. Only the
-  // decimal mark of that spelling settles it: a trailing point after point
-  // groups ("1.234.") is no spelling and stays refused below. Ungrouping
-  // here, before the lone group of three is read, keeps "1.234," settled as
-  // the whole in every language, as the dashboard's reading settles it.
-  if (
-    /^-?\d{1,3}(,\d{3})+\.$/.test(normalized) ||
-    /^-?\d{1,2}(,\d{2})+,\d{3}\.$/.test(normalized)
-  ) {
-    normalized = normalized.slice(0, -1).replace(/,/g, "");
-  } else if (/^-?\d{1,3}(\.\d{3})+,$/.test(normalized)) {
-    normalized = normalized.slice(0, -1).replace(/\./g, "");
+  // The decimal and grouping marks, counted once, as the dashboard counts
+  // them (`parseTypedAmount`): with both present the last is the decimal
+  // and the other groups the whole before it; with one kind present more
+  // than once, every group but the lead must be three digits (or the
+  // Indian pairs-then-three, in `ungroup`); with one present once, it is
+  // the decimal unless three digits follow it and the lead could open a
+  // thousands group, the one shape the language decides. A trailing
+  // decimal mark is the amount so far while typing — "123.", and "1,234."
+  // or "1.234," mid-grouping, as Beancount reads "123." (w21/996) — while
+  // a trailing grouping mark ("1.234.", "1,234,") groups nothing and
+  // stays refused. The pad lets the mark come first: ".5" is 0.5
+  // (w21/075), and so ",5" (w21/792).
+  const match = /^(-?)([\d.,]+)$/.exec(trimmed);
+  if (!match) return invalid;
+  const [, sign = "", body = ""] = match;
+  const commas = body.split(",").length - 1;
+  const dots = body.split(".").length - 1;
+  const decimalOf = (whole: string, fraction: string): AmountReading =>
+    finishAmount(
+      fraction === "" ? `${sign}${whole}` : `${sign}${whole}.${fraction}`,
+    );
+  if (commas > 0 && dots > 0) {
+    const point = body.lastIndexOf(",") > body.lastIndexOf(".") ? "," : ".";
+    const at = body.lastIndexOf(point);
+    const whole = ungroup(body.slice(0, at), point === "," ? "." : ",");
+    return whole === null ? invalid : decimalOf(whole, body.slice(at + 1));
   }
+  if (commas + dots === 0) return finishAmount(`${sign}${body}`);
+  const separator = commas > 0 ? "," : ".";
+  const parts = body.split(separator);
+  if (parts.length > 2) {
+    const whole = ungroup(body, separator);
+    return whole === null ? invalid : decimalOf(whole, "");
+  }
+  const [wholePart = "", fraction = ""] = parts;
+  if (wholePart === "" && fraction === "") return invalid;
   // One group of thousands in a currency with no decimals: "1.500" yen is
-  // 1500. Never after a lone zero, which no thousands group follows: "0.500"
-  // read as 500, a thousand times what was typed (w21/794). A stray zero
-  // before a nonzero group is not a lone one: "01,500" is 1500 like "1,500",
-  // not 1.5.
+  // 1500, stray leading zeros included ("01,500" is 1500 like "1,500",
+  // w21/794) but never a lone zero ("0,500" is 0.500).
   if (
     minorUnits === 0 &&
-    /^-?\d{1,3}[.,]\d{3}$/.test(normalized) &&
-    !/^-?0+[.,]\d{3}$/.test(normalized)
+    fraction.length === 3 &&
+    /^\d{1,3}$/.test(wholePart) &&
+    !/^0+$/.test(wholePart)
   ) {
-    normalized = normalized.replace(/[.,]/, "");
+    return decimalOf(wholePart + fraction, "");
   }
-  // The lone group of three, the one shape the language decides. A lead of 0
-  // ("0,500", "01,500") is no thousands, so it is read as decimals below.
-  const lone = /^(-?)([1-9]\d{0,2})([.,])(\d{3})$/.exec(normalized);
-  if (lone) {
-    const [, sign, whole, mark, group] = lone;
-    const grouped = `${sign}${whole}${group}`;
-    const decimal = `${sign}${whole}.${group}`;
-    if (commaDecimal) return { kind: "ambiguous", grouped, decimal };
-    return { kind: "decimal", decimal: mark === "," ? grouped : decimal };
-  }
-  // A point as the grouping mark, where a comma decimal follows or there are
-  // two groups or more: "1.234,56" (German, Spanish, …) and "1.234.567".
-  if (
-    /^-?\d{1,3}(\.\d{3})+,\d+$/.test(normalized) ||
-    /^-?\d{1,3}(\.\d{3}){2,}$/.test(normalized)
-  ) {
-    normalized = normalized.replace(/\./g, "").replace(",", ".");
-  }
-  // Indian grouping, a group of three then twos: "1,23,456.78". At least one
-  // pair of digits, which no lone group has.
-  if (/^-?\d{1,2}(,\d{2})+,\d{3}(\.\d+)?$/.test(normalized)) {
-    normalized = normalized.replace(/,/g, "");
-  } else if (
-    /^-?\d{1,3}(,\d{3})+\.\d+$/.test(normalized) ||
-    /^-?\d{1,3}(,\d{3}){2,}$/.test(normalized)
-  ) {
-    normalized = normalized.replace(/,/g, "");
-  } else if (/^-?\d*,\d+$/.test(normalized)) {
-    normalized = normalized.replace(",", ".");
-  } else if (normalized.includes(",")) {
-    return invalid;
-  }
-
-  // The decimal pad lets "." come first: ".5" is 0.5 (w21/075), and so ",5",
-  // where the pad's separator is a comma (w21/792).
-  normalized = normalized.replace(/^(-?)\./, "$10.");
-  return finishAmount(normalized);
+  // The lone group of three, the one shape the language decides. A lead of
+  // 0 ("0,500", "01,500") is no thousands, so it is read as decimals.
+  const couldBeGroup =
+    fraction.length === 3 && /^[1-9]\d{0,2}$/.test(wholePart);
+  if (!couldBeGroup)
+    return decimalOf(wholePart === "" ? "0" : wholePart, fraction);
+  const grouped = `${sign}${wholePart}${fraction}`;
+  const decimal = `${sign}${wholePart}.${fraction}`;
+  if (commaDecimal) return { kind: "ambiguous", grouped, decimal };
+  return {
+    kind: "decimal",
+    decimal: separator === "." ? decimal : grouped,
+  };
 }
 
 /**
