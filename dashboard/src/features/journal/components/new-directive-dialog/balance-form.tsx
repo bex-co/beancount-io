@@ -56,7 +56,7 @@ import { useAccountAvailability } from "@/common/hooks/use-account-availability"
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";
-import { EarlierEntryNotice } from "./earlier-entry-notice";
+import { EarlierEntryNotice } from "@/common/components/earlier-entry-notice";
 
 interface BalanceFormProps {
   ledgerId: string;

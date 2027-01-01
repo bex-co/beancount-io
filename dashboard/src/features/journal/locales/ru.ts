@@ -755,28 +755,6 @@ const ruJournal: Record<string, TranslationEntry> = {
     description:
       "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
   },
-  "journal.earlierSaveTitle": {
-    message:
-      "Возможно, эта запись уже есть в вашей книге после предыдущего сохранения",
-    description:
-      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
-  },
-  "journal.earlierSaveDescription": {
-    message:
-      "На этот раз ничего не сохранено. Если журнал показывает эту запись, исправьте её там. Если нет, сохраните ещё раз через минуту или сохраните её как другую запись.",
-    description:
-      "Follows journal.earlierSaveTitle. The link journal.earlierSaveJournal and the button journal.saveAsAnother follow; the form's own button saves again",
-  },
-  "journal.earlierSaveJournal": {
-    message: "Открыть журнал",
-    description:
-      "Link in the question of journal.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
-  },
-  "journal.saveAsAnother": {
-    message: "Сохранить как другую запись",
-    description:
-      "Button that saves the entry as one of its own, next to the earlier one",
-  },
 };
 
 export default ruJournal;

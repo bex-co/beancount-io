@@ -1922,6 +1922,29 @@ const esCommon: Record<string, TranslationEntry> = {
     message: "Hacer público",
     description: "Button that confirms making a private ledger public",
   },
+
+  "common.earlierSaveTitle": {
+    message:
+      "Puede que este asiento ya esté en tu libro por un intento anterior",
+    description:
+      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
+  },
+  "common.earlierSaveDescription": {
+    message:
+      "Esta vez no se ha guardado nada. Si el diario muestra el asiento, corrígelo allí. Si no lo muestra, vuelve a guardar dentro de un minuto o guárdalo como otro asiento.",
+    description:
+      "Follows common.earlierSaveTitle. The link common.earlierSaveJournal and the button common.saveAsAnother follow; the form's own button saves again",
+  },
+  "common.earlierSaveJournal": {
+    message: "Ver diario",
+    description:
+      "Link in the question of common.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
+  },
+  "common.saveAsAnother": {
+    message: "Guardar como otro asiento",
+    description:
+      "Button that saves the entry as one of its own, next to the earlier one",
+  },
 };
 
 export default esCommon;

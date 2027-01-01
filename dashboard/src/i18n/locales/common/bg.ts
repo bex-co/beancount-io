@@ -1901,6 +1901,28 @@ const bgCommon: Record<string, TranslationEntry> = {
     message: "Направи публична",
     description: "Button that confirms making a private ledger public",
   },
+
+  "common.earlierSaveTitle": {
+    message: "Този запис може вече да е в книгата ви от предишно запазване",
+    description:
+      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
+  },
+  "common.earlierSaveDescription": {
+    message:
+      "Този път нищо не беше запазено. Ако журналът показва записа, поправете го там. Ако не го показва, запазете отново след минута или го запазете като друг запис.",
+    description:
+      "Follows common.earlierSaveTitle. The link common.earlierSaveJournal and the button common.saveAsAnother follow; the form's own button saves again",
+  },
+  "common.earlierSaveJournal": {
+    message: "Към журнала",
+    description:
+      "Link in the question of common.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
+  },
+  "common.saveAsAnother": {
+    message: "Запази като друг запис",
+    description:
+      "Button that saves the entry as one of its own, next to the earlier one",
+  },
 };
 
 export default bgCommon;

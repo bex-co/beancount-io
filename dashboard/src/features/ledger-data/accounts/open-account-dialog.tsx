@@ -1,6 +1,6 @@
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
 import { EarlierSaveError } from "@/common/lib/entry-write/earlier-save-error";
-import { EarlierEntryNotice } from "@/features/journal/components/new-directive-dialog/earlier-entry-notice";
+import { EarlierEntryNotice } from "@/common/components/earlier-entry-notice";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useTranslations } from "@/common/hooks/use-translations";

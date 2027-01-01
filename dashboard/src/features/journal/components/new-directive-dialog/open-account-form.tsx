@@ -30,7 +30,7 @@ import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { useOpenAccountSchema } from "@/common/hooks/use-open-account-schema";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";
-import { EarlierEntryNotice } from "./earlier-entry-notice";
+import { EarlierEntryNotice } from "@/common/components/earlier-entry-notice";
 
 interface OpenAccountFormProps {
   ledgerId: string;
