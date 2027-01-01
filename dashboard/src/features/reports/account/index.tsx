@@ -393,14 +393,7 @@ export function AccountJournalTable({
           onDensityChange={setDensity}
         />
       </div>
-      {/* While the skeleton is visible, keep the pane's restored position
-          instead of letting the browser anchor it to a temporary row. */}
-      <div
-        ref={entryFallbackRef}
-        tabIndex={-1}
-        className="outline-none"
-        data-disable-scroll-anchoring={journalPending || undefined}
-      >
+      <div ref={entryFallbackRef} tabIndex={-1} className="outline-none">
         {journalFailure ? (
           <div className="p-4">
             <ReportErrorState

@@ -3,12 +3,19 @@
 import * as React from "react";
 import * as AlertDialogPrimitive from "@radix-ui/react-alert-dialog";
 
+import { closeOnBack } from "@/common/lib/router/sheet-back";
 import { cn } from "@/common/lib/utils/utils.ts";
 import { buttonVariants } from "./button";
 
 function AlertDialog({
   ...props
 }: React.ComponentProps<typeof AlertDialogPrimitive.Root>) {
+  const { open, onOpenChange } = props;
+  // Over a sheet or the entry panel, Back is Cancel (w31-routine/748).
+  React.useEffect(() => {
+    if (!open || !onOpenChange) return;
+    return closeOnBack({ close: () => onOpenChange(false), isQuestion: true });
+  }, [open, onOpenChange]);
   return <AlertDialogPrimitive.Root {...props} />;
 }
 

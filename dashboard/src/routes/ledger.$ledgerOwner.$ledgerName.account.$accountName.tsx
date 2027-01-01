@@ -1,6 +1,7 @@
 import { createFileRoute } from "@tanstack/react-router";
 import { retainReportConversion } from "@/features/reports/lib/report-conversion";
 import LedgerAccountPage from "@/features/reports/account";
+import { ReaderPlace } from "@/common/lib/navigation/reader-place";
 import { createLedgerHead } from "@/common/lib/seo/ledger-head";
 import { accountJournalSearchSchema } from "@/features/reports/account/search";
 import { accountLoader } from "@/features/reports/account/loader";
@@ -30,5 +31,10 @@ export const Route = createFileRoute(
 
 function AccountRoute() {
   const { today } = Route.useLoaderData();
-  return <LedgerAccountPage loadedToday={today} />;
+  return (
+    <>
+      <ReaderPlace />
+      <LedgerAccountPage loadedToday={today} />
+    </>
+  );
 }

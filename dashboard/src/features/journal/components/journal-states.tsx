@@ -5,17 +5,36 @@ import { ReadErrorAction } from "@/common/components/read-error-action";
 import { useTranslations } from "@/common/hooks/use-translations";
 import type { ReactNode } from "react";
 
+interface JournalLoadingProps {
+  /** The layout the entries will arrive in. */
+  density?: "compact" | "comfortable";
+}
+
+/**
+ * After Back, the journal while it loads reaches as far down as the reader was
+ * (`ReaderPlace`), with its shape in view there. The pane then holds still
+ * while the entries arrive: the browser would follow the page buttons, which
+ * they push down.
+ */
+export function JournalLoadingState(props: JournalLoadingProps) {
+  return (
+    <div
+      data-disable-scroll-anchoring
+      className="min-h-[calc(100svh+var(--reader-place,0px))]"
+    >
+      <div className="sticky -top-4 md:-top-6">
+        <JournalShape {...props} />
+      </div>
+    </div>
+  );
+}
+
 /**
  * The journal's own shape while it loads: day headings over two-line entries
  * with an amount at the right, as tall as a screen. Shorter than the loaded
  * page, it let 60 arriving rows push everything under it down the screen.
  */
-export function JournalLoadingState({
-  density = "compact",
-}: {
-  /** The layout the entries will arrive in. */
-  density?: "compact" | "comfortable";
-} = {}) {
+function JournalShape({ density = "compact" }: JournalLoadingProps) {
   if (density === "compact") {
     // One line per entry under a header row, as the compact list draws them.
     return (

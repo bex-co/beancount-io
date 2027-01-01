@@ -17,7 +17,7 @@ import {
 import { toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { getRouter } from "@/router";
-import { createLedgerServer } from "@/test/ledger-server";
+import { createLedgerServer, type LedgerServer } from "@/test/ledger-server";
 import { pressBack, reloadIsWarned } from "@/test/render-after-journal";
 import { stubLocalStorage } from "@/test/stub-local-storage";
 import { matchesViewport } from "@/test/viewport-media";
@@ -58,6 +58,7 @@ const file = (path: string) => ({
   content: "",
 });
 
+let server: LedgerServer;
 let client: ApolloClient;
 let router: ReturnType<typeof getRouter>;
 
@@ -135,7 +136,8 @@ const width = window.innerWidth;
 beforeEach(() => {
   window.innerWidth = 390;
   vi.useFakeTimers({ shouldAdvanceTime: true });
-  const { server, link } = createLedgerServer();
+  const fixture = createLedgerServer();
+  server = fixture.server;
   server.answers = {
     ListLedgers: { listLedgers: [ledger] },
     GetLedgerAccounts: { getLedgerAccounts: ["Assets:Cash"] },
@@ -146,7 +148,7 @@ beforeEach(() => {
   };
   client = new ApolloClient({
     cache: new InMemoryCache(),
-    link: ApolloLink.from([link]),
+    link: ApolloLink.from([fixture.link]),
   });
   apollo.getClient.mockReturnValue(client);
   stubLocalStorage({});
@@ -324,6 +326,57 @@ describe("typed text and the sidebar of a phone", () => {
     expect(dialog(TITLE)).toBeNull();
     expect(sidebar()).toBeNull();
     expectPage(DOCUMENTS);
+  });
+});
+
+describe("a question over the sidebar of a phone", () => {
+  /** The list of ledgers, whose sidebar stays open under Edit and Delete. */
+  const choose = async (action: "Edit Ledger" | "Delete Ledger") => {
+    const news = { getFeed: { items: [], total: 0, hasMore: false } };
+    Object.assign(server.answers, { GetFeed: news, GetChangelog: news });
+    await visit(DOCUMENTS, "/ledger");
+    await openSidebar();
+    const menu = screen.getByRole("button", { name: "Settings for books" });
+    fireEvent.pointerDown(menu, { button: 0 });
+    await settle();
+    await press(screen.getByRole("menuitem", { name: action }));
+  };
+  const question = () => screen.queryByRole("alertdialog");
+
+  it("closes before the sidebar, and no ledger is deleted", async () => {
+    await choose("Delete Ledger");
+    expect(question()).toHaveAccessibleName("Delete Ledger");
+    await back();
+    expect(question()).toBeNull();
+    expect(sidebar()).toBeVisible();
+    expectPage("/ledger");
+
+    await back();
+    expect(sidebar()).toBeNull();
+    expectPage("/ledger");
+    await back();
+    expectPage(DOCUMENTS);
+    expect(server.requests).not.toContain("DeleteLedger");
+  });
+
+  it("closes before the form that asks it, and the ledger stays private", async () => {
+    await choose("Edit Ledger");
+    const form = () => dialog("Edit Ledger Settings");
+    fireEvent.click(within(form()!).getByRole("switch"));
+    await press(within(form()!).getByRole("button", { name: "Save" }));
+    expect(question()).toHaveAccessibleName("Make this ledger public?");
+    await back();
+    expect(question()).toBeNull();
+    expect(questions()).toHaveLength(0);
+    expect(form()).toBeVisible();
+    // Under the form, whose dialog takes the sidebar's name from it.
+    expect(screen.getByText("Sidebar")).toBeInTheDocument();
+
+    await back();
+    expect(questions()).toHaveLength(1);
+    await answer("Discard");
+    expectPage(DOCUMENTS);
+    expect(server.requests).not.toContain("UpdateLedger");
   });
 });
 

@@ -343,3 +343,85 @@ describe("Back while the entry panel writes", () => {
     expectPage(SECOND);
   });
 });
+
+describe('Back while the entry panel asks "Delete entry"', () => {
+  const asked = () => screen.queryByRole("alertdialog");
+  const remove = () =>
+    within(panel()!).getByRole("button", { name: "Delete", hidden: true });
+  const ask = async () => {
+    if (!screen.queryByRole("textbox", { name: "Source" })) {
+      await press(within(panel()!).getByRole("button", { name: /source/i }));
+    }
+    await press(remove());
+    expect(asked()).toHaveAccessibleName("Delete entry");
+  };
+  const expectNothingDeleted = () =>
+    expect(server.requests).not.toContain("DeleteLedgerEntrySourceSlice");
+
+  it.each([
+    { page: "the Journal", at: [JOURNAL, SECOND] },
+    {
+      page: "the Journal, on a wide screen",
+      at: [JOURNAL, SECOND],
+      wide: true,
+    },
+    { page: "an account", at: [ACCOUNT, `${ACCOUNT}&offset=50`] },
+  ])("closes one thing at a time over $page", async ({ at, wide }) => {
+    if (wide) window.innerWidth = 1440;
+    const [before, page] = at;
+    await visit(before, page);
+    await openPanel("Cafe 51");
+    await ask();
+    await back();
+    expect(asked()).toBeNull();
+    expect(panel()).toBeVisible();
+    expect(remove()).toHaveFocus();
+    expectPage(page);
+
+    await back();
+    expect(panel()).toBeNull();
+    expectPage(page);
+    await back();
+    expectPage(before);
+    expectNothingDeleted();
+  });
+
+  it("keeps typed text, and asks about it on the next Back", async () => {
+    await visit(JOURNAL, SECOND);
+    await openPanel("Cafe 51");
+    await type();
+    await ask();
+    await back();
+    expect(asked()).toBeNull();
+    expect(questions()).toHaveLength(0);
+    expect(source()).toHaveValue(TYPED);
+
+    await back();
+    expect(questions()).toHaveLength(1);
+    await answer("Keep editing");
+    expect(source()).toHaveValue(TYPED);
+    expectPage(SECOND);
+    expectNothingDeleted();
+  });
+
+  it("closes both when a longer jump changes the page", async () => {
+    await visit(DOCUMENTS, JOURNAL, SECOND);
+    await openPanel("Cafe 51");
+    await ask();
+    await jump(-2);
+    expectPage(DOCUMENTS);
+    expect(asked()).toBeNull();
+    expect(panel()).toBeNull();
+    expectNothingDeleted();
+  });
+
+  it("leaves an entry's own page, where the question covers no panel", async () => {
+    await visit(JOURNAL, `${LEDGER}/entry/h1`);
+    await press(screen.getByRole("button", { name: "Delete" }));
+    expect(asked()).toBeVisible();
+    await back();
+    expectPage(JOURNAL);
+    expect(asked()).toBeNull();
+    expectNothingDeleted();
+  });
+});
