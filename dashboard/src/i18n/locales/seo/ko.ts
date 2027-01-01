@@ -412,6 +412,14 @@ const koSeo: Record<string, TranslationEntry> = {
     message: "은행 연결 관리 - {ledgerName}",
     description: "Plaid connections management page title with ledger name",
   },
+  "seo.userProfile.title": {
+    message: "{username} - 사용자 프로필",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message: "beancount.io에서 {username}의 프로필, 장부, 활동을 확인하세요.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default koSeo;

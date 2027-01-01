@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const bgAiAgent: Record<string, TranslationEntry> = {
-  "aiAgent.title": {
-    message: "Питай Beancount.io",
-    description: "Title for AI chat feature",
-  },
   "aiAgent.placeholder": {
     message:
       "Попитайте за счетоводната си книга или прикачете бележка или извлечение…",
@@ -33,14 +29,6 @@ const bgAiAgent: Record<string, TranslationEntry> = {
       "Какво искате да знаете?",
     description: "Welcome message shown when chat loads",
   },
-  "aiAgent.quickAskPlaceholder": {
-    message: "Попитайте мене нещо за тази главна книга...",
-    description: "Placeholder for quick ask input on overview page",
-  },
-  "aiAgent.ask": {
-    message: "Попитай",
-    description: "Button text to submit quick question",
-  },
   "aiAgent.stop": {
     message: "Стоп",
     description: "Accessible name for stopping an in-progress AI response",
@@ -48,43 +36,6 @@ const bgAiAgent: Record<string, TranslationEntry> = {
   "aiAgent.stopped": {
     message: "Генерирането е спряно",
     description: "Toast shown after the user stops an in-progress AI response",
-  },
-  "aiAgent.upgradeTitle": {
-    message: "Остават малко токени за ИИ",
-    description: "Title for upgrade panel when near AI usage cap",
-  },
-  "aiAgent.upgradeDescription": {
-    message:
-      "Използвани токени този месец ({used} от {max}). Преминете към по-висок план за повече токени.",
-    description: "Description for upgrade panel showing usage",
-  },
-  "aiAgent.upgradeCta": {
-    message: "Надградете",
-    description: "Button text to upgrade plan",
-  },
-  "aiAgent.premiumTier": {
-    message: "Премиум",
-    description: "Premium tier name",
-  },
-  "aiAgent.growthTier": {
-    message: "Растеж",
-    description: "Growth tier name",
-  },
-  "aiAgent.organizationTier": {
-    message: "Организация",
-    description: "Organization tier name",
-  },
-  "aiAgent.perMonth": {
-    message: "/мес.",
-    description: "Per month pricing suffix",
-  },
-  "aiAgent.tokensPerMonth": {
-    message: "{count} токена / месец",
-    description: "Number of AI tokens included in a tier",
-  },
-  "aiAgent.popular": {
-    message: "Популярен",
-    description: "Badge label for the most popular tier",
   },
   "aiAgent.editApproval.title": {
     message: "Заявка за редакция",

@@ -72,15 +72,6 @@ const caUserProfile: Record<string, TranslationEntry> = {
     message: "L'usuari @{username} no s'ha pogut trobar.",
     description: "Error message explaining user was not found",
   },
-  "seo.userProfile.title": {
-    message: "{username} - Perfil d'usuari",
-    description: "SEO title for user profile page",
-  },
-  "seo.userProfile.description": {
-    message:
-      "Consulteu el perfil, els llibres i l'activitat de {username} a beancount.io.",
-    description: "SEO description for user profile page",
-  },
   "userProfile.tabs.overview": {
     message: "Llibres",
     description: "Tab label for overview section",

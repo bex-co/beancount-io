@@ -386,6 +386,14 @@ const zhSeo: Record<string, TranslationEntry> = {
     message: "欢迎",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - 用户资料",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message: "在 beancount.io 查看 {username} 的个人资料、账簿和动态。",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default zhSeo;

@@ -72,15 +72,6 @@ const ruUserProfile: Record<string, TranslationEntry> = {
     message: "Пользователь @{username} не найден.",
     description: "Error message explaining user was not found",
   },
-  "seo.userProfile.title": {
-    message: "{username} - Профиль пользователя",
-    description: "SEO title for user profile page",
-  },
-  "seo.userProfile.description": {
-    message:
-      "Просмотрите профиль, книги и активность {username} на beancount.io.",
-    description: "SEO description for user profile page",
-  },
   "userProfile.tabs.overview": {
     message: "Книги",
     description: "Tab label for overview section",

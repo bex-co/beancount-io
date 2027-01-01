@@ -1566,6 +1566,57 @@ const bgCommon: Record<string, TranslationEntry> = {
     message: "Таксува се чрез Google Play",
     description: "Billing source on the plan card: Google Play",
   },
+  // Sidebar, Overview and plan copy; the rest of aiAgent loads with Ask AI
+  // (w31-routine/760).
+  "aiAgent.title": {
+    message: "Питай Beancount.io",
+    description: "Title for AI chat feature",
+  },
+  "aiAgent.quickAskPlaceholder": {
+    message: "Попитайте мене нещо за тази главна книга...",
+    description: "Placeholder for quick ask input on overview page",
+  },
+  "aiAgent.ask": {
+    message: "Попитай",
+    description: "Button text to submit quick question",
+  },
+  "aiAgent.upgradeTitle": {
+    message: "Остават малко токени за ИИ",
+    description: "Title for upgrade panel when near AI usage cap",
+  },
+  "aiAgent.upgradeDescription": {
+    message:
+      "Използвани токени този месец ({used} от {max}). Преминете към по-висок план за повече токени.",
+    description: "Description for upgrade panel showing usage",
+  },
+  "aiAgent.upgradeCta": {
+    message: "Надградете",
+    description: "Button text to upgrade plan",
+  },
+  "aiAgent.premiumTier": {
+    message: "Премиум",
+    description: "Premium tier name",
+  },
+  "aiAgent.growthTier": {
+    message: "Растеж",
+    description: "Growth tier name",
+  },
+  "aiAgent.organizationTier": {
+    message: "Организация",
+    description: "Organization tier name",
+  },
+  "aiAgent.perMonth": {
+    message: "/мес.",
+    description: "Per month pricing suffix",
+  },
+  "aiAgent.tokensPerMonth": {
+    message: "{count} токена / месец",
+    description: "Number of AI tokens included in a tier",
+  },
+  "aiAgent.popular": {
+    message: "Популярен",
+    description: "Badge label for the most popular tier",
+  },
 };
 
 export default bgCommon;

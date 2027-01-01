@@ -1,10 +1,6 @@
 import type { TranslationEntry } from "@/i18n";
 
 const jaAiAgent: Record<string, TranslationEntry> = {
-  "aiAgent.title": {
-    message: "Beancount.io に質問する",
-    description: "Title for AI chat feature",
-  },
   "aiAgent.placeholder": {
     message: "元帳について質問するか、領収書や明細を添付してください…",
     description: "Input placeholder text",
@@ -29,14 +25,6 @@ const jaAiAgent: Record<string, TranslationEntry> = {
       "何を知りたいですか？",
     description: "Welcome message shown when chat loads",
   },
-  "aiAgent.quickAskPlaceholder": {
-    message: "この台帳について何でも聞いてください...",
-    description: "Placeholder for quick ask input on overview page",
-  },
-  "aiAgent.ask": {
-    message: "質問する",
-    description: "Button text to submit quick question",
-  },
   "aiAgent.stop": {
     message: "停止",
     description: "Accessible name for stopping an in-progress AI response",
@@ -44,43 +32,6 @@ const jaAiAgent: Record<string, TranslationEntry> = {
   "aiAgent.stopped": {
     message: "生成を停止しました",
     description: "Toast shown after the user stops an in-progress AI response",
-  },
-  "aiAgent.upgradeTitle": {
-    message: "AIトークンの残りが少なくなっています",
-    description: "Title for upgrade panel when near AI usage cap",
-  },
-  "aiAgent.upgradeDescription": {
-    message:
-      "今月は{max}トークンのうち{used}トークンを使用しました。さらに使うにはプランをアップグレードしてください。",
-    description: "Description for upgrade panel showing usage",
-  },
-  "aiAgent.upgradeCta": {
-    message: "アップグレード",
-    description: "Button text to upgrade plan",
-  },
-  "aiAgent.premiumTier": {
-    message: "プレミアム",
-    description: "Premium tier name",
-  },
-  "aiAgent.growthTier": {
-    message: "グロース",
-    description: "Growth tier name",
-  },
-  "aiAgent.organizationTier": {
-    message: "オーガナイゼーション",
-    description: "Organization tier name",
-  },
-  "aiAgent.perMonth": {
-    message: "/月",
-    description: "Per month pricing suffix",
-  },
-  "aiAgent.tokensPerMonth": {
-    message: "{count}トークン / 月",
-    description: "Number of AI tokens included in a tier",
-  },
-  "aiAgent.popular": {
-    message: "人気",
-    description: "Badge label for the most popular tier",
   },
   "aiAgent.editApproval.title": {
     message: "編集リクエスト",

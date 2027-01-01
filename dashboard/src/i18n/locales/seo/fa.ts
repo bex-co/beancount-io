@@ -415,6 +415,15 @@ const faSeo: Record<string, TranslationEntry> = {
     message: "خوش آمدید",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - نمایه کاربر",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "نمایه، دفترها و فعالیت {username} را در beancount.io مشاهده کنید.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default faSeo;

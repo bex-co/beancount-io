@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const ukAiAgent: Record<string, TranslationEntry> = {
-  "aiAgent.title": {
-    message: "Запитайте Beancount.io",
-    description: "Title for AI chat feature",
-  },
   "aiAgent.placeholder": {
     message: "Запитайте про вашу книгу обліку або додайте чек чи виписку…",
     description: "Input placeholder text",
@@ -32,14 +28,6 @@ const ukAiAgent: Record<string, TranslationEntry> = {
       "Що ви хочете дізнатися?",
     description: "Welcome message shown when chat loads",
   },
-  "aiAgent.quickAskPlaceholder": {
-    message: "Запитайте мене про що-небудь про цю книгу...",
-    description: "Placeholder for quick ask input on overview page",
-  },
-  "aiAgent.ask": {
-    message: "Запитати",
-    description: "Button text to submit quick question",
-  },
   "aiAgent.stop": {
     message: "Зупинити",
     description: "Accessible name for stopping an in-progress AI response",
@@ -47,43 +35,6 @@ const ukAiAgent: Record<string, TranslationEntry> = {
   "aiAgent.stopped": {
     message: "Генерацію зупинено",
     description: "Toast shown after the user stops an in-progress AI response",
-  },
-  "aiAgent.upgradeTitle": {
-    message: "Токенів ШІ залишилося мало",
-    description: "Title for upgrade panel when near AI usage cap",
-  },
-  "aiAgent.upgradeDescription": {
-    message:
-      "Використання токенів цього місяця ({used} із {max}). Перейдіть на вищий тариф, щоб отримати більше.",
-    description: "Description for upgrade panel showing usage",
-  },
-  "aiAgent.upgradeCta": {
-    message: "Оновити",
-    description: "Button text to upgrade plan",
-  },
-  "aiAgent.premiumTier": {
-    message: "Преміум",
-    description: "Premium tier name",
-  },
-  "aiAgent.growthTier": {
-    message: "Зростання",
-    description: "Growth tier name",
-  },
-  "aiAgent.organizationTier": {
-    message: "Організація",
-    description: "Organization tier name",
-  },
-  "aiAgent.perMonth": {
-    message: "/міс",
-    description: "Per month pricing suffix",
-  },
-  "aiAgent.tokensPerMonth": {
-    message: "{count} токенів / місяць",
-    description: "Number of AI tokens included in a tier",
-  },
-  "aiAgent.popular": {
-    message: "Популярний",
-    description: "Badge label for the most popular tier",
   },
   "aiAgent.editApproval.title": {
     message: "Запит на редагування",

@@ -416,6 +416,15 @@ const ukSeo: Record<string, TranslationEntry> = {
     message: "Ласкаво Просимо",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - Профіль користувача",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "Перегляньте профіль, книги та активність {username} на beancount.io.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default ukSeo;

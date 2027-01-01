@@ -72,15 +72,6 @@ const enUserProfile: Record<string, TranslationEntry> = {
     message: "Error loading profile",
     description: "Error title when profile fails to load",
   },
-  "seo.userProfile.title": {
-    message: "{username} - User Profile",
-    description: "SEO title for user profile page",
-  },
-  "seo.userProfile.description": {
-    message:
-      "View {username}'s profile, ledgers, and activity on beancount.io.",
-    description: "SEO description for user profile page",
-  },
   "userProfile.tabs.overview": {
     message: "Ledgers",
     description: "Tab label for overview section",

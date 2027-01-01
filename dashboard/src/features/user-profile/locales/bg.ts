@@ -72,15 +72,6 @@ const bgUserProfile: Record<string, TranslationEntry> = {
     message: "Потребителят @{username} не може да бъде намерен.",
     description: "Error message explaining user was not found",
   },
-  "seo.userProfile.title": {
-    message: "{username} - Потребителски профил",
-    description: "SEO title for user profile page",
-  },
-  "seo.userProfile.description": {
-    message:
-      "Вижте профила, книгите и активността на {username} в beancount.io.",
-    description: "SEO description for user profile page",
-  },
   "userProfile.tabs.overview": {
     message: "Книги",
     description: "Tab label for overview section",

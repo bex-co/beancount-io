@@ -15,10 +15,8 @@ import enErrors from "@/features/ledger-data/errors/locales/en";
 import enEvents from "@/features/ledger-data/events/locales/en";
 import enHoldings from "@/features/ledger-data/holdings/locales/en";
 import enStatistics from "@/features/ledger-data/statistics/locales/en";
-import enUserProfile from "@/features/user-profile/locales/en";
 import enPullRequests from "@/features/git/pull-requests/locales/en";
 import enCommits from "@/features/git/commits/locales/en";
-import enAiAgent from "@/features/ai-agent/locales/en";
 
 /**
  * The English the entry chunk carries: every catalog but those that load with
@@ -41,10 +39,8 @@ const enCore: Record<string, string> = {
   ...extractMessages(enEvents),
   ...extractMessages(enHoldings),
   ...extractMessages(enStatistics),
-  ...extractMessages(enUserProfile),
   ...extractMessages(enPullRequests),
   ...extractMessages(enCommits),
-  ...extractMessages(enAiAgent),
 };
 
 export default enCore;

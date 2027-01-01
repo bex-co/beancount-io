@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const ptAiAgent: Record<string, TranslationEntry> = {
-  "aiAgent.title": {
-    message: "Pergunte ao Beancount.io",
-    description: "Title for AI chat feature",
-  },
   "aiAgent.placeholder": {
     message: "Pergunte sobre seu livro-razão ou anexe um recibo ou extrato…",
     description: "Input placeholder text",
@@ -32,14 +28,6 @@ const ptAiAgent: Record<string, TranslationEntry> = {
       "O que você gostaria de saber?",
     description: "Welcome message shown when chat loads",
   },
-  "aiAgent.quickAskPlaceholder": {
-    message: "Pergunte-me qualquer coisa sobre este livro-razão...",
-    description: "Placeholder for quick ask input on overview page",
-  },
-  "aiAgent.ask": {
-    message: "Perguntar",
-    description: "Button text to submit quick question",
-  },
   "aiAgent.stop": {
     message: "Parar",
     description: "Accessible name for stopping an in-progress AI response",
@@ -47,43 +35,6 @@ const ptAiAgent: Record<string, TranslationEntry> = {
   "aiAgent.stopped": {
     message: "Geração interrompida",
     description: "Toast shown after the user stops an in-progress AI response",
-  },
-  "aiAgent.upgradeTitle": {
-    message: "Os tokens de IA estão acabando",
-    description: "Title for upgrade panel when near AI usage cap",
-  },
-  "aiAgent.upgradeDescription": {
-    message:
-      "Tokens usados este mês ({used} de {max}). Mude para um plano superior para ter mais tokens.",
-    description: "Description for upgrade panel showing usage",
-  },
-  "aiAgent.upgradeCta": {
-    message: "Atualizar",
-    description: "Button text to upgrade plan",
-  },
-  "aiAgent.premiumTier": {
-    message: "Premium",
-    description: "Premium tier name",
-  },
-  "aiAgent.growthTier": {
-    message: "Crescimento",
-    description: "Growth tier name",
-  },
-  "aiAgent.organizationTier": {
-    message: "Organização",
-    description: "Organization tier name",
-  },
-  "aiAgent.perMonth": {
-    message: "/mês",
-    description: "Per month pricing suffix",
-  },
-  "aiAgent.tokensPerMonth": {
-    message: "{count} tokens / mês",
-    description: "Number of AI tokens included in a tier",
-  },
-  "aiAgent.popular": {
-    message: "Popular",
-    description: "Badge label for the most popular tier",
   },
   "aiAgent.editApproval.title": {
     message: "Solicitação de edição",

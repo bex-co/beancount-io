@@ -229,16 +229,32 @@ is when that happens.
 
 `yarn perf:locales` runs in CI after the production build and now fails when:
 
-- the entry chunk exceeds **305,000** gzip bytes (295,920 plus about 3%);
+- the entry chunk exceeds **301,000** gzip bytes;
 - the JavaScript a ledger page downloads before hydration, the entry plus every
-  chunk its matched routes modulepreload, exceeds **480,000** gzip bytes on the
-  overview (468,701 plus about 2.5%) or **443,000** on the Files tree (432,495
-  plus about 2.5%); these static sums equal the bytes `perf:interactive`
-  measured before the last control could act;
+  chunk its matched routes modulepreload, exceeds **478,000** gzip bytes on the
+  overview or **441,000** on the Files tree; these static sums are within 400
+  bytes of what `perf:interactive` measures before the last control can act;
 - either page preloads code it now loads on demand (the Markdown renderer, the
-  Journal table, the Create Ledger form, React Hook Form, `zod` classic,
-  date-fns `parse`, `culori`'s full entry); or
-- English a feature loads with its pages is in the entry.
+  Journal table, the Create Ledger form and its write, React Hook Form, `zod`
+  classic, date-fns `parse`, `culori`'s full entry);
+- English a feature loads with its pages is in the entry; or
+- a note to translators is in the entry.
+
+| Gzip bytes | After w1/m51 | 2027-01-01 | After w31-routine/760 | Budget |
+| --- | ---: | ---: | ---: | ---: |
+| Entry chunk | 296,003 | 300,305 | 295,484 | 301,000 |
+| Overview | 468,485 | 479,477 | 472,795 | 478,000 |
+| Files | 432,284 | 442,715 | 436,033 | 441,000 |
+
+The check counts each file with even letters in place of the content hashes in
+the names it spells, and the table counts all three builds so. A change anywhere in the dashboard changes some of those
+hashes, and so moved the sums by up to 180 bytes for pages it did not touch.
+The same code now gives the same sums, and only a change in what a page loads
+moves them.
+
+To make room, first look for what the browser does not use at all. The English
+of a feature with its own pages can load with them (`src/i18n/english.ts`): the
+keys that other code names go to `src/i18n/locales/common/`.
 
 CI checks bytes rather than time. `perf:interactive` needs a recorded fixture
 (one read of the production API) and an installed Chrome, and a 4× CPU

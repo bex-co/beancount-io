@@ -416,6 +416,15 @@ const ruSeo: Record<string, TranslationEntry> = {
     message: "Добро Пожаловать",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - Профиль пользователя",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "Просмотрите профиль, книги и активность {username} на beancount.io.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default ruSeo;

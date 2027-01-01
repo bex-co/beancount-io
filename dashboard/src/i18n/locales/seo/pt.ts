@@ -416,6 +416,15 @@ const ptSeo: Record<string, TranslationEntry> = {
     message: "Bem-vindo",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - Perfil do usuário",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "Veja o perfil, os livros e a atividade de {username} no beancount.io.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default ptSeo;

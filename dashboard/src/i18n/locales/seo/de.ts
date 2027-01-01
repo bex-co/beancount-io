@@ -418,6 +418,15 @@ const deSeo: Record<string, TranslationEntry> = {
     message: "Willkommen",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - Benutzerprofil",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "Profil, Bücher und Aktivität von {username} auf beancount.io ansehen.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default deSeo;

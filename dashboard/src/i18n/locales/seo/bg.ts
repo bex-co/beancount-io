@@ -416,6 +416,15 @@ const bgSeo: Record<string, TranslationEntry> = {
     message: "Добре Дошли",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - Потребителски профил",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "Вижте профила, книгите и активността на {username} в beancount.io.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default bgSeo;

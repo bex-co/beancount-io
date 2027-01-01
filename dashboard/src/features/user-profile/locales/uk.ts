@@ -72,15 +72,6 @@ const ukUserProfile: Record<string, TranslationEntry> = {
     message: "Користувача @{username} не знайдено.",
     description: "Error message explaining user was not found",
   },
-  "seo.userProfile.title": {
-    message: "{username} - Профіль користувача",
-    description: "SEO title for user profile page",
-  },
-  "seo.userProfile.description": {
-    message:
-      "Перегляньте профіль, книги та активність {username} на beancount.io.",
-    description: "SEO description for user profile page",
-  },
   "userProfile.tabs.overview": {
     message: "Книги",
     description: "Tab label for overview section",

@@ -1596,6 +1596,57 @@ const frCommon: Record<string, TranslationEntry> = {
     message: "Facturé via Google Play",
     description: "Billing source on the plan card: Google Play",
   },
+  // Sidebar, Overview and plan copy; the rest of aiAgent loads with Ask AI
+  // (w31-routine/760).
+  "aiAgent.title": {
+    message: "Demandez à Beancount.io",
+    description: "Title for AI chat feature",
+  },
+  "aiAgent.quickAskPlaceholder": {
+    message: "Posez-moi n'importe quelle question sur ce grand livre...",
+    description: "Placeholder for quick ask input on overview page",
+  },
+  "aiAgent.ask": {
+    message: "Demander",
+    description: "Button text to submit quick question",
+  },
+  "aiAgent.upgradeTitle": {
+    message: "Il reste peu de jetons d’IA",
+    description: "Title for upgrade panel when near AI usage cap",
+  },
+  "aiAgent.upgradeDescription": {
+    message:
+      "Jetons utilisés ce mois-ci ({used} sur {max}). Passez à un plan supérieur pour en obtenir plus.",
+    description: "Description for upgrade panel showing usage",
+  },
+  "aiAgent.upgradeCta": {
+    message: "Mettre à niveau",
+    description: "Button text to upgrade plan",
+  },
+  "aiAgent.premiumTier": {
+    message: "Premium",
+    description: "Premium tier name",
+  },
+  "aiAgent.growthTier": {
+    message: "Croissance",
+    description: "Growth tier name",
+  },
+  "aiAgent.organizationTier": {
+    message: "Organisation",
+    description: "Organization tier name",
+  },
+  "aiAgent.perMonth": {
+    message: "/mois",
+    description: "Per month pricing suffix",
+  },
+  "aiAgent.tokensPerMonth": {
+    message: "{count} jetons / mois",
+    description: "Number of AI tokens included in a tier",
+  },
+  "aiAgent.popular": {
+    message: "Populaire",
+    description: "Badge label for the most popular tier",
+  },
 };
 
 export default frCommon;

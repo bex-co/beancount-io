@@ -72,6 +72,8 @@ describe("English that loads with its pages", () => {
       "features/bql",
       "features/ledger-data/budget",
       "features/user-settings",
+      "features/ai-agent",
+      "features/user-profile",
     ]);
   });
 

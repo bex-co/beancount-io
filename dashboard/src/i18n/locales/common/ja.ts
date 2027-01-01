@@ -1544,6 +1544,57 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "Google Play で請求",
     description: "Billing source on the plan card: Google Play",
   },
+  // Sidebar, Overview and plan copy; the rest of aiAgent loads with Ask AI
+  // (w31-routine/760).
+  "aiAgent.title": {
+    message: "Beancount.io に質問する",
+    description: "Title for AI chat feature",
+  },
+  "aiAgent.quickAskPlaceholder": {
+    message: "この台帳について何でも聞いてください...",
+    description: "Placeholder for quick ask input on overview page",
+  },
+  "aiAgent.ask": {
+    message: "質問する",
+    description: "Button text to submit quick question",
+  },
+  "aiAgent.upgradeTitle": {
+    message: "AIトークンの残りが少なくなっています",
+    description: "Title for upgrade panel when near AI usage cap",
+  },
+  "aiAgent.upgradeDescription": {
+    message:
+      "今月は{max}トークンのうち{used}トークンを使用しました。さらに使うにはプランをアップグレードしてください。",
+    description: "Description for upgrade panel showing usage",
+  },
+  "aiAgent.upgradeCta": {
+    message: "アップグレード",
+    description: "Button text to upgrade plan",
+  },
+  "aiAgent.premiumTier": {
+    message: "プレミアム",
+    description: "Premium tier name",
+  },
+  "aiAgent.growthTier": {
+    message: "グロース",
+    description: "Growth tier name",
+  },
+  "aiAgent.organizationTier": {
+    message: "オーガナイゼーション",
+    description: "Organization tier name",
+  },
+  "aiAgent.perMonth": {
+    message: "/月",
+    description: "Per month pricing suffix",
+  },
+  "aiAgent.tokensPerMonth": {
+    message: "{count}トークン / 月",
+    description: "Number of AI tokens included in a tier",
+  },
+  "aiAgent.popular": {
+    message: "人気",
+    description: "Badge label for the most popular tier",
+  },
 };
 
 export default jaCommon;

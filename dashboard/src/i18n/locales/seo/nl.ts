@@ -417,6 +417,15 @@ const nlSeo: Record<string, TranslationEntry> = {
     message: "Welkom",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - Gebruikersprofiel",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "Bekijk het profiel, de boekhoudingen en de activiteit van {username} op beancount.io.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default nlSeo;

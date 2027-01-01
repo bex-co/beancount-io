@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const nlAiAgent: Record<string, TranslationEntry> = {
-  "aiAgent.title": {
-    message: "Vraag Beancount.io",
-    description: "Title for AI chat feature",
-  },
   "aiAgent.placeholder": {
     message: "Vraag over je grootboek of voeg een bon of afschrift toe…",
     description: "Input placeholder text",
@@ -32,14 +28,6 @@ const nlAiAgent: Record<string, TranslationEntry> = {
       "Wat wil je weten?",
     description: "Welcome message shown when chat loads",
   },
-  "aiAgent.quickAskPlaceholder": {
-    message: "Vraag me iets over dit grootboek...",
-    description: "Placeholder for quick ask input on overview page",
-  },
-  "aiAgent.ask": {
-    message: "Vragen",
-    description: "Button text to submit quick question",
-  },
   "aiAgent.stop": {
     message: "Stoppen",
     description: "Accessible name for stopping an in-progress AI response",
@@ -47,43 +35,6 @@ const nlAiAgent: Record<string, TranslationEntry> = {
   "aiAgent.stopped": {
     message: "Generatie gestopt",
     description: "Toast shown after the user stops an in-progress AI response",
-  },
-  "aiAgent.upgradeTitle": {
-    message: "AI-tokens raken op",
-    description: "Title for upgrade panel when near AI usage cap",
-  },
-  "aiAgent.upgradeDescription": {
-    message:
-      "Deze maand gebruikte tokens ({used} van {max}). Stap over op een hoger abonnement voor meer tokens.",
-    description: "Description for upgrade panel showing usage",
-  },
-  "aiAgent.upgradeCta": {
-    message: "Upgraden",
-    description: "Button text to upgrade plan",
-  },
-  "aiAgent.premiumTier": {
-    message: "Premium",
-    description: "Premium tier name",
-  },
-  "aiAgent.growthTier": {
-    message: "Groei",
-    description: "Growth tier name",
-  },
-  "aiAgent.organizationTier": {
-    message: "Organisatie",
-    description: "Organization tier name",
-  },
-  "aiAgent.perMonth": {
-    message: "/mnd",
-    description: "Per month pricing suffix",
-  },
-  "aiAgent.tokensPerMonth": {
-    message: "{count} tokens / maand",
-    description: "Number of AI tokens included in a tier",
-  },
-  "aiAgent.popular": {
-    message: "Populair",
-    description: "Badge label for the most popular tier",
   },
   "aiAgent.editApproval.title": {
     message: "Bewerkingsverzoek",

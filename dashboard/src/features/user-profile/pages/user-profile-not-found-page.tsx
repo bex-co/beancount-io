@@ -1,3 +1,4 @@
+import "../english";
 import { useParams } from "@tanstack/react-router";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { UserProfileHeader } from "../components/user-profile-header";

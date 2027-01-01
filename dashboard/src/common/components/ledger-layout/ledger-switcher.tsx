@@ -9,14 +9,6 @@ import { EXACT_PAGE_LINK } from "@/common/lib/navigation/active-options";
 import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { ChevronsUpDown, Check, Plus, LayoutGrid, User } from "lucide-react";
 import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
-import {
-  ListLedgersDocument,
-  GetCurrentUserDocument,
-} from "@/graphql/definitions";
-import {
-  useCreateLedger,
-  type CreateLedgerFormValues,
-} from "@/features/ledger-list/hooks/use-create-ledger";
 import { useLedgerFormDialog } from "@/features/ledger-list/hooks/use-ledger-form-dialog";
 import {
   Popover,
@@ -51,22 +43,19 @@ import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-d
 import { decodeLedgerId, parseLedgerFullName } from "@/common/lib/utils/encode";
 import { groupLedgersByOwner } from "@/common/lib/utils/ledger-utils";
 import { useTranslations } from "@/common/hooks/use-translations";
-import {
-  getErrorMessageKey,
-  useErrorMessage,
-} from "@/common/lib/errors/error-message";
+import { getErrorMessageKey } from "@/common/lib/errors/error-message";
 import { Authenticated } from "../authenticated";
 import { useReactNativeContext } from "@/common/providers/react-native-bridge-provider";
 import { useSidebar } from "@/common/components/ui/sidebar";
 
-// The create form and its validation (react-hook-form, zod) only serve a
-// click, so they load when the switcher opens rather than with every ledger
-// page (w1/m51).
-const ledgerForm = lazyComponent(
-  () => import("@/features/ledger-list/components/ledger-form"),
-  (module) => module.LedgerForm,
+// The create form, its validation (react-hook-form, zod) and its write only
+// serve a click, so they load when the switcher opens rather than with every
+// ledger page (w1/m51).
+const createLedgerForm = lazyComponent(
+  () => import("@/features/ledger-list/components/create-ledger-form"),
+  (module) => module.CreateLedgerForm,
 );
-const LedgerForm = ledgerForm.Component;
+const CreateLedgerForm = createLedgerForm.Component;
 
 /**
  * The 32px mark in its own small files: the 256px logo.png (22 KB, kept for
@@ -156,7 +145,6 @@ function LedgerAuthenticatedSwitcher({
 }: LedgerSwitcherProps) {
   const { t } = useTranslations();
   const hydrated = useHydrated();
-  const formatError = useErrorMessage();
   const navigate = useNavigate();
   const location = useLocation();
   const { isMobile, setOpenMobile } = useSidebar();
@@ -186,10 +174,6 @@ function LedgerAuthenticatedSwitcher({
   // ledgers stay listed if only a refresh fails.
   const readFailed = !loading && Boolean(pageError || (error && !data));
   const searchRef = React.useRef<HTMLInputElement>(null);
-  const [createLedgerMutation, { loading: createLoading }] = useCreateLedger([
-    ListLedgersDocument,
-    GetCurrentUserDocument,
-  ]);
 
   const ledgers = data?.listLedgers || [];
   const groupedLedgers = groupLedgersByOwner(ledgers);
@@ -240,27 +224,19 @@ function LedgerAuthenticatedSwitcher({
     closeMobileDrawer();
   };
 
-  const handleCreateLedger = async (data: CreateLedgerFormValues) => {
-    try {
-      const result = await createLedgerMutation(data);
-      const newLedgerId = result.data?.createLedger?.id;
-      skipCreateFocusRestoreRef.current = Boolean(newLedgerId);
-      createDialog.close();
-      setOpen(false);
-      closeMobileDrawer();
-      toast.success(t("page.dashboard.ledgerCreatedSuccess"));
+  const openCreatedLedger = (newLedgerId: string | undefined) => {
+    skipCreateFocusRestoreRef.current = Boolean(newLedgerId);
+    createDialog.close();
+    setOpen(false);
+    closeMobileDrawer();
+    toast.success(t("page.dashboard.ledgerCreatedSuccess"));
 
-      // Navigate to the new ledger
-      if (newLedgerId) {
-        const { ledgerOwner, ledgerName } = decodeLedgerId(newLedgerId);
-        void navigate({
-          to: `/ledger/${ledgerOwner}/${ledgerName}`,
-        });
-      }
-      return true;
-    } catch (error) {
-      toast.error(formatError(error));
-      console.error("Failed to create ledger:", error);
+    // Navigate to the new ledger
+    if (newLedgerId) {
+      const { ledgerOwner, ledgerName } = decodeLedgerId(newLedgerId);
+      void navigate({
+        to: `/ledger/${ledgerOwner}/${ledgerName}`,
+      });
     }
   };
 
@@ -307,7 +283,7 @@ function LedgerAuthenticatedSwitcher({
               setIsSearching(false);
               setOpen(nextOpen);
               // Ready by the time Create Ledger is chosen.
-              if (nextOpen) void ledgerForm.load().catch(() => {});
+              if (nextOpen) void createLedgerForm.load().catch(() => {});
             }}
           >
             <PopoverTrigger asChild>
@@ -559,9 +535,8 @@ function LedgerAuthenticatedSwitcher({
           </DialogHeader>
           <ErrorBoundary fallback={<RouteChunkError />}>
             <Suspense fallback={<Skeleton className="h-64 w-full" />}>
-              <LedgerForm
-                onSubmit={handleCreateLedger}
-                isLoading={createLoading}
+              <CreateLedgerForm
+                onCreated={openCreatedLedger}
                 {...createDialog.formProps}
               />
             </Suspense>

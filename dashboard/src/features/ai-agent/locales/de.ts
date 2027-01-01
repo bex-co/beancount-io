@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const deAiAgent: Record<string, TranslationEntry> = {
-  "aiAgent.title": {
-    message: "Beancount.io fragen",
-    description: "Title for AI chat feature",
-  },
   "aiAgent.placeholder": {
     message: "Frage zu Ihrem Hauptbuch oder Beleg bzw. Kontoauszug anhängen…",
     description: "Input placeholder text",
@@ -32,14 +28,6 @@ const deAiAgent: Record<string, TranslationEntry> = {
       "Was möchten Sie wissen?",
     description: "Welcome message shown when chat loads",
   },
-  "aiAgent.quickAskPlaceholder": {
-    message: "Fragen Sie mich etwas über dieses Hauptbuch...",
-    description: "Placeholder for quick ask input on overview page",
-  },
-  "aiAgent.ask": {
-    message: "Fragen",
-    description: "Button text to submit quick question",
-  },
   "aiAgent.stop": {
     message: "Stopp",
     description: "Accessible name for stopping an in-progress AI response",
@@ -47,43 +35,6 @@ const deAiAgent: Record<string, TranslationEntry> = {
   "aiAgent.stopped": {
     message: "Erzeugung gestoppt",
     description: "Toast shown after the user stops an in-progress AI response",
-  },
-  "aiAgent.upgradeTitle": {
-    message: "KI-Tokens werden knapp",
-    description: "Title for upgrade panel when near AI usage cap",
-  },
-  "aiAgent.upgradeDescription": {
-    message:
-      "Diesen Monat verbrauchte Tokens ({used} von {max}). Wechseln Sie für mehr Tokens in einen höheren Tarif.",
-    description: "Description for upgrade panel showing usage",
-  },
-  "aiAgent.upgradeCta": {
-    message: "Upgraden",
-    description: "Button text to upgrade plan",
-  },
-  "aiAgent.premiumTier": {
-    message: "Premium",
-    description: "Premium tier name",
-  },
-  "aiAgent.growthTier": {
-    message: "Wachstum",
-    description: "Growth tier name",
-  },
-  "aiAgent.organizationTier": {
-    message: "Organisation",
-    description: "Organization tier name",
-  },
-  "aiAgent.perMonth": {
-    message: "/Mo.",
-    description: "Per month pricing suffix",
-  },
-  "aiAgent.tokensPerMonth": {
-    message: "{count} Tokens / Monat",
-    description: "Number of AI tokens included in a tier",
-  },
-  "aiAgent.popular": {
-    message: "Beliebt",
-    description: "Badge label for the most popular tier",
   },
   "aiAgent.editApproval.title": {
     message: "Bearbeitungsanfrage",

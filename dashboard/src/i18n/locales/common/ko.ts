@@ -1535,6 +1535,57 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "Google Play로 청구",
     description: "Billing source on the plan card: Google Play",
   },
+  // Sidebar, Overview and plan copy; the rest of aiAgent loads with Ask AI
+  // (w31-routine/760).
+  "aiAgent.title": {
+    message: "Beancount.io에 질문하기",
+    description: "Title for AI chat feature",
+  },
+  "aiAgent.quickAskPlaceholder": {
+    message: "이 장부에 대해 무엇이든 물어보세요...",
+    description: "Placeholder for quick ask input on overview page",
+  },
+  "aiAgent.ask": {
+    message: "질문",
+    description: "Button text to submit quick question",
+  },
+  "aiAgent.upgradeTitle": {
+    message: "AI 토큰이 얼마 남지 않았습니다",
+    description: "Title for upgrade panel when near AI usage cap",
+  },
+  "aiAgent.upgradeDescription": {
+    message:
+      "이번 달 토큰 {max}개 중 {used}개를 사용했습니다. 더 사용하려면 요금제를 업그레이드하세요.",
+    description: "Description for upgrade panel showing usage",
+  },
+  "aiAgent.upgradeCta": {
+    message: "업그레이드",
+    description: "Button text to upgrade plan",
+  },
+  "aiAgent.premiumTier": {
+    message: "프리미엄",
+    description: "Premium tier name",
+  },
+  "aiAgent.growthTier": {
+    message: "그로스",
+    description: "Growth tier name",
+  },
+  "aiAgent.organizationTier": {
+    message: "조직",
+    description: "Organization tier name",
+  },
+  "aiAgent.perMonth": {
+    message: "/월",
+    description: "Per month pricing suffix",
+  },
+  "aiAgent.tokensPerMonth": {
+    message: "{count}토큰 / 월",
+    description: "Number of AI tokens included in a tier",
+  },
+  "aiAgent.popular": {
+    message: "인기",
+    description: "Badge label for the most popular tier",
+  },
 };
 
 export default koCommon;

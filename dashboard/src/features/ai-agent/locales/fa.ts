@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const faAiAgent: Record<string, TranslationEntry> = {
-  "aiAgent.title": {
-    message: "از Beancount.io بپرسید",
-    description: "Title for AI chat feature",
-  },
   "aiAgent.placeholder": {
     message: "درباره دفتر کل خود بپرسید یا رسید و صورت‌حساب پیوست کنید…",
     description: "Input placeholder text",
@@ -32,14 +28,6 @@ const faAiAgent: Record<string, TranslationEntry> = {
       "چه چیزی می‌خواهید بدانید؟",
     description: "Welcome message shown when chat loads",
   },
-  "aiAgent.quickAskPlaceholder": {
-    message: "هر چیزی در مورد این دفتر کل بپرسید...",
-    description: "Placeholder for quick ask input on overview page",
-  },
-  "aiAgent.ask": {
-    message: "بپرس",
-    description: "Button text to submit quick question",
-  },
   "aiAgent.stop": {
     message: "توقف",
     description: "Accessible name for stopping an in-progress AI response",
@@ -47,43 +35,6 @@ const faAiAgent: Record<string, TranslationEntry> = {
   "aiAgent.stopped": {
     message: "تولید متوقف شد",
     description: "Toast shown after the user stops an in-progress AI response",
-  },
-  "aiAgent.upgradeTitle": {
-    message: "توکن‌های هوش مصنوعی رو به اتمام‌اند",
-    description: "Title for upgrade panel when near AI usage cap",
-  },
-  "aiAgent.upgradeDescription": {
-    message:
-      "این ماه {used} توکن از سهمیهٔ {max} توکنی خود مصرف کرده‌اید. برای دریافت توکن بیشتر، طرح خود را ارتقا دهید.",
-    description: "Description for upgrade panel showing usage",
-  },
-  "aiAgent.upgradeCta": {
-    message: "ارتقا",
-    description: "Button text to upgrade plan",
-  },
-  "aiAgent.premiumTier": {
-    message: "پریمیوم",
-    description: "Premium tier name",
-  },
-  "aiAgent.growthTier": {
-    message: "رشد",
-    description: "Growth tier name",
-  },
-  "aiAgent.organizationTier": {
-    message: "سازمان",
-    description: "Organization tier name",
-  },
-  "aiAgent.perMonth": {
-    message: "/ماه",
-    description: "Per month pricing suffix",
-  },
-  "aiAgent.tokensPerMonth": {
-    message: "{count} توکن / ماه",
-    description: "Number of AI tokens included in a tier",
-  },
-  "aiAgent.popular": {
-    message: "محبوب",
-    description: "Badge label for the most popular tier",
   },
   "aiAgent.editApproval.title": {
     message: "درخواست ویرایش",

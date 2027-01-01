@@ -72,15 +72,6 @@ const nlUserProfile: Record<string, TranslationEntry> = {
     message: "De gebruiker @{username} kon niet worden gevonden.",
     description: "Error message explaining user was not found",
   },
-  "seo.userProfile.title": {
-    message: "{username} - Gebruikersprofiel",
-    description: "SEO title for user profile page",
-  },
-  "seo.userProfile.description": {
-    message:
-      "Bekijk het profiel, de boekhoudingen en de activiteit van {username} op beancount.io.",
-    description: "SEO description for user profile page",
-  },
   "userProfile.tabs.overview": {
     message: "Boekhoudingen",
     description: "Tab label for overview section",

@@ -1506,6 +1506,56 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "通过 Google Play 计费",
     description: "Billing source on the plan card: Google Play",
   },
+  // Sidebar, Overview and plan copy; the rest of aiAgent loads with Ask AI
+  // (w31-routine/760).
+  "aiAgent.title": {
+    message: "询问 Beancount.io",
+    description: "Title for AI chat feature",
+  },
+  "aiAgent.quickAskPlaceholder": {
+    message: "问我关于此账本的任何问题...",
+    description: "Placeholder for quick ask input on overview page",
+  },
+  "aiAgent.ask": {
+    message: "询问",
+    description: "Button text to submit quick question",
+  },
+  "aiAgent.upgradeTitle": {
+    message: "AI 词元即将用完",
+    description: "Title for upgrade panel when near AI usage cap",
+  },
+  "aiAgent.upgradeDescription": {
+    message: "你本月已使用 {used} / {max} 词元。升级套餐可获得更多词元。",
+    description: "Description for upgrade panel showing usage",
+  },
+  "aiAgent.upgradeCta": {
+    message: "升级",
+    description: "Button text to upgrade plan",
+  },
+  "aiAgent.premiumTier": {
+    message: "高级版",
+    description: "Premium tier name",
+  },
+  "aiAgent.growthTier": {
+    message: "成长版",
+    description: "Growth tier name",
+  },
+  "aiAgent.organizationTier": {
+    message: "组织版",
+    description: "Organization tier name",
+  },
+  "aiAgent.perMonth": {
+    message: "/月",
+    description: "Per month pricing suffix",
+  },
+  "aiAgent.tokensPerMonth": {
+    message: "每月 {count} 个词元",
+    description: "Number of AI tokens included in a tier",
+  },
+  "aiAgent.popular": {
+    message: "热门",
+    description: "Badge label for the most popular tier",
+  },
 };
 
 export default zhCommon;

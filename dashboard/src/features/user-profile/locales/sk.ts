@@ -72,15 +72,6 @@ const skUserProfile: Record<string, TranslationEntry> = {
     message: "Používateľ @{username} nebol nájdený.",
     description: "Error message explaining user was not found",
   },
-  "seo.userProfile.title": {
-    message: "{username} - Profil používateľa",
-    description: "SEO title for user profile page",
-  },
-  "seo.userProfile.description": {
-    message:
-      "Pozrite si profil, knihy a aktivitu používateľa {username} na beancount.io.",
-    description: "SEO description for user profile page",
-  },
   "userProfile.tabs.overview": {
     message: "Knihy",
     description: "Tab label for overview section",

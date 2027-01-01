@@ -1,10 +1,6 @@
 import type { TranslationEntry } from "@/i18n";
 
 const koAiAgent: Record<string, TranslationEntry> = {
-  "aiAgent.title": {
-    message: "Beancount.io에 질문하기",
-    description: "Title for AI chat feature",
-  },
   "aiAgent.placeholder": {
     message: "원장에 대해 질문하거나 영수증·명세서를 첨부하세요…",
     description: "Input placeholder text",
@@ -29,14 +25,6 @@ const koAiAgent: Record<string, TranslationEntry> = {
       "무엇을 알고 싶으신가요?",
     description: "Welcome message shown when chat loads",
   },
-  "aiAgent.quickAskPlaceholder": {
-    message: "이 장부에 대해 무엇이든 물어보세요...",
-    description: "Placeholder for quick ask input on overview page",
-  },
-  "aiAgent.ask": {
-    message: "질문",
-    description: "Button text to submit quick question",
-  },
   "aiAgent.stop": {
     message: "중지",
     description: "Accessible name for stopping an in-progress AI response",
@@ -44,43 +32,6 @@ const koAiAgent: Record<string, TranslationEntry> = {
   "aiAgent.stopped": {
     message: "생성이 중지되었습니다",
     description: "Toast shown after the user stops an in-progress AI response",
-  },
-  "aiAgent.upgradeTitle": {
-    message: "AI 토큰이 얼마 남지 않았습니다",
-    description: "Title for upgrade panel when near AI usage cap",
-  },
-  "aiAgent.upgradeDescription": {
-    message:
-      "이번 달 토큰 {max}개 중 {used}개를 사용했습니다. 더 사용하려면 요금제를 업그레이드하세요.",
-    description: "Description for upgrade panel showing usage",
-  },
-  "aiAgent.upgradeCta": {
-    message: "업그레이드",
-    description: "Button text to upgrade plan",
-  },
-  "aiAgent.premiumTier": {
-    message: "프리미엄",
-    description: "Premium tier name",
-  },
-  "aiAgent.growthTier": {
-    message: "그로스",
-    description: "Growth tier name",
-  },
-  "aiAgent.organizationTier": {
-    message: "조직",
-    description: "Organization tier name",
-  },
-  "aiAgent.perMonth": {
-    message: "/월",
-    description: "Per month pricing suffix",
-  },
-  "aiAgent.tokensPerMonth": {
-    message: "{count}토큰 / 월",
-    description: "Number of AI tokens included in a tier",
-  },
-  "aiAgent.popular": {
-    message: "인기",
-    description: "Badge label for the most popular tier",
   },
   "aiAgent.editApproval.title": {
     message: "편집 요청",

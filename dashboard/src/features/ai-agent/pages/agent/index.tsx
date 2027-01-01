@@ -1,3 +1,4 @@
+import "../../english";
 import { ClientOnly } from "@tanstack/react-router";
 import { AgentPageImpl } from "./page";
 

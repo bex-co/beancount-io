@@ -1608,6 +1608,57 @@ const ruCommon: Record<string, TranslationEntry> = {
     message: "Оплата через Google Play",
     description: "Billing source on the plan card: Google Play",
   },
+  // Sidebar, Overview and plan copy; the rest of aiAgent loads with Ask AI
+  // (w31-routine/760).
+  "aiAgent.title": {
+    message: "Спросите Beancount.io",
+    description: "Title for AI chat feature",
+  },
+  "aiAgent.quickAskPlaceholder": {
+    message: "Спросите меня о чём-нибудь об этой книге...",
+    description: "Placeholder for quick ask input on overview page",
+  },
+  "aiAgent.ask": {
+    message: "Спросить",
+    description: "Button text to submit quick question",
+  },
+  "aiAgent.upgradeTitle": {
+    message: "Токенов ИИ осталось мало",
+    description: "Title for upgrade panel when near AI usage cap",
+  },
+  "aiAgent.upgradeDescription": {
+    message:
+      "Использование токенов за месяц ({used} из {max}). Перейдите на более высокий тариф, чтобы получить больше.",
+    description: "Description for upgrade panel showing usage",
+  },
+  "aiAgent.upgradeCta": {
+    message: "Обновить",
+    description: "Button text to upgrade plan",
+  },
+  "aiAgent.premiumTier": {
+    message: "Премиум",
+    description: "Premium tier name",
+  },
+  "aiAgent.growthTier": {
+    message: "Рост",
+    description: "Growth tier name",
+  },
+  "aiAgent.organizationTier": {
+    message: "Организация",
+    description: "Organization tier name",
+  },
+  "aiAgent.perMonth": {
+    message: "/мес",
+    description: "Per month pricing suffix",
+  },
+  "aiAgent.tokensPerMonth": {
+    message: "{count} токенов / месяц",
+    description: "Number of AI tokens included in a tier",
+  },
+  "aiAgent.popular": {
+    message: "Популярный",
+    description: "Badge label for the most popular tier",
+  },
 };
 
 export default ruCommon;

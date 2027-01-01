@@ -416,6 +416,15 @@ const esSeo: Record<string, TranslationEntry> = {
     message: "Bienvenido",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - Perfil de usuario",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "Ve el perfil, los libros y la actividad de {username} en beancount.io.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default esSeo;

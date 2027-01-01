@@ -416,6 +416,15 @@ const skSeo: Record<string, TranslationEntry> = {
     message: "Vitajte",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - Profil používateľa",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "Pozrite si profil, knihy a aktivitu používateľa {username} na beancount.io.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default skSeo;

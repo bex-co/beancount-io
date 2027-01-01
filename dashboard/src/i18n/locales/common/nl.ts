@@ -1568,6 +1568,57 @@ const nlCommon: Record<string, TranslationEntry> = {
     message: "Gefactureerd via Google Play",
     description: "Billing source on the plan card: Google Play",
   },
+  // Sidebar, Overview and plan copy; the rest of aiAgent loads with Ask AI
+  // (w31-routine/760).
+  "aiAgent.title": {
+    message: "Vraag Beancount.io",
+    description: "Title for AI chat feature",
+  },
+  "aiAgent.quickAskPlaceholder": {
+    message: "Vraag me iets over dit grootboek...",
+    description: "Placeholder for quick ask input on overview page",
+  },
+  "aiAgent.ask": {
+    message: "Vragen",
+    description: "Button text to submit quick question",
+  },
+  "aiAgent.upgradeTitle": {
+    message: "AI-tokens raken op",
+    description: "Title for upgrade panel when near AI usage cap",
+  },
+  "aiAgent.upgradeDescription": {
+    message:
+      "Deze maand gebruikte tokens ({used} van {max}). Stap over op een hoger abonnement voor meer tokens.",
+    description: "Description for upgrade panel showing usage",
+  },
+  "aiAgent.upgradeCta": {
+    message: "Upgraden",
+    description: "Button text to upgrade plan",
+  },
+  "aiAgent.premiumTier": {
+    message: "Premium",
+    description: "Premium tier name",
+  },
+  "aiAgent.growthTier": {
+    message: "Groei",
+    description: "Growth tier name",
+  },
+  "aiAgent.organizationTier": {
+    message: "Organisatie",
+    description: "Organization tier name",
+  },
+  "aiAgent.perMonth": {
+    message: "/mnd",
+    description: "Per month pricing suffix",
+  },
+  "aiAgent.tokensPerMonth": {
+    message: "{count} tokens / maand",
+    description: "Number of AI tokens included in a tier",
+  },
+  "aiAgent.popular": {
+    message: "Populair",
+    description: "Badge label for the most popular tier",
+  },
 };
 
 export default nlCommon;

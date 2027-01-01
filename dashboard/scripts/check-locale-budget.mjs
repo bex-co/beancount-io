@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { readFile } from "node:fs/promises";
 import { gzipSync } from "node:zlib";
 import { resolve } from "node:path";
@@ -107,8 +108,29 @@ function languagesInCatalogs(source, content) {
   return [...combined].sort();
 }
 
+/**
+ * The notes to translators that `vite.config.ts` takes out of a catalog: each
+ * entry's `description`, and a helper's table of `descriptions`.
+ */
+function translatorNotes(source, content) {
+  const tree = ts.createSourceFile(source, content, ts.ScriptTarget.Latest);
+  const notes = [];
+  function visit(node, inNotes) {
+    if (inNotes && ts.isStringLiteralLike(node)) notes.push(node.text);
+    const isNotes =
+      (ts.isPropertyAssignment(node) || ts.isVariableDeclaration(node)) &&
+      /^descriptions?$/.test(node.name.text);
+    ts.forEachChild(node, (child) => visit(child, inNotes || isNotes));
+  }
+  visit(tree, false);
+  // A short one can also be a message, and a quote in one is escaped in the
+  // asset. A table's keys have no spaces.
+  return notes.filter((note) => /^(?=.* )[\w ,.;:()/-]{25,}$/.test(note));
+}
+
 const inspectedSources = new Set();
 for (const file of initialFiles) {
+  const asset = await readFile(resolve(root, file), "utf8");
   const map = JSON.parse(await readFile(resolve(root, `${file}.map`), "utf8"));
   for (const [index, mapped] of map.sources.entries()) {
     const source = mapped.replace(/^(?:\.\.\/)+/u, "");
@@ -122,6 +144,11 @@ for (const file of initialFiles) {
     const content = map.sourcesContent?.[index];
     if (content == null)
       throw new Error(`Missing source map content for ${source}`);
+    if (/\/locales\/|-(?:locale|translations)\.ts$/.test(source)) {
+      const notes = translatorNotes(source, content);
+      if (notes.some((note) => asset.includes(note)))
+        failures.push(`${source} ships notes to translators in ${file}`);
+    }
     const combined = languagesInCatalogs(source, content);
     if (combined.length) {
       failures.push(
@@ -131,24 +158,46 @@ for (const file of initialFiles) {
   }
 }
 
+// A chunk spells the names of the files it loads, and each ends in a hash of
+// that file's content. So a change anywhere in the dashboard gave chunks that
+// it does not touch other letters, which compress to up to 180 bytes more or
+// less over a page (w31-routine/760). Here the letters come from the rest of
+// the name and its place among equal ones: as many, and as hard to compress,
+// but the same in every build.
+function evenHashes(code) {
+  const names = new Map();
+  return code.replace(
+    /([\w.$-]+-)([\w-]{8})(?=\.(?:js|css)\b)/g,
+    (_, name, hash) => {
+      if (!names.has(name)) names.set(name, []);
+      const hashes = names.get(name);
+      if (!hashes.includes(hash)) hashes.push(hash);
+      const even = createHash("sha256")
+        .update(`${name}${hashes.indexOf(hash)}`)
+        .digest("base64url");
+      return name + even.slice(0, 8);
+    },
+  );
+}
+
 const gzipSizes = new Map();
 async function gzipBytesOf(fileList) {
   let total = 0;
   for (const file of fileList) {
-    if (!gzipSizes.has(file))
-      gzipSizes.set(
-        file,
-        gzipSync(await readFile(resolve(root, file)), { level: 9 }).length,
-      );
+    if (!gzipSizes.has(file)) {
+      const code = await readFile(resolve(root, file), "utf8");
+      gzipSizes.set(file, gzipSync(evenHashes(code), { level: 9 }).length);
+    }
     total += gzipSizes.get(file);
   }
   return total;
 }
 const gzipBytes = await gzipBytesOf(initialFiles);
 // Baseline: 951,559 bytes. The first locale split measured ~334 KB gzip; the
-// entry grew to 368,426 by 2026-12-11 and w1/m51 cut it to 295,920. The budget
-// is that plus about 3% (9,080 bytes) for ordinary growth.
-const maxGzipBytes = 305_000;
+// entry grew to 368,426 by 2026-12-11 and w1/m51 cut it to 295,920. It was
+// 300,305 before w31-routine/760 and 295,484 after it; the budget is that plus
+// about 5.5 KB, as for the pages below.
+const maxGzipBytes = 301_000;
 if (gzipBytes > maxGzipBytes)
   failures.push(`Initial JS gzip ${gzipBytes} exceeds ${maxGzipBytes} bytes`);
 
@@ -168,8 +217,9 @@ const routeBudgets = [
       ...ledgerRoutes,
       "src/routes/ledger.$ledgerOwner.$ledgerName.index.tsx",
     ],
-    // 668,366 before w1/m51; 468,701 after it, plus about 2.5%.
-    maxGzipBytes: 480_000,
+    // 668,366 before w1/m51 and 468,701 after it; 479,477 before
+    // w31-routine/760 and 472,795 after it, plus about 5 KB.
+    maxGzipBytes: 478_000,
   },
   {
     page: "ledger files",
@@ -177,8 +227,9 @@ const routeBudgets = [
       ...ledgerRoutes,
       "src/routes/ledger.$ledgerOwner.$ledgerName.files.tree.$branch.$.tsx",
     ],
-    // 625,339 before w1/m51; 432,495 after it, plus about 2.5%.
-    maxGzipBytes: 443_000,
+    // 625,339 before w1/m51 and 432,495 after it; 442,715 before
+    // w31-routine/760 and 436,033 after it, plus about 5 KB.
+    maxGzipBytes: 441_000,
   },
 ];
 // Code those pages load on demand, which must not return to what they preload.
@@ -186,6 +237,7 @@ const onDemand = [
   "src/common/components/markdown-renderer.tsx",
   "src/features/journal/components/journal-table.tsx",
   "src/features/ledger-list/components/ledger-form.tsx",
+  "src/common/lib/entry-write/entry-write.ts",
   "node_modules/react-hook-form/",
   "node_modules/zod/v4/classic/",
   "node_modules/date-fns/parse.js",

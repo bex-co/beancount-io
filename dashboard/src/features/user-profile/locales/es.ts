@@ -72,15 +72,6 @@ const esUserProfile: Record<string, TranslationEntry> = {
     message: "El usuario @{username} no pudo ser encontrado.",
     description: "Error message explaining user was not found",
   },
-  "seo.userProfile.title": {
-    message: "{username} - Perfil de usuario",
-    description: "SEO title for user profile page",
-  },
-  "seo.userProfile.description": {
-    message:
-      "Ve el perfil, los libros y la actividad de {username} en beancount.io.",
-    description: "SEO description for user profile page",
-  },
   "userProfile.tabs.overview": {
     message: "Libros",
     description: "Tab label for overview section",

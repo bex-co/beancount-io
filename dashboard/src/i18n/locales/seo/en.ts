@@ -415,6 +415,15 @@ const enSeo: Record<string, TranslationEntry> = {
     message: "Manage Bank Connections - {ledgerName}",
     description: "Plaid connections management page title with ledger name",
   },
+  "seo.userProfile.title": {
+    message: "{username} - User Profile",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "View {username}'s profile, ledgers, and activity on beancount.io.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default enSeo;

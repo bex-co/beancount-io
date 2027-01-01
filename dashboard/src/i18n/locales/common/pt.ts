@@ -1586,6 +1586,57 @@ const ptCommon: Record<string, TranslationEntry> = {
     message: "Faturado pelo Google Play",
     description: "Billing source on the plan card: Google Play",
   },
+  // Sidebar, Overview and plan copy; the rest of aiAgent loads with Ask AI
+  // (w31-routine/760).
+  "aiAgent.title": {
+    message: "Pergunte ao Beancount.io",
+    description: "Title for AI chat feature",
+  },
+  "aiAgent.quickAskPlaceholder": {
+    message: "Pergunte-me qualquer coisa sobre este livro-razão...",
+    description: "Placeholder for quick ask input on overview page",
+  },
+  "aiAgent.ask": {
+    message: "Perguntar",
+    description: "Button text to submit quick question",
+  },
+  "aiAgent.upgradeTitle": {
+    message: "Os tokens de IA estão acabando",
+    description: "Title for upgrade panel when near AI usage cap",
+  },
+  "aiAgent.upgradeDescription": {
+    message:
+      "Tokens usados este mês ({used} de {max}). Mude para um plano superior para ter mais tokens.",
+    description: "Description for upgrade panel showing usage",
+  },
+  "aiAgent.upgradeCta": {
+    message: "Atualizar",
+    description: "Button text to upgrade plan",
+  },
+  "aiAgent.premiumTier": {
+    message: "Premium",
+    description: "Premium tier name",
+  },
+  "aiAgent.growthTier": {
+    message: "Crescimento",
+    description: "Growth tier name",
+  },
+  "aiAgent.organizationTier": {
+    message: "Organização",
+    description: "Organization tier name",
+  },
+  "aiAgent.perMonth": {
+    message: "/mês",
+    description: "Per month pricing suffix",
+  },
+  "aiAgent.tokensPerMonth": {
+    message: "{count} tokens / mês",
+    description: "Number of AI tokens included in a tier",
+  },
+  "aiAgent.popular": {
+    message: "Popular",
+    description: "Badge label for the most popular tier",
+  },
 };
 
 export default ptCommon;

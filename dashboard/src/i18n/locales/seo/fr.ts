@@ -416,6 +416,15 @@ const frSeo: Record<string, TranslationEntry> = {
     message: "Bienvenue",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - Profil utilisateur",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "Consultez le profil, les livres et l'activité de {username} sur beancount.io.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default frSeo;

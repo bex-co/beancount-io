@@ -69,14 +69,6 @@ const koUserProfile: Record<string, TranslationEntry> = {
     message: "프로필 불러오기 오류",
     description: "Error title when profile fails to load",
   },
-  "seo.userProfile.title": {
-    message: "{username} - 사용자 프로필",
-    description: "SEO title for user profile page",
-  },
-  "seo.userProfile.description": {
-    message: "beancount.io에서 {username}의 프로필, 장부, 활동을 확인하세요.",
-    description: "SEO description for user profile page",
-  },
   "userProfile.tabs.overview": {
     message: "장부",
     description: "Tab label for overview section",

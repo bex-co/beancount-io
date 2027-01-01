@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const zhAiAgent: Record<string, TranslationEntry> = {
-  "aiAgent.title": {
-    message: "询问 Beancount.io",
-    description: "Title for AI chat feature",
-  },
   "aiAgent.placeholder": {
     message: "询问关于账本的问题，或上传收据与对账单…",
     description: "Input placeholder text",
@@ -32,14 +28,6 @@ const zhAiAgent: Record<string, TranslationEntry> = {
       "你想知道什么？",
     description: "Welcome message shown when chat loads",
   },
-  "aiAgent.quickAskPlaceholder": {
-    message: "问我关于此账本的任何问题...",
-    description: "Placeholder for quick ask input on overview page",
-  },
-  "aiAgent.ask": {
-    message: "询问",
-    description: "Button text to submit quick question",
-  },
   "aiAgent.stop": {
     message: "停止",
     description: "Accessible name for stopping an in-progress AI response",
@@ -47,42 +35,6 @@ const zhAiAgent: Record<string, TranslationEntry> = {
   "aiAgent.stopped": {
     message: "已停止生成",
     description: "Toast shown after the user stops an in-progress AI response",
-  },
-  "aiAgent.upgradeTitle": {
-    message: "AI 词元即将用完",
-    description: "Title for upgrade panel when near AI usage cap",
-  },
-  "aiAgent.upgradeDescription": {
-    message: "你本月已使用 {used} / {max} 词元。升级套餐可获得更多词元。",
-    description: "Description for upgrade panel showing usage",
-  },
-  "aiAgent.upgradeCta": {
-    message: "升级",
-    description: "Button text to upgrade plan",
-  },
-  "aiAgent.premiumTier": {
-    message: "高级版",
-    description: "Premium tier name",
-  },
-  "aiAgent.growthTier": {
-    message: "成长版",
-    description: "Growth tier name",
-  },
-  "aiAgent.organizationTier": {
-    message: "组织版",
-    description: "Organization tier name",
-  },
-  "aiAgent.perMonth": {
-    message: "/月",
-    description: "Per month pricing suffix",
-  },
-  "aiAgent.tokensPerMonth": {
-    message: "每月 {count} 个词元",
-    description: "Number of AI tokens included in a tier",
-  },
-  "aiAgent.popular": {
-    message: "热门",
-    description: "Badge label for the most popular tier",
   },
   "aiAgent.editApproval.title": {
     message: "编辑请求",

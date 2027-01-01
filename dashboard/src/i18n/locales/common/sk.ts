@@ -1604,6 +1604,57 @@ const skCommon: Record<string, TranslationEntry> = {
     message: "Fakturované cez Google Play",
     description: "Billing source on the plan card: Google Play",
   },
+  // Sidebar, Overview and plan copy; the rest of aiAgent loads with Ask AI
+  // (w31-routine/760).
+  "aiAgent.title": {
+    message: "Opýtajte sa Beancount.io",
+    description: "Title for AI chat feature",
+  },
+  "aiAgent.quickAskPlaceholder": {
+    message: "Opýtajte sa ma čokoľvek o tejto knihe...",
+    description: "Placeholder for quick ask input on overview page",
+  },
+  "aiAgent.ask": {
+    message: "Opýtať sa",
+    description: "Button text to submit quick question",
+  },
+  "aiAgent.upgradeTitle": {
+    message: "Zostáva vám málo tokenov AI",
+    description: "Title for upgrade panel when near AI usage cap",
+  },
+  "aiAgent.upgradeDescription": {
+    message:
+      "Využitie tokenov tento mesiac ({used} z {max}). Ak potrebujete viac, prejdite na vyšší plán.",
+    description: "Description for upgrade panel showing usage",
+  },
+  "aiAgent.upgradeCta": {
+    message: "Inovovať",
+    description: "Button text to upgrade plan",
+  },
+  "aiAgent.premiumTier": {
+    message: "Prémium",
+    description: "Premium tier name",
+  },
+  "aiAgent.growthTier": {
+    message: "Rast",
+    description: "Growth tier name",
+  },
+  "aiAgent.organizationTier": {
+    message: "Organizácia",
+    description: "Organization tier name",
+  },
+  "aiAgent.perMonth": {
+    message: "/mes.",
+    description: "Per month pricing suffix",
+  },
+  "aiAgent.tokensPerMonth": {
+    message: "{count} tokenov / mesiac",
+    description: "Number of AI tokens included in a tier",
+  },
+  "aiAgent.popular": {
+    message: "Obľúbený",
+    description: "Badge label for the most popular tier",
+  },
 };
 
 export default skCommon;

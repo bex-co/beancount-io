@@ -13,9 +13,13 @@ import { nitro } from "nitro/vite";
 const routesDir = normalizePath(resolve(__dirname, "src/routes"));
 const srcDir = normalizePath(resolve(__dirname, "src"));
 // Every translation catalog (`…/locales/[…/]xx.ts`), English or not, and the
-// helper that builds the statement-export catalogs.
+// helpers that build parts of them.
 const translationCatalog =
-  /\/locales\/(?:[^/]+\/)*[a-z]{2}\.ts$|\/features\/reports\/export\/export-locale\.ts$/;
+  /\/locales\/(?:[^/]+\/)*[a-z]{2}\.ts$|\/export-locale\.ts$|-translations\.ts$/;
+// What only translators read: an entry's `description`, and the table a helper
+// takes the descriptions of all languages from.
+const translatorNotes =
+  /^[ \t]*description:\s*(?:"(?:[^"\\\r\n]|\\.)*"|'(?:[^'\\\r\n]|\\.)*'),|(?<=^const descriptions\b[^=]*= \{$)[\s\S]*?(?=^\})/gm;
 const generatedLazyComponentImport =
   /^import\s*\{\s*lazyRouteComponent\s*\}\s*from\s*["']@tanstack\/react-router["'];?/m;
 
@@ -56,12 +60,10 @@ export default defineConfig({
         }
         // The browser reads each message. Descriptions guide translators, and
         // were a third of the English the entry chunk carried (w1/m51).
-        // Pad the removed strings to preserve source-map offsets.
+        // Spaces in their place preserve source-map offsets.
         return {
-          code: code.replace(
-            /^([ \t]*description:\s*)"(?:[^"\\\r\n]|\\.)*"/gm,
-            (property, prefix: string) =>
-              prefix + '""' + " ".repeat(property.length - prefix.length - 2),
+          code: code.replace(translatorNotes, (note) =>
+            note.replace(/[^\r\n]/g, " "),
           ),
           map: null,
         };

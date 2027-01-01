@@ -72,14 +72,6 @@ const zhUserProfile: Record<string, TranslationEntry> = {
     message: "找不到用户 @{username}。",
     description: "Error message explaining user was not found",
   },
-  "seo.userProfile.title": {
-    message: "{username} - 用户资料",
-    description: "SEO title for user profile page",
-  },
-  "seo.userProfile.description": {
-    message: "在 beancount.io 查看 {username} 的个人资料、账簿和动态。",
-    description: "SEO description for user profile page",
-  },
   "userProfile.tabs.overview": {
     message: "账簿",
     description: "Tab label for overview section",

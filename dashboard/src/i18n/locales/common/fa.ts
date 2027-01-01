@@ -1563,6 +1563,57 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "پرداخت از طریق Google Play",
     description: "Billing source on the plan card: Google Play",
   },
+  // Sidebar, Overview and plan copy; the rest of aiAgent loads with Ask AI
+  // (w31-routine/760).
+  "aiAgent.title": {
+    message: "از Beancount.io بپرسید",
+    description: "Title for AI chat feature",
+  },
+  "aiAgent.quickAskPlaceholder": {
+    message: "هر چیزی در مورد این دفتر کل بپرسید...",
+    description: "Placeholder for quick ask input on overview page",
+  },
+  "aiAgent.ask": {
+    message: "بپرس",
+    description: "Button text to submit quick question",
+  },
+  "aiAgent.upgradeTitle": {
+    message: "توکن‌های هوش مصنوعی رو به اتمام‌اند",
+    description: "Title for upgrade panel when near AI usage cap",
+  },
+  "aiAgent.upgradeDescription": {
+    message:
+      "این ماه {used} توکن از سهمیهٔ {max} توکنی خود مصرف کرده‌اید. برای دریافت توکن بیشتر، طرح خود را ارتقا دهید.",
+    description: "Description for upgrade panel showing usage",
+  },
+  "aiAgent.upgradeCta": {
+    message: "ارتقا",
+    description: "Button text to upgrade plan",
+  },
+  "aiAgent.premiumTier": {
+    message: "پریمیوم",
+    description: "Premium tier name",
+  },
+  "aiAgent.growthTier": {
+    message: "رشد",
+    description: "Growth tier name",
+  },
+  "aiAgent.organizationTier": {
+    message: "سازمان",
+    description: "Organization tier name",
+  },
+  "aiAgent.perMonth": {
+    message: "/ماه",
+    description: "Per month pricing suffix",
+  },
+  "aiAgent.tokensPerMonth": {
+    message: "{count} توکن / ماه",
+    description: "Number of AI tokens included in a tier",
+  },
+  "aiAgent.popular": {
+    message: "محبوب",
+    description: "Badge label for the most popular tier",
+  },
 };
 
 export default faCommon;

@@ -416,6 +416,15 @@ const caSeo: Record<string, TranslationEntry> = {
     message: "Benvingut",
     description: "Welcome page title",
   },
+  "seo.userProfile.title": {
+    message: "{username} - Perfil d'usuari",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "Consulteu el perfil, els llibres i l'activitat de {username} a beancount.io.",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default caSeo;

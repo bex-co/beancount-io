@@ -6,3 +6,5 @@ import "@/features/plaid/english";
 import "@/features/bql/english";
 import "@/features/ledger-data/budget/english";
 import "@/features/user-settings/english";
+import "@/features/ai-agent/english";
+import "@/features/user-profile/english";

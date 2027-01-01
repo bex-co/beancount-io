@@ -69,15 +69,6 @@ const jaUserProfile: Record<string, TranslationEntry> = {
     message: "プロファイルの読み込みエラー",
     description: "Error title when profile fails to load",
   },
-  "seo.userProfile.title": {
-    message: "{username} - ユーザープロファイル",
-    description: "SEO title for user profile page",
-  },
-  "seo.userProfile.description": {
-    message:
-      "beancount.ioで{username}のプロファイル、帳簿、アクティビティを表示。",
-    description: "SEO description for user profile page",
-  },
   "userProfile.tabs.overview": {
     message: "帳簿",
     description: "Tab label for overview section",

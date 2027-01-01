@@ -414,6 +414,15 @@ const jaSeo: Record<string, TranslationEntry> = {
     message: "銀行接続の管理 - {ledgerName}",
     description: "Plaid connections management page title with ledger name",
   },
+  "seo.userProfile.title": {
+    message: "{username} - ユーザープロファイル",
+    description: "SEO title for user profile page",
+  },
+  "seo.userProfile.description": {
+    message:
+      "beancount.ioで{username}のプロファイル、帳簿、アクティビティを表示。",
+    description: "SEO description for user profile page",
+  },
 };
 
 export default jaSeo;

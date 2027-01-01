@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const skAiAgent: Record<string, TranslationEntry> = {
-  "aiAgent.title": {
-    message: "Opýtajte sa Beancount.io",
-    description: "Title for AI chat feature",
-  },
   "aiAgent.placeholder": {
     message:
       "Opýtajte sa na svoju účtovnú knihu alebo priložte doklad či výpis…",
@@ -33,14 +29,6 @@ const skAiAgent: Record<string, TranslationEntry> = {
       "Čo by ste chceli vedieť?",
     description: "Welcome message shown when chat loads",
   },
-  "aiAgent.quickAskPlaceholder": {
-    message: "Opýtajte sa ma čokoľvek o tejto knihe...",
-    description: "Placeholder for quick ask input on overview page",
-  },
-  "aiAgent.ask": {
-    message: "Opýtať sa",
-    description: "Button text to submit quick question",
-  },
   "aiAgent.stop": {
     message: "Zastaviť",
     description: "Accessible name for stopping an in-progress AI response",
@@ -48,43 +36,6 @@ const skAiAgent: Record<string, TranslationEntry> = {
   "aiAgent.stopped": {
     message: "Generovanie zastavené",
     description: "Toast shown after the user stops an in-progress AI response",
-  },
-  "aiAgent.upgradeTitle": {
-    message: "Zostáva vám málo tokenov AI",
-    description: "Title for upgrade panel when near AI usage cap",
-  },
-  "aiAgent.upgradeDescription": {
-    message:
-      "Využitie tokenov tento mesiac ({used} z {max}). Ak potrebujete viac, prejdite na vyšší plán.",
-    description: "Description for upgrade panel showing usage",
-  },
-  "aiAgent.upgradeCta": {
-    message: "Inovovať",
-    description: "Button text to upgrade plan",
-  },
-  "aiAgent.premiumTier": {
-    message: "Prémium",
-    description: "Premium tier name",
-  },
-  "aiAgent.growthTier": {
-    message: "Rast",
-    description: "Growth tier name",
-  },
-  "aiAgent.organizationTier": {
-    message: "Organizácia",
-    description: "Organization tier name",
-  },
-  "aiAgent.perMonth": {
-    message: "/mes.",
-    description: "Per month pricing suffix",
-  },
-  "aiAgent.tokensPerMonth": {
-    message: "{count} tokenov / mesiac",
-    description: "Number of AI tokens included in a tier",
-  },
-  "aiAgent.popular": {
-    message: "Obľúbený",
-    description: "Badge label for the most popular tier",
   },
   "aiAgent.editApproval.title": {
     message: "Žiadosť o úpravu",
