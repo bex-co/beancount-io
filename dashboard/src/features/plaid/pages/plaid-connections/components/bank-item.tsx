@@ -56,6 +56,7 @@ import {
   type MappingDraft,
   type MappingFormHandle,
 } from "./account-mapping-form";
+import { isBankConnectionEnded } from "../../../utils/bank-refusal-reason";
 import type { PlaidItem } from "../../../types";
 
 /** A label longer than the card takes a second line, as on a phone in German. */
@@ -85,6 +86,8 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
   /** Shows the request to sign in again when that is why an action on this bank
    * failed. Once the page was left there is none that is about this bank. */
   const askToSignIn = (failure: unknown) => {
+    // The server has marked the bank, and its card says what to do.
+    if (isBankConnectionEnded(failure)) void refreshBankLists();
     if (!card.current || !isDraftSessionError(failure)) return false;
     form.current?.askToSignIn(card.current);
     return true;
@@ -305,11 +308,14 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
                     </Button>
                   </span>
                 </TooltipTrigger>
-                <TooltipContent>
-                  {canManageAccounts
-                    ? t("plaid.accountMapping.manageAccountsHint")
-                    : t("plaid.accountMapping.manageAccountsRequiresReauth")}
-                </TooltipContent>
+                {/* Nothing reconnects a disabled bank; its message says so. */}
+                {item.status !== "disabled" && (
+                  <TooltipContent>
+                    {canManageAccounts
+                      ? t("plaid.accountMapping.manageAccountsHint")
+                      : t("plaid.accountMapping.manageAccountsRequiresReauth")}
+                  </TooltipContent>
+                )}
               </Tooltip>
 
               <AlertDialog>

@@ -1161,9 +1161,23 @@ update mode runs. That holds when Plaid refuses the sync or its preview with
 `requires_reauth`; it was a 500 "Transaction sync failed" or a status message
 with no remedy. A real sync still records the bank as needing sign-in, as
 Plaid's ITEM `ERROR` webhook does (w2/m2/010); a preview writes nothing. Every
-other failure (a disabled bank, a Plaid outage, rate limit or server error)
-answers as before. `bank-login-required-parity.test.ts` runs the real Plaid
-SDK against a stand-in behind the real service, PDP and adapters.
+other failure (a Plaid outage, rate limit or server error) answers as before.
+`bank-login-required-parity.test.ts` runs the real Plaid SDK against a stand-in
+behind the real service, PDP and adapters.
+
+Which of Plaid's codes stop a bank stands in `bank-errors.ts`, from Plaid's own
+pages, for the sync, Plaid's notifications and the status refresh alike
+(w31-routine/772). One that a new sign-in mends, such as `ITEM_LOCKED`, is answered
+as above; where the user has to go to the bank's own site first, the hint says so.
+For `ITEM_NOT_FOUND` and `MFA_NOT_SUPPORTED` no sign-in helps: the bank is
+`disabled`, and every surface answers `reasonCode: BANK_CONNECTION_ENDED` with a
+hint to connect the bank again and what disconnecting deletes. A reconcile that
+Plaid refuses answers as the sync does, and so does
+`createPlaidUpdateModeLinkToken`, which only GraphQL has, when Plaid opens no window
+for a bank whose connection has ended. `errorCode` is Plaid's in each case;
+`errorMessage` is too, but for a `disabled` bank, where it is the remedy. Any other
+code, one that Plaid adds later included, is logged and changes neither status nor
+error fields: a sync of it stays a 500 and a status refresh a `SERVICE_UNAVAILABLE`.
 
 Once the user has signed in, the bank is synced once without being asked
 (w31-routine/753): whichever first finds it repaired, Plaid's `LOGIN_REPAIRED`

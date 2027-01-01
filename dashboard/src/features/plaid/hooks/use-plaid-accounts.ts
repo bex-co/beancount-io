@@ -25,6 +25,7 @@ import {
 import type { PlaidItem } from "../types";
 import { useBankListRereads } from "./use-bank-list-rereads";
 import {
+  isBankConnectionEnded,
   isBankLinkUnreadable,
   isBankLoginRequired,
 } from "../utils/bank-refusal-reason";
@@ -290,8 +291,8 @@ export function useUnlinkItem() {
  * A refused sync rejects only once every bank's sync has finished, so that
  * refetch sees each bank as the server left it (one whose login expired is
  * marked for Reconnect). Of several refusals it rejects with one a retry cannot
- * clear when there is one: an unreadable link before an expired login, which the
- * refetched bank list shows anyway. */
+ * clear when there is one: an unreadable link before an ended connection or an
+ * expired login, which the refetched bank list shows anyway. */
 export function useSyncAllTransactions() {
   const [syncTransactions, { loading, error }] = useMutation(
     SyncPlaidTransactionsDocument,
@@ -314,6 +315,7 @@ export function useSyncAllTransactions() {
       if (refusals.length > 0) {
         throw (
           refusals.find(isBankLinkUnreadable) ??
+          refusals.find(isBankConnectionEnded) ??
           refusals.find(isBankLoginRequired) ??
           refusals[0]
         );

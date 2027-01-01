@@ -46,12 +46,12 @@ import { stagedRowCurrency } from "../utils/bank-currency";
 import { resumeWarnedBank } from "../utils/bank-warning";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
 import {
-  BankLoginRequiredError,
-  bankRefusalOf,
-  BankStateUnknownError,
-  itemErrorUpdate,
-  plaidErrorOf,
-} from "../utils/plaid-error";
+  askBankError,
+  bankErrorUpdate,
+  bankRefusal,
+  needsItsUser,
+} from "../utils/bank-errors";
+import { plaidErrorOf } from "../utils/plaid-error";
 import {
   assertBankId,
   assertBankIds,
@@ -137,8 +137,9 @@ export interface IPlaidSyncService {
     itemId: string,
   ): Promise<PlaidSyncResult>;
   /**
-   * What Plaid says is wrong with a bank now, or null for one that works.
-   * @throws BankStateUnknownError when Plaid cannot be asked
+   * What Plaid says now that the bank's user has to mend, or null for a bank that
+   * works.
+   * @throws BankStateUnknownError when Plaid does not say either
    */
   getBankError(item: PlaidItem): Promise<PlaidError | null>;
   getUnsyncedTransactionsForCategorization(
@@ -448,13 +449,7 @@ export class PlaidSyncService implements IPlaidSyncService {
   }
 
   async getBankError(item: PlaidItem): Promise<PlaidError | null> {
-    try {
-      return (await this.plaidClient.getItem(readBankToken(item))).error;
-    } catch (error) {
-      const refusal = bankRefusalOf(error);
-      if (!refusal) throw new BankStateUnknownError(error);
-      return refusal;
-    }
+    return askBankError(this.plaidClient, readBankToken(item));
   }
 
   private async syncItemTransactionsImpl(
@@ -479,9 +474,8 @@ export class PlaidSyncService implements IPlaidSyncService {
       }
       // Recorded by an earlier refused sync, Plaid's ITEM webhooks or a
       // status refresh: answered as the refusal itself is, below (w2/m3/012).
-      if (item.status === "requires_reauth") {
-        throw new BankLoginRequiredError();
-      }
+      const refusal = bankRefusal(item);
+      if (refusal) throw refusal;
       if (item.status !== "active") {
         throw new BadUserInputError(
           `Cannot sync transactions for Plaid Item with status "${item.status}". Item must be in "active" status.`,
@@ -817,22 +811,24 @@ export class PlaidSyncService implements IPlaidSyncService {
         });
       }
 
-      // A bank whose login stopped working is recorded as Plaid's ITEM ERROR
+      // A bank that only its user can mend is recorded as Plaid's ITEM ERROR
       // webhook records it (w2/m2/010). The code is only in Plaid's error
-      // body; the SDK's message never names it. Only the user can fix it, so
-      // the caller, a preview's included, is told so and how rather than
-      // answered with a server failure (w2/m3/012).
+      // body; the SDK's message never names it. The caller, a preview's
+      // included, is told so and how rather than answered with a server
+      // failure (w2/m3/012). Any other code marks nothing: the bank may be
+      // well, and the line above names the code.
       const plaidError = plaidErrorOf(error);
-      if (plaidError?.errorCode === "ITEM_LOGIN_REQUIRED") {
+      if (plaidError && needsItsUser(plaidError)) {
+        const broken = bankErrorUpdate(plaidError);
         if (!dryRun) {
           await this.models.plaidItem.updateForBinding(
             this.db,
             itemId,
             { userId, ledgerRepoId },
-            itemErrorUpdate(plaidError),
+            broken,
           );
         }
-        throw new BankLoginRequiredError();
+        throw bankRefusal(broken);
       }
 
       // Preserve validation/authorization errors (BadUserInputError,

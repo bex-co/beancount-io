@@ -18,5 +18,14 @@ export const isBankLoginRequired = (error: unknown) =>
 export const isBankLinkUnreadable = (error: unknown) =>
   refusedFor(error, "BANK_LINK_UNREADABLE");
 
+/**
+ * A bank action refused because signing in to the bank again cannot mend it, as
+ * when its user has ended the connection at Plaid (w31-routine/772):
+ * BAD_USER_INPUT with `reasonCode: BANK_CONNECTION_ENDED`. The server has marked
+ * the bank `disabled` then, and its message on Manage Banks says what can.
+ */
+export const isBankConnectionEnded = (error: unknown) =>
+  refusedFor(error, "BANK_CONNECTION_ENDED");
+
 /** How long a toast shows `plaid.bankLinkUnreadable`, three sentences to read. */
 export const BANK_LINK_UNREADABLE_TOAST_MS = 30_000;

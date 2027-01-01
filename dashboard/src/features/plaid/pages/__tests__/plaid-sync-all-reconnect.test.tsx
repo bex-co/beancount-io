@@ -13,7 +13,14 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
-import { act, cleanup, render, screen, waitFor } from "@testing-library/react";
+import {
+  act,
+  cleanup,
+  render,
+  screen,
+  waitFor,
+  within,
+} from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { GraphQLError } from "graphql";
 import { ServerError } from "@apollo/client/errors";
@@ -116,6 +123,26 @@ const refuseUnreadable = (observer: Observer) => {
           },
         },
       ),
+    ],
+  });
+  observer.complete();
+};
+/** The server's refusal of a bank that no sign-in can mend (backend-v2
+ * `BankConnectionEndedError`, w31-routine/772). It marks the bank disabled. */
+const ended = (item: Item): Item => ({
+  ...item,
+  status: "disabled",
+  errorMessage: "Disconnect the bank and connect it again.",
+});
+const refuseEnded = (observer: Observer) => {
+  observer.next({
+    errors: [
+      new GraphQLError("This bank is no longer connected.", {
+        extensions: {
+          code: "BAD_USER_INPUT",
+          reasonCode: "BANK_CONNECTION_ENDED",
+        },
+      }),
     ],
   });
   observer.complete();
@@ -345,6 +372,36 @@ describe("Sync on Connected Accounts", () => {
 
     await user.click(screen.getByRole("button", { name: "Sync" }));
     expect((await shownToast()).description).toBe(RECONNECT);
+  });
+
+  it("sends the user of a bank that no sign-in can mend to Manage Banks, which offers none", async () => {
+    const user = userEvent.setup();
+    await mountSettings(
+      [bank("pitem_a", "Expired Bank"), bank("pitem_b", "Ended Bank")],
+      (itemId, observer, server) => {
+        const isExpired = itemId === "pitem_a";
+        server.items = server.items.map((item) =>
+          item.id === itemId ? (isExpired ? needsLogin : ended)(item) : item,
+        );
+        (isExpired ? refuseLoginRequired : refuseEnded)(observer);
+      },
+    );
+
+    await user.click(screen.getByRole("button", { name: "Sync" }));
+    const { action, description } = await shownToast();
+    // "1 bank needs reconnecting" in the app: here the base form is taken.
+    expect(description).toBe("1 banks need reconnecting");
+
+    await act(async () => action!.onClick());
+    const card = within(
+      await screen.findByRole("group", { name: "Ended Bank" }),
+    );
+    expect(card.getByText("Disabled")).toBeInTheDocument();
+    expect(
+      card.getByText("Disconnect the bank and connect it again."),
+    ).toBeInTheDocument();
+    expect(card.queryByRole("button", { name: "Reconnect Bank" })).toBeNull();
+    expect(card.getByRole("button", { name: "Disconnect" })).toBeEnabled();
   });
 
   it("says what an unreadable bank link means, and the toast opens Manage Banks, where Disconnect is", async () => {

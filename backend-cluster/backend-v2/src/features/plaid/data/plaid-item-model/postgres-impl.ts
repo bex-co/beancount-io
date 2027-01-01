@@ -195,6 +195,7 @@ export class PlaidItemPostgresModel implements IPlaidItemModel {
           eq(plaidItems.id, id),
           eq(plaidItems.userId, binding.userId),
           eq(plaidItems.ledgerRepoId, binding.ledgerRepoId),
+          binding.status && eq(plaidItems.status, binding.status),
           binding.statusNot && ne(plaidItems.status, binding.statusNot),
         ),
       )

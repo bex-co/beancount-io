@@ -9,6 +9,7 @@ import { InMemoryTransport } from "@modelcontextprotocol/sdk/inMemory.js";
 import { PlaidClient } from "@/features/plaid/service/plaid-client";
 import { PlaidSyncService } from "@/features/plaid/service/plaid-sync-service";
 import { PlaidMutationResolver } from "@/features/plaid/api/resolvers/plaid-resolver.mutation";
+import { bankRefusal } from "@/features/plaid/utils/bank-errors";
 import { BankLoginRequiredError } from "@/features/plaid/utils/plaid-error";
 import { HealthResolver } from "@/features/healthz/api/health-resolver";
 import {
@@ -108,7 +109,10 @@ type Refusal = {
   reasonCode?: unknown;
 };
 
-async function fixture(status: "active" | "requires_reauth" | "disabled") {
+async function fixture(
+  status: "active" | "requires_reauth" | "disabled",
+  errorCode?: string,
+) {
   const envelope = (data: unknown) => ({ data: { success: true, data } });
   const item = {
     id: "pitm_main",
@@ -117,6 +121,7 @@ async function fixture(status: "active" | "requires_reauth" | "disabled") {
     itemId: "fixture-item",
     accessToken: "sealed:fixture",
     status,
+    errorCode,
     transactionsCursor: null,
     institutionId: "ins_fixture",
     institutionName: "Fixture Bank",
@@ -313,6 +318,55 @@ describe("a sync of a bank that needs its user to sign in again (w2/m3/012)", ()
       await f.close();
     }
   });
+});
+
+// Every code is in plaid-webhook-order.integration.test.ts; these are one of each
+// answer.
+describe("a sync of a bank that only its user can mend in another way (w31-routine/772)", () => {
+  it.each([
+    ["ITEM_LOCKED", "requires_reauth", "BANK_LOGIN_REQUIRED", "own website"],
+    ["ITEM_NOT_FOUND", "disabled", "BANK_CONNECTION_ENDED", "connect it again"],
+  ] as const)(
+    "says on REST, GraphQL and MCP alike what mends it: %s",
+    async (errorCode, status, reasonCode, remedy) => {
+      const refusal = bankRefusal({ status, errorCode });
+      const whatMendsIt: Refusal = {
+        code: "BAD_USER_INPUT",
+        message: refusal?.message,
+        hint: refusal?.metadata?.hint,
+        reasonCode,
+      };
+      expect(whatMendsIt.hint).toEqual(expect.stringContaining(remedy));
+      answer.body = { ...LOGIN_REQUIRED, error_code: errorCode };
+
+      const everywhere = [whatMendsIt, whatMendsIt, whatMendsIt];
+
+      const refused = await fixture("active");
+      try {
+        expect(await refused.everySurface(400)).toEqual(everywhere);
+        expect(await refused.everySurface(400, true)).toEqual(everywhere);
+        // The three real syncs record it, and the previews nothing.
+        expect(
+          refused.models.plaidItem.updateForBinding.mock.calls.map(
+            (call: unknown[]) => call[3],
+          ),
+        ).toEqual(
+          Array(3).fill(expect.objectContaining({ status, errorCode })),
+        );
+      } finally {
+        await refused.close();
+      }
+
+      plaidCalls = 0;
+      const recorded = await fixture(status, errorCode);
+      try {
+        expect(await recorded.everySurface(400)).toEqual(everywhere);
+        expect(plaidCalls).toBe(0);
+      } finally {
+        await recorded.close();
+      }
+    },
+  );
 });
 
 describe("every other sync failure answers as before", () => {

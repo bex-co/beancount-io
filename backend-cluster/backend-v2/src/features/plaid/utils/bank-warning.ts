@@ -123,7 +123,7 @@ export async function updateBankWarning(
     {
       userId: item.userId,
       ledgerRepoId: item.ledgerRepoId,
-      statusNot: "requires_reauth",
+      status: "active",
     },
     warning,
   );
@@ -141,7 +141,7 @@ export async function clearBankWarning(
     {
       userId: item.userId,
       ledgerRepoId: item.ledgerRepoId,
-      statusNot: "requires_reauth",
+      status: "active",
     },
     NO_WARNING,
   );

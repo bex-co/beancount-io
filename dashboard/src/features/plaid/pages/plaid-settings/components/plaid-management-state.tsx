@@ -17,6 +17,7 @@ import { useEffect, useRef, useState } from "react";
 import type { PlaidItem } from "../../../types";
 import {
   BANK_LINK_UNREADABLE_TOAST_MS,
+  isBankConnectionEnded,
   isBankLinkUnreadable,
   isBankLoginRequired,
 } from "../../../utils/bank-refusal-reason";
@@ -96,14 +97,17 @@ export function PlaidManagementState({
       if (isDraftSessionError(error))
         return onSignInAsked?.(syncButton.current);
       const unreadable = isBankLinkUnreadable(error);
-      if (unreadable || isBankLoginRequired(error)) {
+      const ended = isBankConnectionEnded(error);
+      if (unreadable || ended || isBankLoginRequired(error)) {
         // Trying again cannot help: only Disconnect or Reconnect Bank on
-        // Manage Banks can.
+        // Manage Banks can, and the bank there says which.
         toast({
           title: t("plaid.management.toast.error"),
           description: unreadable
             ? t("plaid.bankLinkUnreadable")
-            : t("plaid.management.toast.syncLoginRequiredDescription"),
+            : ended
+              ? t("plaid.management.toast.syncAllSkipped", { count: 1 })
+              : t("plaid.management.toast.syncLoginRequiredDescription"),
           variant: "destructive",
           duration: unreadable ? BANK_LINK_UNREADABLE_TOAST_MS : undefined,
           action: {

@@ -7,6 +7,8 @@ import {
 import { ApolloProvider } from "@apollo/client/react";
 import { screen, waitFor, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
+import { GraphQLError } from "graphql";
+import { toast } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import type { GetPlaidItemsQuery } from "@/graphql/definitions";
 import { renderAfterJournal } from "@/test/render-after-journal";
@@ -44,14 +46,25 @@ const SERVERS_WORDS =
 const WARNING =
   "This bank still syncs, but its access ends soon. Reconnect it now to keep new transactions coming in.";
 
+/** What the server says of a bank that no sign-in can mend (w31-routine/772). */
+const REMEDY =
+  "This bank is no longer connected. Disconnect the bank and connect it again.";
+const ENDED = new GraphQLError("This bank is no longer connected.", {
+  extensions: { code: "BAD_USER_INPUT", reasonCode: "BANK_CONNECTION_ENDED" },
+});
+
 let client: ApolloClient | undefined;
-afterEach(() => client?.stop());
+afterEach(() => {
+  client?.stop();
+  vi.clearAllMocks();
+});
 
 /** Manage Banks with one bank. The server drops the warning with the last call
- * of Reconnect. */
+ * of Reconnect, or refuses the first one: the connection has `ended`. */
 async function open(
   status: Bank["status"],
   errorMessage: Bank["errorMessage"],
+  { ended = false } = {},
 ) {
   const bank: Bank = {
     __typename: "PlaidItemType",
@@ -100,7 +113,10 @@ async function open(
         new Observable((observer) => {
           asked.push(operationName!);
           setTimeout(() => {
-            observer.next({ data: answers[operationName!]() });
+            if (ended && operationName === "CreatePlaidUpdateModeLinkToken") {
+              Object.assign(bank, { status: "disabled", errorMessage: REMEDY });
+              observer.next({ errors: [ENDED] });
+            } else observer.next({ data: answers[operationName!]() });
             observer.complete();
           }, 0);
         }),
@@ -157,5 +173,40 @@ describe("the card of a bank", () => {
     expect(card).not.toHaveTextContent(WARNING);
     expect(within(card).getByText("Reauth Required")).toBeInTheDocument();
     expect(reconnect()).toBeEnabled();
+  });
+
+  it("offers no sign-in for a bank that none can mend, and says what can", async () => {
+    const { card, reconnect } = await open("disabled", REMEDY);
+
+    expect(within(card).getByText("Disabled")).toBeInTheDocument();
+    expect(card).toHaveTextContent(REMEDY);
+    expect(reconnect()).not.toBeInTheDocument();
+    expect(
+      within(card).getByRole("button", { name: "Disconnect" }),
+    ).toBeEnabled();
+    const manage = within(card).getByRole("button", {
+      name: "Manage accounts",
+    });
+    expect(manage).toBeDisabled();
+    await userEvent.hover(manage.parentElement!);
+    await new Promise((resolve) => setTimeout(resolve, 50));
+    expect(screen.queryByText("Reconnect this bank first")).toBeNull();
+  });
+
+  it("says so as soon as Reconnect finds it out", async () => {
+    vi.spyOn(console, "error").mockImplementation(() => {});
+    const { card, reconnect } = await open("requires_reauth", "Plaid's words", {
+      ended: true,
+    });
+
+    await userEvent.click(reconnect()!);
+
+    await waitFor(() => expect(card).toHaveTextContent(REMEDY));
+    expect(toast.error).toHaveBeenCalledExactlyOnceWith("Reconnection Failed", {
+      description: ENDED.message,
+      duration: 6000,
+    });
+    expect(reconnect()).not.toBeInTheDocument();
+    expect(within(card).getByText("Home Bank")).toHaveFocus();
   });
 });

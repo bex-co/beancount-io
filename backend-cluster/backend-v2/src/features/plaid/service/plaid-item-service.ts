@@ -34,8 +34,15 @@ import { type IPlaidClient } from "./plaid-client";
 import { PlaidSyncService } from "./plaid-sync-service";
 import { PlaidWebhookService } from "./plaid-webhook-service";
 import { encryptToken } from "../utils/encryption";
-import { BankLinkUnreadableError } from "../utils/plaid-error";
-import { clearBankWarning } from "../utils/bank-warning";
+import {
+  askBankError,
+  bankErrorUpdate,
+  bankRefusal,
+  endedWithoutSignIn,
+  needsItsUser,
+} from "../utils/bank-errors";
+import { BankLinkUnreadableError, plaidErrorOf } from "../utils/plaid-error";
+import { clearBankWarning, NO_WARNING } from "../utils/bank-warning";
 import {
   markBankRepaired,
   supersedeOlderNews,
@@ -927,16 +934,37 @@ export class PlaidItemService implements IPlaidItemService {
       throw new BadUserInputError("Unauthorized access to Item");
     }
     const accessToken = this.bankToken(item);
-    const linkToken = await this.plaidClient.createUpdateModeLinkToken(
-      userId,
-      accessToken,
-      { accountSelectionEnabled: !!accountSelection },
-    );
+    // Plaid: what gives access to the accounts again is choosing them again.
+    const accountSelectionEnabled =
+      !!accountSelection || item.errorCode === "NO_ACCOUNTS";
+    let linkToken: string;
+    try {
+      linkToken = await this.plaidClient.createUpdateModeLinkToken(
+        userId,
+        accessToken,
+        { accountSelectionEnabled },
+      );
+    } catch (error) {
+      const ended = endedWithoutSignIn(error);
+      if (!ended) throw error;
+      itemServiceLogger.warn("Plaid lets nobody sign in to a bank again", {
+        userId,
+        itemId,
+        error: summarizeHttpError(error),
+      });
+      await this.models.plaidItem.updateForBinding(
+        this.db,
+        itemId,
+        { userId, ledgerRepoId },
+        ended,
+      );
+      throw bankRefusal(ended);
+    }
     itemServiceLogger.info("Update mode link token created", {
       userId,
       itemId,
       status: item.status,
-      accountSelection: !!accountSelection,
+      accountSelection: accountSelectionEnabled,
     });
     return { linkToken };
   }
@@ -998,6 +1026,9 @@ export class PlaidItemService implements IPlaidItemService {
         itemId,
         error: summarizeHttpError(err),
       });
+      const error = plaidErrorOf(err);
+      if (error && needsItsUser(error))
+        throw bankRefusal(bankErrorUpdate(error));
       throw new BadUserInputError(
         "Could not read accounts from your bank. Reconnect this bank and try again.",
       );
@@ -1445,28 +1476,21 @@ export class PlaidItemService implements IPlaidItemService {
     }
     const accessToken = this.bankToken(item);
     const askedAt = new Date();
-    const itemDetails = await this.plaidClient.getItem(accessToken);
-    if (!itemDetails.error)
+    const error = await askBankError(this.plaidClient, accessToken);
+    if (!error)
       await supersedeOlderNews(this.db, item, { askedAt, renewed: false });
 
-    const updateData: {
-      status: "active" | "requires_reauth" | "disabled";
-      errorCode: string | null;
-      errorMessage: string | null;
-    } = {
-      status: itemDetails.error ? "requires_reauth" : "active",
-      errorCode: itemDetails.error?.errorCode ?? null,
-      errorMessage: itemDetails.error?.errorMessage ?? null,
-    };
-    if (updateData.status === "active" && item.status !== "active") {
+    if (!error && item.status !== "active") {
       await markBankRepaired({ models: this.models, db: this.db }, item);
     } else {
       const updated = await this.models.plaidItem.updateForBinding(
         this.db,
         itemId,
         { userId: identity.userId, ledgerRepoId },
-        // Plaid names no error for a bank whose access is about to end.
-        { ...updateData, keepWarning: updateData.status === "active" },
+        error
+          ? bankErrorUpdate(error)
+          : // Plaid names no error for a bank whose access is about to end.
+            { status: "active", ...NO_WARNING, keepWarning: true },
       );
       if (!updated) throw new BadUserInputError("Unauthorized access to Item");
     }
@@ -1475,7 +1499,7 @@ export class PlaidItemService implements IPlaidItemService {
       identity,
       itemId,
       oldStatus: item.status,
-      newStatus: updateData.status,
+      error,
     });
 
     const updatedItem = await this.models.plaidItem.getById(this.db, itemId);

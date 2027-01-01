@@ -25,7 +25,7 @@ import type {
 } from "../types";
 import { plaidAccountCurrency } from "../utils/bank-currency";
 import { PLAID_COUNTRY_CODES } from "../utils/plaid-constants";
-import { plaidErrorOf } from "../utils/plaid-error";
+import { plaidErrorMessage, plaidErrorOf } from "../utils/plaid-error";
 
 const plaidLogger = logger.child({ module: "plaid-client" });
 
@@ -187,7 +187,7 @@ export class PlaidClient implements IPlaidClient {
       error: item.error
         ? {
             errorCode: item.error.error_code,
-            errorMessage: item.error.error_message,
+            errorMessage: plaidErrorMessage(item.error),
           }
         : null,
     };

@@ -57,6 +57,8 @@ export interface PlaidItemBinding {
 }
 
 export interface PlaidItemUpdateBinding extends PlaidItemBinding {
+  /** Leaves an Item alone that has another status. */
+  status?: PlaidItemStatus;
   /** Leaves an Item alone that has this status already. */
   statusNot?: PlaidItemStatus;
 }

@@ -107,8 +107,21 @@ function buildServer() {
     plaidDown: undefined as Error | undefined,
     /** How often Plaid was asked how the bank is. */
     asked: 0,
+    /** Plaid's refusal to open its window for a new sign-in. */
+    noWindow: undefined as Error | undefined,
+    /** Whether Plaid was asked to offer the accounts in that window. */
+    offersAccounts: undefined as boolean | undefined,
   };
   const plaidClient = {
+    createUpdateModeLinkToken: async (
+      _userId: string,
+      _accessToken: string,
+      options: { accountSelectionEnabled: boolean },
+    ) => {
+      if (state.noWindow) throw state.noWindow;
+      state.offersAccounts = options.accountSelectionEnabled;
+      return "link-token";
+    },
     getItem: async () => {
       state.asked += 1;
       if (state.plaidDown) throw state.plaidDown;
@@ -120,6 +133,7 @@ function buildServer() {
       return { institutionId: "ins_fixture", error };
     },
     getAccounts: async () => {
+      if (state.bankError) throw refusal("ITEM_ERROR", state.bankError);
       await state.whileAsked?.();
       return ["checking", "savings"].map((accountId) => ({
         accountId,
@@ -204,6 +218,8 @@ function buildServer() {
     sync: () =>
       plaidSync.syncItemTransactions(me, BANK, "manual", LEDGER_ID, false),
     refresh: () => plaidItem.refreshItemStatus(me, BANK, LEDGER_ID),
+    /** What Reconnect asks for first. */
+    reconnect: () => plaidItem.createUpdateModeLinkToken(me, BANK, LEDGER_ID),
     /** What the dashboard asks for when the user is through Plaid's window. */
     reconcile: () => plaidItem.reconcileItemAccounts(me, BANK, LEDGER_ID),
   };
@@ -239,6 +255,10 @@ const passWaits = () =>
     .where(sql`${plaidWebhookEvents.nextRetryAt} is not null`);
 
 const ago = (ms: number) => new Date(Date.now() - ms);
+
+const endsIn = (ms: number) => ({
+  rawBody: JSON.stringify({ disconnect_time: ago(-ms).toISOString() }),
+});
 
 const event = async (code: string) => {
   const [row] = await db
@@ -551,19 +571,16 @@ describe("an error that Plaid reports", () => {
     expect(server.state.asked).toBe(1);
   });
 
-  it.each([
-    ["ITEM_ERROR", "ITEM_NOT_FOUND"],
-    ["INVALID_INPUT", "INVALID_ACCESS_TOKEN"],
-  ])("counts when Plaid refuses the question with %s %s", async (...why) => {
+  it("counts when Plaid refuses the question with it", async () => {
     const server = buildServer();
-    server.state.plaidDown = refusal(...why);
+    server.state.plaidDown = refusal("ITEM_ERROR", "ITEM_NOT_FOUND");
     await receive("ERROR");
 
     await server.run();
 
     expect(await bank()).toMatchObject({
-      status: "requires_reauth",
-      errorCode: why[1],
+      status: "disabled",
+      errorCode: "ITEM_NOT_FOUND",
     });
   });
 
@@ -650,6 +667,11 @@ describe("an error that Plaid reports", () => {
         "its rate limit",
         refusal("RATE_LIMIT_EXCEEDED", "ITEM_GET_LIMIT", 429),
         "ITEM_GET_LIMIT",
+      ],
+      [
+        "keys of ours that are not the token's",
+        refusal("INVALID_INPUT", "INVALID_ACCESS_TOKEN"),
+        "INVALID_ACCESS_TOKEN",
       ],
       [
         "no answer",
@@ -977,9 +999,6 @@ describe("an error that cannot be applied for long (w31-routine/769)", () => {
 // Plaid sends it once, and only for a sign-in outside this app's window.
 describe("a repair that cannot be applied for long (w31-routine/770)", () => {
   const longAgo = { createdAt: ago(3 * DAY), updatedAt: ago(3 * DAY) };
-  const endsIn = (ms: number) => ({
-    rawBody: JSON.stringify({ disconnect_time: ago(-ms).toISOString() }),
-  });
 
   it("is applied after an outage, however long that was, and one sync follows", async () => {
     const server = buildServer();
@@ -1025,7 +1044,6 @@ describe("a repair that cannot be applied for long (w31-routine/770)", () => {
     },
   );
 
-  // A sync is refused only for ITEM_LOGIN_REQUIRED, so it would not show the other.
   it.each(["ITEM_LOGIN_REQUIRED", "ITEM_LOCKED"])(
     "lets the later news go first, and does not undo its error: %s",
     async (bankError) => {
@@ -1198,4 +1216,288 @@ it("the sync of a repaired bank outlasts an outage, however long", async () => {
   await server.runAll();
 
   expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
+});
+
+// The codes stand here once more, as Plaid's pages have them.
+describe("a bank that Plaid refuses to sync", () => {
+  const GONE = ["ITEM_NOT_FOUND", "MFA_NOT_SUPPORTED"];
+  const SIGN_IN_REFUSED = {
+    category: "BAD_USER_INPUT",
+    metadata: { reasonCode: "BANK_LOGIN_REQUIRED" },
+  };
+  const ENDED = {
+    category: "BAD_USER_INPUT",
+    metadata: { reasonCode: "BANK_CONNECTION_ENDED" },
+  };
+  const WARNED = { status: "active", errorCode: "PENDING_DISCONNECT" };
+  const warned = async () => {
+    const server = buildServer();
+    await receive("PENDING_DISCONNECT", endsIn(5 * DAY));
+    await server.run();
+    expect(await bank()).toMatchObject(WARNED);
+    return server;
+  };
+
+  it.each([
+    ["ITEM_ERROR", "ITEM_LOGIN_REQUIRED"],
+    ["ITEM_ERROR", "ITEM_LOCKED"],
+    ["ITEM_ERROR", "PASSWORD_RESET_REQUIRED"],
+    ["ITEM_ERROR", "USER_SETUP_REQUIRED"],
+    ["ITEM_ERROR", "INVALID_CREDENTIALS"],
+    ["ITEM_ERROR", "INVALID_MFA"],
+    ["ITEM_ERROR", "INVALID_UPDATED_USERNAME"],
+    ["ITEM_ERROR", "INSUFFICIENT_CREDENTIALS"],
+    ["ITEM_ERROR", "ACCESS_NOT_GRANTED"],
+    ["ITEM_ERROR", "PRODUCTS_NOT_SUPPORTED"],
+    ["INVALID_INPUT", "USER_PERMISSION_REVOKED"],
+    ["ITEM_ERROR", "NO_ACCOUNTS"],
+    ["ITEM_ERROR", "ITEM_NOT_SUPPORTED"],
+  ])("asks for the sign-in that mends it: %s %s", async (type, code) => {
+    const server = buildServer();
+    server.state.plaidDown = refusal(type, code);
+
+    await expect(server.sync()).rejects.toMatchObject(SIGN_IN_REFUSED);
+
+    expect(await bank()).toMatchObject({
+      status: "requires_reauth",
+      errorCode: code,
+      errorMessage: "x",
+    });
+    await expect(server.sync()).rejects.toMatchObject(SIGN_IN_REFUSED);
+    expect(server.state.syncs).toBe(1);
+  });
+
+  it.each(GONE)(
+    "says that only another connection helps, and offers no sign-in: %s",
+    async (code) => {
+      const server = buildServer();
+      server.state.bankError = code;
+
+      await expect(server.sync()).rejects.toMatchObject(ENDED);
+
+      expect(await bank()).toMatchObject({
+        status: "disabled",
+        errorCode: code,
+        errorMessage: expect.stringMatching(
+          /disconnect the bank and connect it again.*Disconnecting deletes/,
+        ),
+      });
+      await expect(server.sync()).rejects.toMatchObject(ENDED);
+      expect(server.state.syncs).toBe(1);
+    },
+  );
+
+  it.each([
+    ["INSTITUTION_ERROR", "INSTITUTION_DOWN", 400],
+    ["INSTITUTION_ERROR", "INSTITUTION_NO_LONGER_SUPPORTED", 400],
+    ["RATE_LIMIT_EXCEEDED", "TRANSACTIONS_SYNC_LIMIT", 429],
+    ["API_ERROR", "INTERNAL_SERVER_ERROR", 500],
+    ["ITEM_ERROR", "INVALID_SEND_METHOD", 400],
+    ["ITEM_ERROR", "ITEM_CONCURRENTLY_DELETED", 400],
+    ["ITEM_ERROR", "PRODUCT_NOT_ENABLED", 400],
+    ["INVALID_INPUT", "INVALID_ACCESS_TOKEN", 400],
+    ["INVALID_INPUT", "INVALID_API_KEYS", 400],
+    ["ITEM_ERROR", "A_CODE_THAT_PLAID_ADDS_LATER", 400],
+  ])(
+    "stays as it is, its warning too, and is tried again: %s %s",
+    async (...why) => {
+      const server = await warned();
+      server.state.plaidDown = refusal(...why);
+      await receive("SYNC_UPDATES_AVAILABLE", { webhookType: "TRANSACTIONS" });
+
+      await expect(server.sync()).rejects.toMatchObject({
+        category: "INTERNAL_SERVER_ERROR",
+      });
+      await server.run();
+
+      expect(await bank()).toMatchObject(WARNED);
+      expect(await event("SYNC_UPDATES_AVAILABLE")).toMatchObject({
+        status: "failed",
+        attempts: 1,
+      });
+
+      server.state.plaidDown = undefined;
+      await server.runAll();
+      expect(await bank()).toMatchObject({
+        ...WARNED,
+        transactionsCursor: "1",
+      });
+    },
+  );
+
+  // An old LOGIN_REPAIRED, and a healthy answer that came too early (763).
+  it.each([
+    ["LOGIN_REPAIRED", "ITEM_LOCKED", "requires_reauth"],
+    ["LOGIN_REPAIRED", "ITEM_NOT_FOUND", "disabled"],
+    ["ERROR", "ITEM_LOCKED", "requires_reauth"],
+    ["ERROR", "ITEM_NOT_FOUND", "disabled"],
+  ])(
+    "is found out by the one sync that follows %s: %s",
+    async (code, bankError, status) => {
+      const server = buildServer();
+      if (code === "LOGIN_REPAIRED")
+        await db.update(plaidItems).set(NEEDS_SIGN_IN);
+      await receive(code);
+      await server.run();
+      expect(await bank()).toMatchObject(HEALTHY);
+      server.state.bankError = bankError;
+
+      await server.runAll();
+
+      expect(await bank()).toMatchObject({ status, errorCode: bankError });
+      expect(server.state.syncs).toBe(1);
+    },
+  );
+
+  it.each([
+    ["active", HEALTHY],
+    ["stopped", NEEDS_SIGN_IN],
+  ])(
+    "an error that Plaid names but that says nothing of the sign-in changes nothing: %s bank",
+    async (_was, before) => {
+      const server = buildServer();
+      await db.update(plaidItems).set(before as typeof NEEDS_SIGN_IN);
+      server.state.bankError = "INSTITUTION_DOWN";
+      await receive("ERROR");
+
+      await server.run();
+      await expect(server.refresh()).rejects.toMatchObject({
+        category: "SERVICE_UNAVAILABLE",
+      });
+
+      expect(await bank()).toMatchObject(before);
+      expect(await event("ERROR")).toMatchObject({
+        status: "failed",
+        errorMessage: expect.stringContaining("INSTITUTION_DOWN"),
+      });
+
+      server.state.bankError = "ITEM_LOCKED";
+      await server.runAll();
+      expect(await bank()).toMatchObject({
+        status: "requires_reauth",
+        errorCode: "ITEM_LOCKED",
+      });
+    },
+  );
+
+  it("is refused in the same words when its accounts are read", async () => {
+    const server = buildServer();
+    for (const [code, answer] of [
+      ["ITEM_LOCKED", SIGN_IN_REFUSED],
+      ["ITEM_NOT_FOUND", ENDED],
+    ] as const) {
+      server.state.bankError = code;
+      await expect(server.reconcile()).rejects.toMatchObject(answer);
+    }
+    expect(await accounts()).toEqual(["checking", "savings"]);
+  });
+
+  it("has the same error after a status refresh", async () => {
+    const server = buildServer();
+    for (const [code, status] of [
+      ["ITEM_LOCKED", "requires_reauth"],
+      ["ITEM_NOT_FOUND", "disabled"],
+    ]) {
+      server.state.plaidDown = refusal("ITEM_ERROR", code);
+      await expect(server.refresh()).resolves.toMatchObject({
+        status,
+        errorCode: code,
+      });
+    }
+  });
+
+  it("keeps the message that only another connection helps until Plaid finds it well", async () => {
+    const server = buildServer();
+    server.state.bankError = "ITEM_NOT_FOUND";
+    await expect(server.sync()).rejects.toMatchObject(ENDED);
+    const ended = await bank();
+
+    await receive("PENDING_DISCONNECT", endsIn(5 * DAY));
+    await receive("CONSENT_UPDATED", {
+      rawBody: JSON.stringify({
+        consent_expiration_time: ago(-3 * DAY).toISOString(),
+      }),
+    });
+    await receive("SYNC_UPDATES_AVAILABLE", { webhookType: "TRANSACTIONS" });
+    await server.runAll();
+
+    expect(await bank()).toEqual(ended);
+    // Its user has to act, so nothing tries it again.
+    expect(await event("SYNC_UPDATES_AVAILABLE")).toMatchObject({
+      status: "completed",
+    });
+
+    server.state.bankError = null;
+    await server.refresh();
+    await server.runAll();
+    expect(await bank()).toMatchObject({ ...WARNED, transactionsCursor: "1" });
+  });
+
+  it("is not stopped by an old answer when it was mended meanwhile", async () => {
+    const server = buildServer();
+    server.state.bankError = "ITEM_NOT_FOUND";
+    await expect(server.sync()).rejects.toMatchObject(ENDED);
+    await receive("ERROR");
+    server.state.whileAsked = async () => {
+      server.state.whileAsked = undefined;
+      server.state.bankError = null;
+      await server.refresh();
+    };
+
+    await server.runAll();
+
+    expect(await bank()).toMatchObject({ ...HEALTHY, transactionsCursor: "1" });
+  });
+
+  describe("and its Reconnect", () => {
+    it.each([
+      ["INVALID_INPUT", "USER_PERMISSION_REVOKED"],
+      ["ITEM_ERROR", "ITEM_NOT_FOUND"],
+    ])(
+      "says so when Plaid opens no window for it: %s %s",
+      async (type, code) => {
+        const server = buildServer();
+        server.state.plaidDown = refusal(type, "USER_PERMISSION_REVOKED");
+        await expect(server.sync()).rejects.toMatchObject(SIGN_IN_REFUSED);
+        server.state.noWindow = refusal(type, code);
+
+        await expect(server.reconnect()).rejects.toMatchObject(ENDED);
+
+        expect(await bank()).toMatchObject({
+          status: "disabled",
+          errorCode: code,
+        });
+        await expect(server.sync()).rejects.toMatchObject(ENDED);
+      },
+    );
+
+    it("is offered again after any other failure", async () => {
+      const server = buildServer();
+      server.state.bankError = "USER_PERMISSION_REVOKED";
+      await expect(server.sync()).rejects.toMatchObject(SIGN_IN_REFUSED);
+      const before = await bank();
+      server.state.noWindow = refusal(
+        "API_ERROR",
+        "INTERNAL_SERVER_ERROR",
+        500,
+      );
+
+      await expect(server.reconnect()).rejects.toBe(server.state.noWindow);
+
+      expect(await bank()).toEqual(before);
+    });
+
+    it.each([
+      ["NO_ACCOUNTS", true],
+      ["ITEM_LOCKED", false],
+    ])("offers the accounts to choose from: %s %s", async (code, offers) => {
+      const server = buildServer();
+      server.state.bankError = code;
+      await expect(server.sync()).rejects.toMatchObject(SIGN_IN_REFUSED);
+
+      await server.reconnect();
+
+      expect(server.state.offersAccounts).toBe(offers);
+    });
+  });
 });

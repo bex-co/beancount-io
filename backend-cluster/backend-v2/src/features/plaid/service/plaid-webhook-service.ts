@@ -41,10 +41,11 @@ import {
   supersedeOlderNews,
 } from "../utils/mark-bank-repaired";
 import { processWebhookEvent } from "./process-webhook-event";
+import { bankErrorUpdate } from "../utils/bank-errors";
 import {
+  BankConnectionEndedError,
   BankLinkUnreadableError,
   BankLoginRequiredError,
-  itemErrorUpdate,
 } from "../utils/plaid-error";
 
 const webhookLogger = logger.child({ module: "plaid-webhook-service" });
@@ -241,8 +242,8 @@ export class PlaidWebhookService implements IPlaidWebhookService {
 
   /**
    * Sync a bank, and fail when the sync does, so that the event is tried again
-   * (ADR 028, D3). Not when a repeat cannot help: the bank waits for its user to
-   * sign in again, or this server cannot read its token.
+   * (ADR 028, D3). Not when a repeat cannot help: the bank waits for its user, or
+   * this server cannot read its token.
    */
   private async syncItem(item: PlaidItem): Promise<void> {
     try {
@@ -253,6 +254,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
     } catch (err) {
       if (
         !(err instanceof BankLoginRequiredError) &&
+        !(err instanceof BankConnectionEndedError) &&
         !(err instanceof BankLinkUnreadableError)
       )
         throw err;
@@ -286,9 +288,9 @@ export class PlaidWebhookService implements IPlaidWebhookService {
         userId: item.userId,
         ledgerRepoId: item.ledgerRepoId,
         // Repaired while Plaid answered, so that answer is the older one.
-        statusNot: item.status === "requires_reauth" ? "active" : undefined,
+        statusNot: item.status === "active" ? undefined : "active",
       },
-      itemErrorUpdate(error),
+      bankErrorUpdate(error),
     );
     return false;
   }
@@ -342,7 +344,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
           {
             userId: item.userId,
             ledgerRepoId: item.ledgerRepoId,
-            statusNot: "requires_reauth",
+            status: "active",
           },
           itemWarningUpdate(webhook_code, accessEndsAt(event.rawBody)),
         );

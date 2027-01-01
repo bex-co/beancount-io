@@ -16,34 +16,32 @@ export function plaidErrorOf(error: unknown): PlaidError | undefined {
   if (!isAxiosError(error)) return undefined;
   const body: unknown = error.response?.data;
   if (typeof body !== "object" || body === null) return undefined;
-  const { error_code: errorCode, error_message: errorMessage } = body as {
+  const { error_code: errorCode, ...messages } = body as {
     error_code?: unknown;
     error_message?: unknown;
+    display_message?: unknown;
   };
   if (typeof errorCode !== "string") return undefined;
-  return {
-    errorCode,
-    errorMessage: typeof errorMessage === "string" ? errorMessage : "",
-  };
+  return { errorCode, errorMessage: plaidErrorMessage(messages) };
 }
 
 /**
- * What Plaid says is wrong with a bank when it refuses to answer how the bank is:
- * that it has removed the Item, or does not know its token. Undefined for every
- * other failure, which says nothing about the bank: no answer, a rate limit, a
- * fault of Plaid's or of this server.
+ * Plaid's words on an error, for the bank's user to read: those that it writes
+ * for users, or where it has none those for developers.
  */
-export function bankRefusalOf(error: unknown): PlaidError | undefined {
-  const plaidError = plaidErrorOf(error);
-  return summarizeHttpError(error).errorType === "ITEM_ERROR" ||
-    plaidError?.errorCode === "INVALID_ACCESS_TOKEN"
-    ? plaidError
-    : undefined;
+export function plaidErrorMessage(error: {
+  display_message?: unknown;
+  error_message?: unknown;
+}): string {
+  const { display_message: forUsers, error_message: forDevelopers } = error;
+  if (typeof forUsers === "string" && forUsers) return forUsers;
+  return typeof forDevelopers === "string" ? forDevelopers : "";
 }
 
 /**
- * Plaid could not be asked whether a bank works. Nothing is decided without its
- * answer, and the notification that needs it is tried again (`TRIED_UNTIL_APPLIED`).
+ * Plaid could not be asked whether a bank works, or its answer did not say. Nothing
+ * is decided without it, and the notification that needs it is tried again
+ * (`TRIED_UNTIL_APPLIED`).
  *
  * It keeps what went wrong as text: the SDK's error itself holds our secret.
  */
@@ -59,21 +57,6 @@ export class BankStateUnknownError extends DomainError {
 }
 
 /**
- * What an Item records when Plaid reports an error on it, by its answer to an ITEM
- * `ERROR` webhook or by refusing a sync with `ITEM_LOGIN_REQUIRED`: the user
- * must sign in to the bank again through Link's update mode, and the bank list
- * shows Plaid's code and message until then. The `LOGIN_REPAIRED` webhook or a
- * status refresh after reconnecting clears it.
- */
-export function itemErrorUpdate(error: PlaidError) {
-  return {
-    status: "requires_reauth",
-    errorCode: error.errorCode,
-    errorMessage: error.errorMessage,
-  } as const;
-}
-
-/**
  * Which refusal of its category a {@link BankLoginRequiredError} is, as REST
  * `error.metadata`, GraphQL extensions and the MCP envelope carry it, so a
  * client can offer the reconnect without reading the message.
@@ -82,24 +65,53 @@ const BANK_LOGIN_REQUIRED = "BANK_LOGIN_REQUIRED";
 
 /**
  * What a sync answers when the bank needs its user to sign in again
- * (w2/m3/012): Plaid refused it with `ITEM_LOGIN_REQUIRED`, or the Item is
- * already recorded as `requires_reauth`. The request was sound and a retry
- * cannot help, so it is the caller's to act on, not a server failure; the
- * only remedy is Link's update mode, which runs in the web app's browser.
+ * (w2/m3/012): Plaid refused it with an error that a new sign-in mends
+ * (`bank-errors.ts`), or the Item is already recorded as `requires_reauth`. The
+ * request was sound and a retry cannot help, so it is the caller's to act on,
+ * not a server failure; the only remedy is Link's update mode, which runs in the
+ * web app's browser, and with some errors only once the user has been to the
+ * bank's own site (`atTheBankFirst`).
  *
  * Category: BAD_USER_INPUT (HTTP 400), like the other Plaid Item refusals,
  * with `reasonCode` {@link BANK_LOGIN_REQUIRED} and the reconnect hint.
  */
 export class BankLoginRequiredError extends DomainError {
-  constructor() {
+  constructor({ atTheBankFirst = false } = {}) {
+    const reconnect =
+      "Reconnect the bank in the web app: on the ledger's bank connections page, choose Reconnect Bank and sign in to the bank, which only a browser can do. Then sync again.";
     super(
       ErrorCategory.BAD_USER_INPUT,
       "The bank needs you to sign in again before it can sync.",
       {
         reasonCode: BANK_LOGIN_REQUIRED,
-        hint: "Reconnect the bank in the web app: on the ledger's bank connections page, choose Reconnect Bank and sign in to the bank, which only a browser can do. Then sync again.",
+        hint: atTheBankFirst
+          ? `First sign in on the bank's own website and do what it asks for: unlock the account, set a new password or finish its setup. ${reconnect}`
+          : reconnect,
       },
     );
+  }
+}
+
+/** `reasonCode` of {@link BankConnectionEndedError}. */
+const BANK_CONNECTION_ENDED = "BANK_CONNECTION_ENDED";
+
+/** It begins with an act that cannot be undone, so it names what that costs. */
+export const CONNECT_ANEW_HINT =
+  "Import the transactions that you want to keep, then disconnect the bank and connect it again in the web app. Disconnecting deletes its account mappings and the transactions still waiting for review.";
+
+/**
+ * What a bank action answers when Plaid has said that a new sign-in cannot mend
+ * the bank (w31-routine/772), with the `reason` in the user's words. Only another
+ * connection can.
+ *
+ * Category: BAD_USER_INPUT (HTTP 400), like {@link BankLoginRequiredError}.
+ */
+export class BankConnectionEndedError extends DomainError {
+  constructor(reason: string) {
+    super(ErrorCategory.BAD_USER_INPUT, reason, {
+      reasonCode: BANK_CONNECTION_ENDED,
+      hint: CONNECT_ANEW_HINT,
+    });
   }
 }
 

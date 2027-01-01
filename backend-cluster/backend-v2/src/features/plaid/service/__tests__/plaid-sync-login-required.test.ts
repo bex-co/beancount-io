@@ -192,6 +192,28 @@ describe("a sync Plaid refuses with ITEM_LOGIN_REQUIRED", () => {
     },
   );
 
+  it("takes the words that Plaid has for users, where it has any", async () => {
+    const locked = {
+      ...LOGIN_REQUIRED,
+      error_code: "ITEM_LOCKED",
+      error_message: "the account is locked. prompt the user to unlock it",
+      display_message: "The given account has been locked.",
+    };
+    const says = {
+      errorCode: "ITEM_LOCKED",
+      errorMessage: "The given account has been locked.",
+    };
+
+    answer.body = locked;
+    await expect(SYNCS[0][1]()).rejects.toMatchObject(SIGN_IN_AGAIN);
+    expect(itemWrites()).toEqual([
+      [expect.anything(), { status: "requires_reauth", ...says }],
+    ]);
+
+    answer = { status: 200, body: { item: { error: locked } } };
+    expect(await syncService().getBankError(ITEM as never)).toEqual(says);
+  });
+
   it("leaves the Item as Plaid's ITEM ERROR webhook for the same error leaves it", async () => {
     await expect(SYNCS[0][1]()).rejects.toThrow();
     const [synced] = itemWrites();
