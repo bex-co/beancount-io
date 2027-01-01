@@ -12,10 +12,6 @@ const jaPlaid: Record<string, TranslationEntry> = {
     description:
       "Notice shown when the viewer cannot administer ledger bank connections",
   },
-  "plaid.connectedSuccessfully": {
-    message: "✓ 接続しました",
-    description: "Success message shown when bank is connected",
-  },
 
   // Onboarding State - Header
   "plaid.onboarding.title": {
@@ -950,6 +946,15 @@ const jaPlaid: Record<string, TranslationEntry> = {
     message:
       "{institution} へのアクティブな接続がすでにあります。まず既存の接続のリンクを解除してください。",
     description: "Toast description for a duplicate Plaid connection",
+  },
+  "plaid.connection.connected": {
+    message: "銀行を連携しました",
+    description: "Toast title when a bank was connected",
+  },
+  "plaid.connection.connectedDescription": {
+    message: "{institutionName}を連携しました。",
+    description:
+      "Toast description when a bank was connected - interpolation: {institutionName}",
   },
   "plaid.connection.failed": {
     message: "接続に失敗しました",

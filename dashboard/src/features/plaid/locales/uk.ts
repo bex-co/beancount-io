@@ -16,10 +16,6 @@ const ukPlaid: Record<string, TranslationEntry> = {
     description:
       "Notice shown when the viewer cannot administer ledger bank connections",
   },
-  "plaid.connectedSuccessfully": {
-    message: "✓ Успішно підключено",
-    description: "Success message shown when bank is connected",
-  },
 
   // Onboarding State - Header
   "plaid.onboarding.title": {
@@ -1271,6 +1267,15 @@ const ukPlaid: Record<string, TranslationEntry> = {
     message:
       "У вас уже є активне підключення до {institution}. Спочатку від’єднайте наявне з’єднання.",
     description: "Toast description for a duplicate Plaid connection",
+  },
+  "plaid.connection.connected": {
+    message: "Банк підключено",
+    description: "Toast title when a bank was connected",
+  },
+  "plaid.connection.connectedDescription": {
+    message: "{institutionName} підключено.",
+    description:
+      "Toast description when a bank was connected - interpolation: {institutionName}",
   },
   "plaid.connection.failed": {
     message: "Помилка підключення",

@@ -16,10 +16,6 @@ const nlPlaid: Record<string, TranslationEntry> = {
     description:
       "Notice shown when the viewer cannot administer ledger bank connections",
   },
-  "plaid.connectedSuccessfully": {
-    message: "✓ Verbonden",
-    description: "Success message shown when bank is connected",
-  },
 
   // Onboarding State - Header
   "plaid.onboarding.title": {
@@ -1067,6 +1063,15 @@ const nlPlaid: Record<string, TranslationEntry> = {
     message:
       "Je hebt al een actieve verbinding met {institution}. Ontkoppel eerst de bestaande verbinding.",
     description: "Toast description for a duplicate Plaid connection",
+  },
+  "plaid.connection.connected": {
+    message: "Bank verbonden",
+    description: "Toast title when a bank was connected",
+  },
+  "plaid.connection.connectedDescription": {
+    message: "{institutionName} is verbonden.",
+    description:
+      "Toast description when a bank was connected - interpolation: {institutionName}",
   },
   "plaid.connection.failed": {
     message: "Verbinding mislukt",

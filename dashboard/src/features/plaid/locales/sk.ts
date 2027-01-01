@@ -16,10 +16,6 @@ const skPlaid: Record<string, TranslationEntry> = {
     description:
       "Notice shown when the viewer cannot administer ledger bank connections",
   },
-  "plaid.connectedSuccessfully": {
-    message: "✓ Úspešne pripojené",
-    description: "Success message shown when bank is connected",
-  },
 
   // Onboarding State - Header
   "plaid.onboarding.title": {
@@ -1268,6 +1264,15 @@ const skPlaid: Record<string, TranslationEntry> = {
     message:
       "Už máte aktívne pripojenie k {institution}. Najprv zrušte prepojenie existujúceho pripojenia.",
     description: "Toast description for a duplicate Plaid connection",
+  },
+  "plaid.connection.connected": {
+    message: "Banka pripojená",
+    description: "Toast title when a bank was connected",
+  },
+  "plaid.connection.connectedDescription": {
+    message: "{institutionName} bola pripojená.",
+    description:
+      "Toast description when a bank was connected - interpolation: {institutionName}",
   },
   "plaid.connection.failed": {
     message: "Pripojenie zlyhalo",

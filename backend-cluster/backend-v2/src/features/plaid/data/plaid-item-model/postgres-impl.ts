@@ -1,4 +1,4 @@
-import { and, eq } from "drizzle-orm";
+import { and, asc, eq } from "drizzle-orm";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import {
   PlaidItem,
@@ -77,7 +77,8 @@ export class PlaidItemPostgresModel implements IPlaidItemModel {
           eq(plaidItems.ledgerRepoId, ledgerRepoId),
           eq(plaidItems.userId, userId),
         ),
-      );
+      )
+      .orderBy(asc(plaidItems.createdAt), asc(plaidItems.id));
 
     return result.map((row) => this.toPlainObject(row));
   }

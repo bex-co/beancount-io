@@ -1,3 +1,4 @@
+import { PgDialect } from "drizzle-orm/pg-core";
 import { PlaidItemPostgresModel } from "../postgres-impl";
 import type { CreatePlaidItemInput } from "../types";
 
@@ -9,6 +10,7 @@ const mockDb = {
   select: jest.fn().mockReturnThis(),
   from: jest.fn().mockReturnThis(),
   where: jest.fn().mockReturnThis(),
+  orderBy: jest.fn().mockReturnThis(),
   limit: jest.fn().mockReturnThis(),
   update: jest.fn().mockReturnThis(),
   set: jest.fn().mockReturnThis(),
@@ -144,7 +146,7 @@ describe("PlaidItemPostgresModel", () => {
         updatedAt: new Date(),
       };
 
-      mockDb.where.mockResolvedValue([mockRow]);
+      mockDb.orderBy.mockResolvedValue([mockRow]);
 
       const result = await model.getByLedgerRepoIdAndUserId(
         mockDb,
@@ -157,7 +159,7 @@ describe("PlaidItemPostgresModel", () => {
     });
 
     it("should return an empty array when no items match", async () => {
-      mockDb.where.mockResolvedValue([]);
+      mockDb.orderBy.mockResolvedValue([]);
 
       const result = await model.getByLedgerRepoIdAndUserId(
         mockDb,
@@ -166,6 +168,22 @@ describe("PlaidItemPostgresModel", () => {
       );
 
       expect(result).toEqual([]);
+    });
+
+    // Without one, a sync or a Reconnect, which write the row again, could move
+    // its bank to another place in the list (w31-routine/745).
+    it("should state the order the banks were connected in", async () => {
+      mockDb.orderBy.mockResolvedValue([]);
+
+      await model.getByLedgerRepoIdAndUserId(mockDb, 42, "test-user-id");
+
+      const dialect = new PgDialect();
+      expect(
+        mockDb.orderBy.mock.calls[0].map(
+          (key: Parameters<PgDialect["sqlToQuery"]>[0]) =>
+            dialect.sqlToQuery(key).sql,
+        ),
+      ).toEqual(['"plaid_items"."created_at" asc', '"plaid_items"."id" asc']);
     });
   });
 

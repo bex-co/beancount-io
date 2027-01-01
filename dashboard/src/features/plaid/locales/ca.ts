@@ -16,10 +16,6 @@ const caPlaid: Record<string, TranslationEntry> = {
     description:
       "Notice shown when the viewer cannot administer ledger bank connections",
   },
-  "plaid.connectedSuccessfully": {
-    message: "✓ Connectat correctament",
-    description: "Success message shown when bank is connected",
-  },
 
   // Onboarding State - Header
   "plaid.onboarding.title": {
@@ -1186,6 +1182,15 @@ const caPlaid: Record<string, TranslationEntry> = {
     message:
       "Ja teniu una connexió activa a {institution}. Desenllaceu primer la connexió existent.",
     description: "Toast description for a duplicate Plaid connection",
+  },
+  "plaid.connection.connected": {
+    message: "Banc connectat",
+    description: "Toast title when a bank was connected",
+  },
+  "plaid.connection.connectedDescription": {
+    message: "S'ha connectat {institutionName}.",
+    description:
+      "Toast description when a bank was connected - interpolation: {institutionName}",
   },
   "plaid.connection.failed": {
     message: "La connexió ha fallat",

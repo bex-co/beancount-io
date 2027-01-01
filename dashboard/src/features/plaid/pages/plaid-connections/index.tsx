@@ -35,8 +35,12 @@ function ConnectBankButton({
 }) {
   const { t } = useTranslations();
   const button = useRef<HTMLButtonElement>(null);
+  const connected = useRef<string>(undefined);
   const { connect, isLoading, isSuccess, loadingMessage } = usePlaidConnection({
     ledgerId,
+    onSuccess: (itemId) => {
+      connected.current = itemId;
+    },
     askToSignIn: (failure) => {
       // Once the page was left, the toast says that the bank was not connected.
       if (!button.current || !isDraftSessionError(failure)) return false;
@@ -47,12 +51,25 @@ function ConnectBankButton({
   const locked = isLoading || isSuccess || reading;
   useReturnedFocus(button, isLoading, locked);
 
+  // Leads to the new bank, which may be far below the screen, once the list
+  // holds it. Like the focus above, which it takes on from there, it leaves a
+  // reader alone who has moved on (w31-routine/745).
+  useEffect(() => {
+    if (locked || !connected.current) return;
+    const bank = document.getElementById(`bank-${connected.current}`);
+    if (!bank) return;
+    connected.current = undefined;
+    if (!document.activeElement?.contains(button.current)) return;
+    bank.focus({ preventScroll: true });
+    bank.closest("[role=group]")?.scrollIntoView({ block: "nearest" });
+  }, [locked]);
+
   return (
     <Button
       ref={button}
       onClick={connect}
       disabled={locked}
-      variant={isSuccess ? "default" : "outline"}
+      variant="outline"
       size="default"
     >
       {isLoading ? (
@@ -60,8 +77,6 @@ function ConnectBankButton({
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           {loadingMessage}
         </>
-      ) : isSuccess ? (
-        <>{t("plaid.connectedSuccessfully")}</>
       ) : (
         <>
           <Plus className="mr-2 h-4 w-4" />

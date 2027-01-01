@@ -12,10 +12,6 @@ const koPlaid: Record<string, TranslationEntry> = {
     description:
       "Notice shown when the viewer cannot administer ledger bank connections",
   },
-  "plaid.connectedSuccessfully": {
-    message: "✓ 연결되었습니다",
-    description: "Success message shown when bank is connected",
-  },
 
   // Onboarding State - Header
   "plaid.onboarding.title": {
@@ -947,6 +943,15 @@ const koPlaid: Record<string, TranslationEntry> = {
     message:
       "이미 {institution}에 대한 활성 연결이 있습니다. 먼저 기존 연결을 연결 해제하세요.",
     description: "Toast description for a duplicate Plaid connection",
+  },
+  "plaid.connection.connected": {
+    message: "은행이 연결되었습니다",
+    description: "Toast title when a bank was connected",
+  },
+  "plaid.connection.connectedDescription": {
+    message: "{institutionName} 연결이 완료되었습니다.",
+    description:
+      "Toast description when a bank was connected - interpolation: {institutionName}",
   },
   "plaid.connection.failed": {
     message: "연결 실패",

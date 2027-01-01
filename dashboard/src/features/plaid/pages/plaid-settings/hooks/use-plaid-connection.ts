@@ -32,6 +32,11 @@ interface UsePlaidConnectionOptions {
    * says whether it did: then nothing else is reported.
    */
   askToSignIn?: (failure: unknown) => boolean;
+  /**
+   * Called with the new bank's id once the connection has been reported, before
+   * the list of banks holds it.
+   */
+  onSuccess?: (itemId: string) => void;
 }
 
 interface UsePlaidConnectionReturn {
@@ -83,7 +88,7 @@ interface UsePlaidConnectionReturn {
 export function usePlaidConnection(
   options: UsePlaidConnectionOptions,
 ): UsePlaidConnectionReturn {
-  const { ledgerId, onError, askToSignIn } = options;
+  const { ledgerId, onError, askToSignIn, onSuccess } = options;
   const formatError = useErrorMessage();
   const { t } = useTranslations();
   const connectionCancelled = t("plaid.connection.cancelled");
@@ -138,16 +143,27 @@ export function usePlaidConnection(
   const onPlaidSuccess = useCallback(
     async (publicToken: string) => {
       setFlowState(FlowState.EXCHANGING_TOKEN);
+      // Both outcomes are said here and not in an effect: the user may have left
+      // the page.
+      let bank;
       try {
-        await exchangePublicToken(ledgerId, publicToken);
-        setFlowState(FlowState.SUCCESS);
+        bank = await exchangePublicToken(ledgerId, publicToken);
       } catch (failure) {
         setFlowState(FlowState.ERROR);
-        // Here and not in an effect: the user may have left the page.
         reportError(failure as Error);
+        return;
       }
+      setFlowState(FlowState.SUCCESS);
+      if (!bank) return;
+      toast.success(t("plaid.connection.connected"), {
+        description: t("plaid.connection.connectedDescription", {
+          institutionName: bank.institutionName,
+        }),
+        duration: 6000,
+      });
+      onSuccess?.(bank.id);
     },
-    [exchangePublicToken, ledgerId, reportError],
+    [exchangePublicToken, ledgerId, onSuccess, reportError, t],
   );
 
   const onPlaidExit = useCallback(

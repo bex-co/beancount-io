@@ -15,10 +15,6 @@ const zhPlaid: Record<string, TranslationEntry> = {
     description:
       "Notice shown when the viewer cannot administer ledger bank connections",
   },
-  "plaid.connectedSuccessfully": {
-    message: "✓ 连接成功",
-    description: "Success message shown when bank is connected",
-  },
 
   // Onboarding State - Header
   "plaid.onboarding.title": {
@@ -937,6 +933,15 @@ const zhPlaid: Record<string, TranslationEntry> = {
   "plaid.connection.alreadyExistsDescription": {
     message: "你已经与 {institution} 建立了活动连接。请先取消现有连接。",
     description: "Toast description for a duplicate Plaid connection",
+  },
+  "plaid.connection.connected": {
+    message: "银行已连接",
+    description: "Toast title when a bank was connected",
+  },
+  "plaid.connection.connectedDescription": {
+    message: "{institutionName} 已连接。",
+    description:
+      "Toast description when a bank was connected - interpolation: {institutionName}",
   },
   "plaid.connection.failed": {
     message: "连接失败",

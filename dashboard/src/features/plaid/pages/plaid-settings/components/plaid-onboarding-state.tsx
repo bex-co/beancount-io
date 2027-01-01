@@ -24,6 +24,8 @@ interface PlaidOnboardingStateProps {
   ledgerId: string;
   /** The list is being read, and may hold the bank connected a moment ago. */
   reading: boolean;
+  /** The first bank was connected. The list will soon hold it. */
+  onConnected?: () => void;
 }
 
 function BenefitCard({
@@ -52,10 +54,15 @@ function BenefitCard({
   );
 }
 
-function GetStartedButton({ ledgerId, reading }: PlaidOnboardingStateProps) {
+function GetStartedButton({
+  ledgerId,
+  reading,
+  onConnected,
+}: PlaidOnboardingStateProps) {
   const { t } = useTranslations();
   const { connect, isLoading, isSuccess, loadingMessage } = usePlaidConnection({
     ledgerId,
+    onSuccess: onConnected,
   });
   const button = useRef<HTMLButtonElement>(null);
   const locked = isLoading || isSuccess || reading;
@@ -66,7 +73,6 @@ function GetStartedButton({ ledgerId, reading }: PlaidOnboardingStateProps) {
       ref={button}
       onClick={connect}
       disabled={locked}
-      variant={isSuccess ? "default" : "default"}
       size="lg"
       className="w-full lg:w-auto"
     >
@@ -75,8 +81,6 @@ function GetStartedButton({ ledgerId, reading }: PlaidOnboardingStateProps) {
           <Loader2 className="mr-2 h-4 w-4 animate-spin" />
           {loadingMessage}
         </>
-      ) : isSuccess ? (
-        <>{t("plaid.connectedSuccessfully")}</>
       ) : (
         <>
           <span className="me-2">{t("plaid.onboarding.getStarted")}</span>
@@ -90,6 +94,7 @@ function GetStartedButton({ ledgerId, reading }: PlaidOnboardingStateProps) {
 export function PlaidOnboardingState({
   ledgerId,
   reading,
+  onConnected,
 }: PlaidOnboardingStateProps) {
   const { t } = useTranslations();
   // Step numbers in the language's digits, as the card's other numbers are.
@@ -134,7 +139,11 @@ export function PlaidOnboardingState({
               </div>
             </div>
             <div className="shrink-0">
-              <GetStartedButton ledgerId={ledgerId} reading={reading} />
+              <GetStartedButton
+                ledgerId={ledgerId}
+                reading={reading}
+                onConnected={onConnected}
+              />
             </div>
           </div>
         </CardContent>

@@ -19,6 +19,11 @@ export function usePlaidTokenExchange() {
     ExchangePlaidPublicTokenMutationVariables
   >(ExchangePlaidPublicTokenDocument, {
     refetchQueries: [GetPlaidItemsDocument],
+    // The reader may have left the page: the next one to show the banks reads
+    // them, as in `useRefreshBankLists`.
+    update: (cache) => {
+      cache.evict({ id: "ROOT_QUERY", fieldName: "getPlaidItems" });
+    },
     onCompleted: () => {
       setError(null);
     },
@@ -31,9 +36,10 @@ export function usePlaidTokenExchange() {
   const exchangePublicToken = useCallback(
     async (ledgerId: string, publicToken: string) => {
       setError(null);
-      await exchangePublicTokenMutation({
+      const { data } = await exchangePublicTokenMutation({
         variables: { ledgerId, publicToken },
       });
+      return data?.exchangePlaidPublicToken;
     },
     [exchangePublicTokenMutation],
   );

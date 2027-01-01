@@ -16,6 +16,8 @@ export function PlaidSettingsPage() {
   });
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
   const [draft, setDraft] = useState<ReviewDraft>(null);
+  /** The ledger whose first bank Get Started has connected. */
+  const [connected, setConnected] = useState<string>();
   const { noticeRef, reveal } = useRevealedNotice();
 
   return (
@@ -29,11 +31,16 @@ export function PlaidSettingsPage() {
       <PlaidItemsView ledgerId={ledgerId}>
         {(items, reading) =>
           items.length === 0 ? (
-            <PlaidOnboardingState ledgerId={ledgerId} reading={reading} />
+            <PlaidOnboardingState
+              ledgerId={ledgerId}
+              reading={reading}
+              onConnected={() => setConnected(ledgerId)}
+            />
           ) : (
             <PlaidManagementState
               items={items}
               ledgerId={ledgerId}
+              connected={connected === ledgerId}
               onDraftChange={setDraft}
               onSignInAsked={reveal}
             />

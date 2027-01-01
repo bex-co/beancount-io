@@ -16,10 +16,6 @@ const dePlaid: Record<string, TranslationEntry> = {
     description:
       "Notice shown when the viewer cannot administer ledger bank connections",
   },
-  "plaid.connectedSuccessfully": {
-    message: "✓ Erfolgreich verbunden",
-    description: "Success message shown when bank is connected",
-  },
 
   // Onboarding State - Header
   "plaid.onboarding.title": {
@@ -1077,6 +1073,15 @@ const dePlaid: Record<string, TranslationEntry> = {
     message:
       "Sie haben bereits eine aktive Verbindung zu {institution}. Bitte trennen Sie zunächst die bestehende Verbindung.",
     description: "Toast description for a duplicate Plaid connection",
+  },
+  "plaid.connection.connected": {
+    message: "Bank verbunden",
+    description: "Toast title when a bank was connected",
+  },
+  "plaid.connection.connectedDescription": {
+    message: "{institutionName} wurde verbunden.",
+    description:
+      "Toast description when a bank was connected - interpolation: {institutionName}",
   },
   "plaid.connection.failed": {
     message: "Verbindung fehlgeschlagen",

@@ -44,6 +44,7 @@ export interface IPlaidItemModel {
   getByItemId(db: DbExecutor, itemId: string): Promise<PlaidItem | null>;
   getByUserId(db: DbExecutor, userId: string): Promise<PlaidItem[]>;
   getByLedgerRepoId(db: DbExecutor, ledgerRepoId: number): Promise<PlaidItem[]>;
+  /** The list every surface shows, in the order the banks were connected. */
   getByLedgerRepoIdAndUserId(
     db: DbExecutor,
     ledgerRepoId: number,

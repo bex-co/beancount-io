@@ -13,7 +13,7 @@ import {
   type ReviewDraft,
 } from "../../../components/transaction-review-table";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
-import { useRef, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import type { PlaidItem } from "../../../types";
 import {
   BANK_LINK_UNREADABLE_TOAST_MS,
@@ -25,6 +25,8 @@ import { decodeLedgerId } from "@/common/lib/utils/encode";
 interface PlaidManagementStateProps {
   items: PlaidItem[];
   ledgerId: string;
+  /** This took the place of Get Started, which connected the first bank. */
+  connected?: boolean;
   onDraftChange?: (draft: ReviewDraft) => void;
   /** An action found the session ended. Brings the page's request to sign in
    * into view, unless the reader has gone on to something outside `around`. */
@@ -34,6 +36,7 @@ interface PlaidManagementStateProps {
 export function PlaidManagementState({
   items,
   ledgerId,
+  connected,
   onDraftChange,
   onSignInAsked,
 }: PlaidManagementStateProps) {
@@ -46,6 +49,14 @@ export function PlaidManagementState({
   const syncButton = useRef<HTMLButtonElement>(null);
   useReturnedFocus(syncButton, isSyncingAll || syncing);
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
+
+  // Get Started went away with the focus. No bank is named here: this link
+  // leads to the new one, unless the reader has moved on (w31-routine/745).
+  const manageLink = useRef<HTMLAnchorElement>(null);
+  useEffect(() => {
+    if (connected && document.activeElement === document.body)
+      manageLink.current?.focus();
+  }, [connected]);
 
   const handleSyncAll = async () => {
     setIsSyncingAll(true);
@@ -140,6 +151,7 @@ export function PlaidManagementState({
         </Button>
         <Button asChild variant="outline" size="sm">
           <Link
+            ref={manageLink}
             to="/ledger/$ledgerOwner/$ledgerName/plaid-connections"
             params={{ ledgerOwner, ledgerName }}
           >
