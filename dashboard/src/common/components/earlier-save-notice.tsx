@@ -7,11 +7,18 @@ import {
 } from "@/common/components/ui/alert";
 import { Button } from "@/common/components/ui/button";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
+import type { DirectiveType } from "@/common/types/journal";
 
 interface EarlierSaveNoticeProps {
   ledgerId: string;
   /** The days of the earlier save: `time` of its `EarlierSaveError`. */
   time: string;
+  /**
+   * The kind of the entry, where the form is not the Journal's own: the Journal
+   * lists transactions and balances at first, and the entry would seem not to
+   * be there.
+   */
+  entryType?: DirectiveType;
   title: string;
   description: string;
   journalLabel: string;
@@ -30,6 +37,7 @@ interface EarlierSaveNoticeProps {
 export function EarlierSaveNotice({
   ledgerId,
   time,
+  entryType,
   title,
   description,
   journalLabel,
@@ -42,6 +50,7 @@ export function EarlierSaveNotice({
   useEffect(() => notice.current?.focus(), []);
   const { ledgerOwner, ledgerName } = decodeLedgerId(ledgerId);
   const journal = `/ledger/${encodeURIComponent(ledgerOwner)}/${encodeURIComponent(ledgerName)}/journal`;
+  const kind = entryType ? `&showEntryType=${entryType}` : "";
 
   return (
     <Alert ref={notice} tabIndex={-1}>
@@ -55,7 +64,7 @@ export function EarlierSaveNotice({
             className="h-auto min-h-8 shrink whitespace-normal pointer-coarse:min-h-11"
           >
             <a
-              href={`${journal}?time=${encodeURIComponent(time)}`}
+              href={`${journal}?time=${encodeURIComponent(time)}${kind}`}
               target="_blank"
               rel="noopener noreferrer"
             >

@@ -1,9 +1,11 @@
 import { EarlierSaveNotice } from "@/common/components/earlier-save-notice";
 import { useTranslations } from "@/common/hooks/use-translations";
+import type { DirectiveType } from "@/common/types/journal";
 
 interface EarlierEntryNoticeProps {
   ledgerId: string;
   time: string;
+  entryType?: DirectiveType;
   onAnother: () => void;
   disabled?: boolean;
 }

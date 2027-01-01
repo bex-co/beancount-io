@@ -94,5 +94,18 @@ describe("An account opened again after a lost answer, corrected", () => {
     expect(server.entries).toHaveLength(1);
     expect(question()).not.toBeNull();
     expect(account()).toHaveValue("Assets:Bank");
+
+    // The Journal lists transactions and balances at first: the link asks for
+    // the kind in question too.
+    expect(
+      screen.getByRole("link", { name: /View Journal/ }).getAttribute("href"),
+    ).toMatch(
+      /^\/ledger\/o\/l\/journal\?time=\d{4}-\d\d-\d\d&showEntryType=Open$/,
+    );
+
+    fireEvent.click(
+      screen.getByRole("button", { name: "Save as another entry" }),
+    );
+    await waitFor(() => expect(server.entries).toHaveLength(2));
   });
 });

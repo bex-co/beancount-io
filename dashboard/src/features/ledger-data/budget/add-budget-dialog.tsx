@@ -1,6 +1,7 @@
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
 import { EarlierSaveError } from "@/common/lib/entry-write/earlier-save-error";
 import { EarlierEntryNotice } from "@/common/components/earlier-entry-notice";
+import { DirectiveType } from "@/common/types/journal";
 import {
   useEffect,
   useMemo,
@@ -367,6 +368,7 @@ export function AddBudgetDialog({
                 <EarlierEntryNotice
                   ledgerId={ledgerId}
                   time={error.time}
+                  entryType={DirectiveType.CUSTOM}
                   onAnother={entryWrite.startAnother}
                   disabled={
                     !form.formState.isValid ||

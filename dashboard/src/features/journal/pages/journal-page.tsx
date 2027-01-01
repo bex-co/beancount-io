@@ -79,6 +79,7 @@ import {
   JOURNAL_MAX_OFFSET,
   NEW_ENTRY_ACTION,
   NEW_TRANSACTION_ACTION_SEARCH,
+  toDirectiveType,
   type JournalDirectiveAction,
 } from "@/common/lib/ledger-action-search";
 import { normalizeListSearchOffset } from "@/common/lib/list-search-params";
@@ -126,15 +127,19 @@ const JournalContent = () => {
   } = useJournalFilterState(`journal.${ledgerId}`);
 
   const showMarkedEntries = actionSearch.showMarkedEntries === true;
+  // Re-coerced, as the offset is below: the API refuses a kind it does not know.
+  const showEntryType = toDirectiveType(actionSearch.showEntryType);
+  const requestsTypes = showMarkedEntries || showEntryType !== undefined;
   const selectedDirectiveTypes = useMemo(
     () =>
-      showMarkedEntries
-        ? includeDirectiveTypes(storedDirectiveTypes, MARKED_ENTRY_TYPES)
-        : storedDirectiveTypes,
-    [showMarkedEntries, storedDirectiveTypes],
+      includeDirectiveTypes(storedDirectiveTypes, [
+        ...(showMarkedEntries ? MARKED_ENTRY_TYPES : []),
+        ...(showEntryType ? [showEntryType] : []),
+      ]),
+    [showMarkedEntries, showEntryType, storedDirectiveTypes],
   );
 
-  const applyMarkedEntries = useEffectEvent(() => {
+  const applyRequestedTypes = useEffectEvent(() => {
     if (selectedDirectiveTypes !== storedDirectiveTypes) {
       setSelectedDirectiveTypes(selectedDirectiveTypes);
     }
@@ -145,6 +150,7 @@ const JournalContent = () => {
       search: (previous) => ({
         ...previous,
         showMarkedEntries: undefined,
+        showEntryType: undefined,
         offset: undefined,
       }),
       replace: true,
@@ -153,8 +159,8 @@ const JournalContent = () => {
   });
 
   useEffect(() => {
-    if (showMarkedEntries) applyMarkedEntries();
-  }, [showMarkedEntries]);
+    if (requestsTypes) applyRequestedTypes();
+  }, [requestsTypes]);
 
   const filterKey = useMemo(
     () =>
@@ -183,7 +189,7 @@ const JournalContent = () => {
   // history and explicit links can restore both a scope and its page offset.
   // Re-coerced here: the router still surfaces raw URL values the route schema
   // omitted, so `?offset=-5` or `?offset=abc` must not reach the query.
-  const searchOffset = showMarkedEntries
+  const searchOffset = requestsTypes
     ? 0
     : (normalizeListSearchOffset(actionSearch.offset, JOURNAL_MAX_OFFSET) ?? 0);
   const [appliedFilterKey, setAppliedFilterKey] = useState(filterKey);

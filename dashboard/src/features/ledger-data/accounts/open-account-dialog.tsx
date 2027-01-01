@@ -1,6 +1,7 @@
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
 import { EarlierSaveError } from "@/common/lib/entry-write/earlier-save-error";
 import { EarlierEntryNotice } from "@/common/components/earlier-entry-notice";
+import { DirectiveType } from "@/common/types/journal";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -168,6 +169,7 @@ export function OpenAccountDialog({
                 <EarlierEntryNotice
                   ledgerId={ledgerId}
                   time={error.time}
+                  entryType={DirectiveType.OPEN}
                   onAnother={entryWrite.startAnother}
                   disabled={!form.formState.isValid}
                 />
