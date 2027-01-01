@@ -113,6 +113,15 @@ const verifiedEmail = (claims: JWTPayload) => {
 };
 const randomToken = () => base64Url(randomBytes(32));
 
+/** A way back that is refused is dropped, never followed: the sign-in goes on. */
+const acceptedReturnPath = (next?: string) => {
+  try {
+    return validateAuthReturnPath(next);
+  } catch {
+    return undefined;
+  }
+};
+
 export class OidcLoginService implements IOidcLoginService {
   private discovery?: Promise<Discovery>;
   private jwks?: ReturnType<typeof createRemoteJWKSet>;
@@ -136,7 +145,7 @@ export class OidcLoginService implements IOidcLoginService {
   start = async (
     params: OidcStartParams,
   ): Promise<{ redirectUrl: string; state?: string }> => {
-    const next = validateAuthReturnPath(params.next);
+    const next = acceptedReturnPath(params.next);
     const linking = params.linkTicket !== undefined;
     try {
       return await this.startSignIn(params, next);

@@ -350,6 +350,36 @@ describe("signing in through the provider", () => {
     },
   );
 
+  it.each([
+    ["is too long", `/ledger/a/b/query?q=${"x".repeat(2100)}`],
+    ["holds an encoded backslash", "/ledger/a/b/file/x%5Cy.bean"],
+    ["leads to another site", "https://evil.example/x"],
+    ["a browser reads as another site", "//evil.example/x"],
+  ])("signs in without a way back that %s", async (_case, next) => {
+    const plain = (await get(OIDC_START_PATH, {})).location;
+    const { location } = await get(OIDC_START_PATH, { next });
+
+    expect(location.origin + location.pathname).toBe(`${PROVIDER}/auth`);
+    // The provider is asked for the same as ever, with fresh secrets.
+    const fresh = expect.stringMatching(/^[\w-]{43}$/);
+    expect(Object.fromEntries(location.searchParams)).toEqual({
+      ...Object.fromEntries(plain.searchParams),
+      state: fresh,
+      nonce: fresh,
+      code_challenge: fresh,
+    });
+
+    const callback = await signIn({ next });
+    expect(callback.sessionCookie).toMatch(`${COOKIE_NAME}=session-jwt;`);
+    expect(callback.location.href).toBe(`${DASHBOARD}/auth/welcome`);
+
+    const refused = await signIn({ next }, () => "oidcState=other");
+    expect(refused.sessionCookie).toBeUndefined();
+    expect(refused.location.href).toBe(
+      `${DASHBOARD}/auth/login?oidcError=failed`,
+    );
+  });
+
   it("keeps a session that is already live", async () => {
     identity = { ...session(365), userId: "user-2" };
     const callback = await signIn({ next: "/settings/general" });
