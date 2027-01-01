@@ -232,6 +232,31 @@ class SplitRouteTest(unittest.TestCase):
         self.assertTrue(changed.UNSEEN_INPUT.search('import n26 from "./fixtures/n26.csv?raw";'))
 
 
+class StylesheetTest(unittest.TestCase):
+    """Most tests of the dashboard's styles read them through a helper, so their own text shows no read."""
+
+    HELPERS = {
+        "dashboard/src/test/contrast.ts": "dashboard/src/common/components/ui/__tests__/alert-contrast.test.tsx",
+        "dashboard/src/test/tailwind.ts": "dashboard/src/common/components/ui/__tests__/alert-dialog.test.tsx",
+    }
+    PRINT = "common/components/ledger-layout/ledger-print.css"
+
+    def test_a_stylesheet_selects_the_tests_that_read_it_through_a_helper(self) -> None:
+        for path in ("dashboard/src/style.css", f"dashboard/src/{self.PRINT}"):
+            with self.subTest(path):
+                self.assertTrue((changed.ROOT / path).exists())
+                self.assertEqual(changed.select_js("dashboard", [path], set())[0], self.HELPERS.keys())
+        # `vitest related` follows the rest of the way, and the helper compiles what style.css imports.
+        importers = changed.dashboard_importers()
+        for helper, test in self.HELPERS.items():
+            self.assertIn(test, importers[helper])
+            self.assertFalse(changed.UNSEEN_INPUT.search((changed.ROOT / test).read_text()))
+        self.assertIn(f'@import "./{self.PRINT}";', (changed.ROOT / "dashboard/src/style.css").read_text())
+
+    def test_another_file_that_is_no_source_selects_no_helper(self) -> None:
+        self.assertEqual(changed.select_js("dashboard", ["dashboard/src/assets/.gitkeep"], set())[0], set())
+
+
 class ClientDocumentTest(unittest.TestCase):
     DOCUMENT = "mobile/src/common/graphql/queries/planOffer.graphql"
     DASHBOARD_DOCUMENT = "dashboard/src/graphql/query/temp-asset-download.graphql"

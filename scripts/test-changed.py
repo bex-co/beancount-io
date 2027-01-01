@@ -13,7 +13,8 @@ and untracked files.
 - dashboard, backend-v2, ledger: the runner's own import graph, plus every test
   that reads files or starts processes, which that graph cannot see. For the
   dashboard also every test that reaches a route file whose page holds the
-  change: the graph ends at a route, whose page is split off.
+  change: the graph ends at a route, whose page is split off. A changed
+  stylesheet also selects the tests that reach a helper that reads it.
 - cli: most tests start `bea` in a subprocess, so no import graph reaches the
   engine. A source file selects the tests that import it, that are named after
   it, and that past commits changed together with it. A file of the generated
@@ -76,6 +77,8 @@ JS_SOURCE = re.compile(r"\.([cm]?[jt]sx?|json)$")
 CLIENT_DOCUMENTS = "helpers/client-documents"
 # Reads the import graph cannot follow.
 UNSEEN_INPUT = re.compile(rf"readFile|readdir|import\.meta\.glob|globSync|child_process|\?raw[\"']|{CLIENT_DOCUMENTS}")
+# A source that reads a stylesheet. Loading one by URL (`style.css?url`) gives its address, not its rules.
+READS_STYLES = re.compile(r"readFile[\s\S]*\.css[\"']")
 # The router plugin (`autoCodeSplitting` in dashboard/vitest.config.ts) turns the page of a file in here into
 # `import("./route.tsx?tsr-split=component")`, and `vitest related` drops a path that carries a query.
 SPLIT_ROUTES = "dashboard/src/routes/"
@@ -221,6 +224,12 @@ def split_routes(changed: set[str], importers: dict[str, set[str]]) -> set[str]:
     return {path for path in reached if path.startswith(SPLIT_ROUTES) and not JS_TEST.search(path)}
 
 
+def style_readers(home: str) -> set[str]:
+    """The helpers of a package's tests that read its stylesheet: src/style.css, which imports every other one."""
+    sources = (p for p in (ROOT / home / "src").rglob("*") if JS_SOURCE.search(p.name) and not JS_TEST.search(p.name))
+    return {p.relative_to(ROOT).as_posix() for p in sources if READS_STYLES.search(p.read_text())}
+
+
 def select_js(home: str, changed: list[str], unseen: set[str]) -> tuple[set[str] | None, str]:
     """Files to hand the runner's related-tests mode, or None for all tests, and why."""
     inputs = set(unseen)
@@ -234,8 +243,10 @@ def select_js(home: str, changed: list[str], unseen: set[str]) -> tuple[set[str]
             continue  # only codegen reads it, and what that writes is in src/
         if not inside.startswith(("src/", "scripts/")):
             return None, f"{path} is outside the import graph"
+        if path.endswith(".css"):
+            inputs |= style_readers(home)
         if not JS_SOURCE.search(path):
-            continue  # styles and templates: covered by the file-reading tests
+            continue  # styles and templates: otherwise covered by the file-reading tests
         if not (ROOT / path).exists():
             if not JS_TEST.search(path):
                 return None, f"{path} was deleted"
