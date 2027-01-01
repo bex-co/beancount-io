@@ -106,8 +106,12 @@ export function useRefreshFailedToast(
     };
     const closing = latest.current.toastClosedAt - Date.now();
     const timer = closing > 0 ? setTimeout(raise, closing) : undefined;
-    if (!timer) raise();
+    let over = false;
+    // Once the effects of this render have run: if it changed sonner's list of
+    // toasts too, sonner does not listen until then, and loses the toast.
+    if (!timer) queueMicrotask(() => over || raise());
     return () => {
+      over = true;
       clearTimeout(timer);
       // Once every view has noted what this render changed.
       queueMicrotask(closeSettledToast);

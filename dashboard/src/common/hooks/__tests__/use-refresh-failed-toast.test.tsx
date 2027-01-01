@@ -14,6 +14,7 @@ import {
   screen,
   waitFor,
 } from "@testing-library/react";
+import { useState } from "react";
 import { Toaster, toast } from "sonner";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { useApolloCacheClear } from "../use-apollo-cache";
@@ -234,6 +235,32 @@ describe("the toast of a Refresh that failed", () => {
       expect(tryAgain()).toHaveLength(1);
     },
   );
+
+  // The header's Refresh says "Refreshing ledger…", and offline a read fails as
+  // soon as that. sonner does not hear of a toast while it puts up another.
+  it("shows when a view fails in the render that shows another toast", async () => {
+    let fail = () => {};
+    // It keeps what it has read itself, as the Query page does.
+    function OwnView() {
+      const [error, setError] = useState<Error>();
+      fail = () => setError(new TypeError("Failed to fetch"));
+      useRefreshFailedToast(error, () => {});
+      return null;
+    }
+    render(
+      <>
+        <OwnView />
+        <Toaster />
+      </>,
+    );
+    await act(async () => {
+      toast.info("Refreshing ledger…");
+      fail();
+      await screen.findByText("Refreshing ledger…");
+    });
+    await settle();
+    expect(tryAgain()).toHaveLength(1);
+  });
 
   // w31-routine/699. sonner keeps the options of a toast that has closed for
   // the next one raised under its id, and loses one raised while it closes.
