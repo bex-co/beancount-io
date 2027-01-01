@@ -2,7 +2,7 @@ import fs from "fs";
 import path from "path";
 import { buildSchema, parse, validate } from "graphql";
 import { isUnsupportedDocumentError } from "../graphql-unsupported";
-import { openCurrenciesOf } from "../account-currencies";
+import { openCurrenciesOf, refusesCurrency } from "../account-currencies";
 import { accountOnlyCurrency } from "../../components/account-list/held-currencies";
 import {
   budgetStartCurrency,
@@ -64,5 +64,31 @@ describe("the open currencies read against an older server", () => {
       );
     expect(start("Expenses:Travel:Japan")).toBe("JPY");
     expect(start("Expenses:Vacation")).toBe("USD");
+  });
+});
+
+// The read lists each `open` newest first, and the ledger enforces the first
+// open's currencies (the dashboard's `useAccountAvailability` keeps it the
+// same way): an account opened again keeps its first open's list, and a
+// first open naming none takes any currency whatever a reopening names.
+describe("an account opened again", () => {
+  const reopened = (
+    first: readonly string[] | null,
+    second: readonly string[] | null,
+  ) =>
+    openCurrenciesOf([
+      { account: "Expenses:Travel", currencies: second },
+      { account: "Expenses:Travel", currencies: first },
+    ]).get("Expenses:Travel") ?? [];
+
+  it("takes any currency when its first open names none", () => {
+    const allowed = reopened(null, ["EUR"]);
+    expect(allowed).toEqual([]);
+    expect(refusesCurrency(allowed, "USD")).toBe(false);
+  });
+
+  it("keeps its first open's currencies over a reopening's", () => {
+    expect(reopened(["USD"], ["EUR"])).toEqual(["USD"]);
+    expect(reopened(["EUR"], null)).toEqual(["EUR"]);
   });
 });
