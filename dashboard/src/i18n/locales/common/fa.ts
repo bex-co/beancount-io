@@ -1898,6 +1898,28 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "عمومی کن",
     description: "Button that confirms making a private ledger public",
   },
+
+  "common.earlierSaveTitle": {
+    message: "این ثبت ممکن است از ذخیرهٔ پیشین در دفتر شما باشد",
+    description:
+      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
+  },
+  "common.earlierSaveDescription": {
+    message:
+      "این بار چیزی ذخیره نشد. اگر دفتر روزنامه این ثبت را نشان می‌دهد، آن را همان‌جا اصلاح کنید. اگر نشان نمی‌دهد، یک دقیقهٔ دیگر دوباره ذخیره کنید یا آن را به‌عنوان ثبتی دیگر ذخیره کنید.",
+    description:
+      "Follows common.earlierSaveTitle. The link common.earlierSaveJournal and the button common.saveAsAnother follow; the form's own button saves again",
+  },
+  "common.earlierSaveJournal": {
+    message: "مشاهده دفتر روزنامه",
+    description:
+      "Link in the question of common.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
+  },
+  "common.saveAsAnother": {
+    message: "ذخیره به‌عنوان ثبتی دیگر",
+    description:
+      "Button that saves the entry as one of its own, next to the earlier one",
+  },
 };
 
 export default faCommon;

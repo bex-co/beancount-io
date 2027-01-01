@@ -736,28 +736,6 @@ const ptJournal: Record<string, TranslationEntry> = {
     description:
       "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
   },
-  "journal.earlierSaveTitle": {
-    message:
-      "Este lançamento pode já estar no seu livro por uma tentativa anterior",
-    description:
-      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
-  },
-  "journal.earlierSaveDescription": {
-    message:
-      "Nada foi salvo desta vez. Se o diário mostrar o lançamento, corrija-o lá. Se não mostrar, salve novamente daqui a um minuto ou salve-o como outro lançamento.",
-    description:
-      "Follows journal.earlierSaveTitle. The link journal.earlierSaveJournal and the button journal.saveAsAnother follow; the form's own button saves again",
-  },
-  "journal.earlierSaveJournal": {
-    message: "Ver diário",
-    description:
-      "Link in the question of journal.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
-  },
-  "journal.saveAsAnother": {
-    message: "Salvar como outro lançamento",
-    description:
-      "Button that saves the entry as one of its own, next to the earlier one",
-  },
 };
 
 export default ptJournal;

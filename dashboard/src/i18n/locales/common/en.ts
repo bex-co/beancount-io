@@ -1901,6 +1901,28 @@ const enCommon: Record<string, TranslationEntry> = {
     message: "Make public",
     description: "Button that confirms making a private ledger public",
   },
+
+  "common.earlierSaveTitle": {
+    message: "An earlier save of this entry may already be in your ledger",
+    description:
+      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
+  },
+  "common.earlierSaveDescription": {
+    message:
+      "Nothing was saved this time. If the Journal shows the entry, correct it there. If it does not, save again in a minute, or save this as another entry.",
+    description:
+      "Follows common.earlierSaveTitle. The link common.earlierSaveJournal and the button common.saveAsAnother follow; the form's own button saves again",
+  },
+  "common.earlierSaveJournal": {
+    message: "View Journal",
+    description:
+      "Link in the question of common.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
+  },
+  "common.saveAsAnother": {
+    message: "Save as another entry",
+    description:
+      "Button that saves the entry as one of its own, next to the earlier one",
+  },
 };
 
 export default enCommon;

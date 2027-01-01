@@ -719,27 +719,6 @@ const faJournal: Record<string, TranslationEntry> = {
     description:
       "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
   },
-  "journal.earlierSaveTitle": {
-    message: "این ثبت ممکن است از ذخیرهٔ پیشین در دفتر شما باشد",
-    description:
-      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
-  },
-  "journal.earlierSaveDescription": {
-    message:
-      "این بار چیزی ذخیره نشد. اگر دفتر روزنامه این ثبت را نشان می‌دهد، آن را همان‌جا اصلاح کنید. اگر نشان نمی‌دهد، یک دقیقهٔ دیگر دوباره ذخیره کنید یا آن را به‌عنوان ثبتی دیگر ذخیره کنید.",
-    description:
-      "Follows journal.earlierSaveTitle. The link journal.earlierSaveJournal and the button journal.saveAsAnother follow; the form's own button saves again",
-  },
-  "journal.earlierSaveJournal": {
-    message: "مشاهده دفتر روزنامه",
-    description:
-      "Link in the question of journal.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
-  },
-  "journal.saveAsAnother": {
-    message: "ذخیره به‌عنوان ثبتی دیگر",
-    description:
-      "Button that saves the entry as one of its own, next to the earlier one",
-  },
 };
 
 export default faJournal;

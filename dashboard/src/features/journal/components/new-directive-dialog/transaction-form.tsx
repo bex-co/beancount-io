@@ -96,7 +96,7 @@ import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";
 import { cn } from "@/common/lib/utils/utils";
 import { useIsMobile } from "@/common/hooks/use-mobile";
-import { EarlierEntryNotice } from "./earlier-entry-notice";
+import { EarlierEntryNotice } from "@/common/components/earlier-entry-notice";
 
 interface TransactionFormProps {
   ledgerId: string;

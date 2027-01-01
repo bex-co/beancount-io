@@ -456,6 +456,38 @@ describe("Journal requests from a document mark", () => {
   });
 });
 
+describe("Journal requests from the question about an earlier save", () => {
+  const key = "journal.alice/books.directiveTypes";
+
+  it.each(["Open", "Custom"])("lists %s entries too", async (type) => {
+    const router = await mountAt(
+      `/ledger/alice/books/journal?time=2016-05-01&showEntryType=${type}`,
+    );
+    await waitFor(() =>
+      expect(router.state.location.search).toEqual({ time: "2016-05-01" }),
+    );
+    expect(queryState.variables[0]?.query.directiveTypes).toContain(type);
+    expect(queryState.variables.at(-1)?.query).toMatchObject({
+      directiveTypes: ["Transaction", "Balance", type],
+      time: "2016-05-01",
+    });
+    expect(JSON.parse(localStorage.getItem(key)!)).toEqual([
+      "Transaction",
+      "Balance",
+      type,
+    ]);
+  });
+
+  it("ignores a kind that is none", async () => {
+    await mountAt("/ledger/alice/books/journal?showEntryType=Nothing");
+    expect(queryState.variables.at(-1)?.query.directiveTypes).toEqual([
+      "Transaction",
+      "Balance",
+    ]);
+    expect(localStorage.getItem(key)).toBeNull();
+  });
+});
+
 describe("literal filter text in Journal links", () => {
   it.each([
     ["%22Mr.%20Marcel%22", '"Mr. Marcel"'],

@@ -1869,6 +1869,28 @@ const koCommon: Record<string, TranslationEntry> = {
     message: "공개하기",
     description: "Button that confirms making a private ledger public",
   },
+
+  "common.earlierSaveTitle": {
+    message: "이 항목은 이전 저장으로 이미 장부에 있을 수 있습니다",
+    description:
+      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
+  },
+  "common.earlierSaveDescription": {
+    message:
+      "이번에는 아무것도 저장되지 않았습니다. 분개장에 이 항목이 있으면 그곳에서 수정하세요. 없으면 1분 후에 다시 저장하거나 다른 항목으로 저장하세요.",
+    description:
+      "Follows common.earlierSaveTitle. The link common.earlierSaveJournal and the button common.saveAsAnother follow; the form's own button saves again",
+  },
+  "common.earlierSaveJournal": {
+    message: "분개장 보기",
+    description:
+      "Link in the question of common.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
+  },
+  "common.saveAsAnother": {
+    message: "다른 항목으로 저장",
+    description:
+      "Button that saves the entry as one of its own, next to the earlier one",
+  },
 };
 
 export default koCommon;

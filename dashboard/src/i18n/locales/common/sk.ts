@@ -1939,6 +1939,29 @@ const skCommon: Record<string, TranslationEntry> = {
     message: "Zverejniť",
     description: "Button that confirms making a private ledger public",
   },
+
+  "common.earlierSaveTitle": {
+    message:
+      "Tento záznam už môže byť vo vašej knihe z predchádzajúceho uloženia",
+    description:
+      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
+  },
+  "common.earlierSaveDescription": {
+    message:
+      "Tentoraz sa nič neuložilo. Ak denník záznam zobrazuje, opravte ho tam. Ak nie, uložte ho znova o minútu alebo ho uložte ako ďalší záznam.",
+    description:
+      "Follows common.earlierSaveTitle. The link common.earlierSaveJournal and the button common.saveAsAnother follow; the form's own button saves again",
+  },
+  "common.earlierSaveJournal": {
+    message: "Zobraziť denník",
+    description:
+      "Link in the question of common.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
+  },
+  "common.saveAsAnother": {
+    message: "Uložiť ako ďalší záznam",
+    description:
+      "Button that saves the entry as one of its own, next to the earlier one",
+  },
 };
 
 export default skCommon;

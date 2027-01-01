@@ -1,9 +1,11 @@
 import { EarlierSaveNotice } from "@/common/components/earlier-save-notice";
 import { useTranslations } from "@/common/hooks/use-translations";
+import type { DirectiveType } from "@/common/types/journal";
 
 interface EarlierEntryNoticeProps {
   ledgerId: string;
   time: string;
+  entryType?: DirectiveType;
   onAnother: () => void;
   disabled?: boolean;
 }
@@ -14,10 +16,10 @@ export function EarlierEntryNotice(props: EarlierEntryNoticeProps) {
   return (
     <EarlierSaveNotice
       {...props}
-      title={t("journal.earlierSaveTitle")}
-      description={t("journal.earlierSaveDescription")}
-      journalLabel={t("journal.earlierSaveJournal")}
-      anotherLabel={t("journal.saveAsAnother")}
+      title={t("common.earlierSaveTitle")}
+      description={t("common.earlierSaveDescription")}
+      journalLabel={t("common.earlierSaveJournal")}
+      anotherLabel={t("common.saveAsAnother")}
     />
   );
 }

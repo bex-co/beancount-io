@@ -756,28 +756,6 @@ const ukJournal: Record<string, TranslationEntry> = {
     description:
       "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
   },
-  "journal.earlierSaveTitle": {
-    message:
-      "Можливо, цей запис уже є у вашій книзі після попереднього збереження",
-    description:
-      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
-  },
-  "journal.earlierSaveDescription": {
-    message:
-      "Цього разу нічого не збережено. Якщо журнал показує цей запис, виправте його там. Якщо ні, збережіть ще раз за хвилину або збережіть його як інший запис.",
-    description:
-      "Follows journal.earlierSaveTitle. The link journal.earlierSaveJournal and the button journal.saveAsAnother follow; the form's own button saves again",
-  },
-  "journal.earlierSaveJournal": {
-    message: "Переглянути журнал",
-    description:
-      "Link in the question of journal.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
-  },
-  "journal.saveAsAnother": {
-    message: "Зберегти як інший запис",
-    description:
-      "Button that saves the entry as one of its own, next to the earlier one",
-  },
 };
 
 export default ukJournal;

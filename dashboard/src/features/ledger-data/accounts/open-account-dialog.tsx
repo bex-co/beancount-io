@@ -1,4 +1,7 @@
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
+import { EarlierSaveError } from "@/common/lib/entry-write/earlier-save-error";
+import { EarlierEntryNotice } from "@/common/components/earlier-entry-notice";
+import { DirectiveType } from "@/common/types/journal";
 import { useEffect, useRef, useState, type RefObject } from "react";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -7,7 +10,11 @@ import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-d
 import { useForm } from "react-hook-form";
 import { zodResolver } from "@hookform/resolvers/zod";
 import { useMutation } from "@apollo/client/react";
-import { BulkEntriesDocument, LedgerEntryType } from "@/graphql/definitions";
+import {
+  BulkEntriesDocument,
+  LedgerEntryType,
+  type BulkEntriesMutationVariables,
+} from "@/graphql/definitions";
 import {
   emptyOpenAccountDraft,
   openAccountInput,
@@ -56,7 +63,7 @@ export function OpenAccountDialog({
   const formatError = useErrorMessage("entry-write");
   const [addEntryOpen] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite(open);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | EarlierSaveError | null>(null);
 
   const { accountPrefixes, schema } = useOpenAccountSchema(ledgerId);
   const writeOutcome = useWriteOutcome(ledgerId);
@@ -90,7 +97,7 @@ export function OpenAccountDialog({
     const submittedFrom = opening.current;
     const before = writeOutcome.snapshot();
     try {
-      const variables = entryWrite.withRequestId({
+      const variables: BulkEntriesMutationVariables = {
         ledgerId,
         entries: [
           {
@@ -98,8 +105,14 @@ export function OpenAccountDialog({
             open: openAccountInput(data),
           },
         ],
-      });
-      const result = await entryWrite.send(() => addEntryOpen({ variables }));
+      };
+      // Under the id of a save that got no answer, so a corrected account is
+      // not opened beside it (w31-routine/784, as mobile's Open Account in 785).
+      const result = await entryWrite.saveEntry(
+        data.date,
+        variables,
+        (variables) => addEntryOpen({ variables }),
+      );
 
       if (result.data?.bulkEntries.success) {
         onSuccess?.();
@@ -110,7 +123,12 @@ export function OpenAccountDialog({
         setError(result.data?.bulkEntries.message ?? formatError(undefined));
       }
     } catch (err) {
-      if (!isDraftSessionError(err)) setError(formatError(err));
+      if (isDraftSessionError(err)) return;
+      if (err instanceof EarlierSaveError) {
+        setError(err);
+        return;
+      }
+      setError(formatError(err));
     }
   };
 
@@ -147,10 +165,20 @@ export function OpenAccountDialog({
         <Form {...form}>
           <form onSubmit={submit}>
             <fieldset disabled={pending} className="min-w-0 space-y-4 pt-2">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
+              {error instanceof EarlierSaveError ? (
+                <EarlierEntryNotice
+                  ledgerId={ledgerId}
+                  time={error.time}
+                  entryType={DirectiveType.OPEN}
+                  onAnother={entryWrite.startAnother}
+                  disabled={!form.formState.isValid}
+                />
+              ) : (
+                error && (
+                  <Alert variant="destructive">
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )
               )}
 
               <FormField

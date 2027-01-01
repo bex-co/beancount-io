@@ -35,7 +35,7 @@ import { AccountAvailabilityNotice } from "@/common/components/account-availabil
 import { useAccountAvailability } from "@/common/hooks/use-account-availability";
 import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";
-import { EarlierEntryNotice } from "./earlier-entry-notice";
+import { EarlierEntryNotice } from "@/common/components/earlier-entry-notice";
 
 interface NoteFormProps {
   ledgerId: string;

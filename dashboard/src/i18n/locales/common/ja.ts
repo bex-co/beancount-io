@@ -1879,6 +1879,28 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "公開する",
     description: "Button that confirms making a private ledger public",
   },
+
+  "common.earlierSaveTitle": {
+    message: "この記帳は以前の保存ですでに台帳に入っている可能性があります",
+    description:
+      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
+  },
+  "common.earlierSaveDescription": {
+    message:
+      "今回は何も保存されていません。仕訳帳にこの記帳があれば、そこで修正してください。なければ、1分ほどしてからもう一度保存するか、別の記帳として保存してください。",
+    description:
+      "Follows common.earlierSaveTitle. The link common.earlierSaveJournal and the button common.saveAsAnother follow; the form's own button saves again",
+  },
+  "common.earlierSaveJournal": {
+    message: "仕訳帳を表示",
+    description:
+      "Link in the question of common.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
+  },
+  "common.saveAsAnother": {
+    message: "別の記帳として保存",
+    description:
+      "Button that saves the entry as one of its own, next to the earlier one",
+  },
 };
 
 export default jaCommon;

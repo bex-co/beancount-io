@@ -7,6 +7,7 @@ import {
   normalizeListSearchOffset,
   normalizeListSearchText,
 } from "@/common/lib/list-search-params";
+import { DirectiveType } from "@/common/types/journal";
 
 export const OPEN_ACCOUNT_ACTION = "open-account" as const;
 export const NEW_ENTRY_ACTION = "new-entry" as const;
@@ -48,6 +49,11 @@ export interface JournalActionSearch {
   offset?: number;
   /** Adds Document and Note to the reader's selection when following a mark. */
   showMarkedEntries?: true;
+  /**
+   * Adds this kind of entry to the reader's selection, for a link to an entry
+   * that the Journal may leave out at first.
+   */
+  showEntryType?: DirectiveType;
 }
 
 export const OPEN_ACCOUNT_ACTION_SEARCH = {
@@ -64,6 +70,9 @@ export function isJournalDirectiveAction(
 ): value is JournalDirectiveAction {
   return JOURNAL_DIRECTIVE_ACTIONS.some((directive) => directive === value);
 }
+
+export const toDirectiveType = (value: unknown): DirectiveType | undefined =>
+  Object.values(DirectiveType).find((type) => type === value);
 
 export const accountsActionSearchSchema = z.pipe(
   z.object({
@@ -92,6 +101,7 @@ export const journalActionSearchSchema = z.pipe(
     time: z.optional(z.unknown()),
     offset: z.optional(z.unknown()),
     showMarkedEntries: z.optional(z.unknown()),
+    showEntryType: z.optional(z.unknown()),
     action: z.optional(z.unknown()),
     directive: z.optional(z.unknown()),
   }),
@@ -107,6 +117,8 @@ export const journalActionSearchSchema = z.pipe(
     if (filter) search.filter = filter;
     if (filter && raw.showMarkedEntries === true)
       search.showMarkedEntries = true;
+    const entryType = toDirectiveType(raw.showEntryType);
+    if (entryType) search.showEntryType = entryType;
     if (time !== undefined) search.time = time;
 
     const offset = normalizeListSearchOffset(raw.offset, JOURNAL_MAX_OFFSET);

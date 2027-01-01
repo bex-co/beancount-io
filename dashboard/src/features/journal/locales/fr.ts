@@ -738,28 +738,6 @@ const frJournal: Record<string, TranslationEntry> = {
     description:
       "Accessible name of the link that opens a discovered document's file in the Files page. {file} is the file's repository path.",
   },
-  "journal.earlierSaveTitle": {
-    message:
-      "Cette écriture est peut-être déjà dans votre registre après un enregistrement précédent",
-    description:
-      "Title of the question in New Entry when the entry was not saved, because an earlier save of it, perhaps with other content, got no answer and may be in the ledger",
-  },
-  "journal.earlierSaveDescription": {
-    message:
-      "Rien n'a été enregistré cette fois-ci. Si le journal affiche l'écriture, corrigez-la à cet endroit. Sinon, enregistrez à nouveau dans une minute, ou enregistrez-la comme une autre écriture.",
-    description:
-      "Follows journal.earlierSaveTitle. The link journal.earlierSaveJournal and the button journal.saveAsAnother follow; the form's own button saves again",
-  },
-  "journal.earlierSaveJournal": {
-    message: "Voir le journal",
-    description:
-      "Link in the question of journal.earlierSaveTitle that opens the Journal on the day of that earlier save, in a new tab",
-  },
-  "journal.saveAsAnother": {
-    message: "Enregistrer comme une autre écriture",
-    description:
-      "Button that saves the entry as one of its own, next to the earlier one",
-  },
 };
 
 export default frJournal;
