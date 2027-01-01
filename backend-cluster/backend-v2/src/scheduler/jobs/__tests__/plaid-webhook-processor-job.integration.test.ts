@@ -416,23 +416,24 @@ describe("a notification left in processing", () => {
     });
   });
 
-  it("is left alone when it tells of a bank's repair long ago", async () => {
+  it("is left alone when it warned long ago that a bank's access will end", async () => {
     await link("bank");
-    await db.update(plaidItems).set({ status: "requires_reauth" });
-    const signIn = { webhookType: "ITEM", webhookCode: "LOGIN_REPAIRED" };
-    await notify("bank", { ...signIn, ...left(25 * 60 * MINUTE) });
+    const warning = { webhookType: "ITEM", webhookCode: "PENDING_DISCONNECT" };
+    await notify("bank", { ...warning, ...left(25 * 60 * MINUTE) });
     const { task } = buildJob();
 
     await task();
-    expect(await bankOf("bank")).toMatchObject({ status: "requires_reauth" });
+    expect(await bankOf("bank")).toMatchObject({ errorCode: null });
 
     await notify("bank", {
-      ...signIn,
+      ...warning,
       ...left(16 * MINUTE),
       id: "event-recent",
     });
     await task();
-    expect(await bankOf("bank")).toMatchObject({ status: "active" });
+    expect(await bankOf("bank")).toMatchObject({
+      errorCode: "PENDING_DISCONNECT",
+    });
   });
 });
 

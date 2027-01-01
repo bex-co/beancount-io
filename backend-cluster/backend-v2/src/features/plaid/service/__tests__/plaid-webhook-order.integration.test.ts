@@ -974,6 +974,217 @@ describe("an error that cannot be applied for long (w31-routine/769)", () => {
   );
 });
 
+// Plaid sends it once, and only for a sign-in outside this app's window.
+describe("a repair that cannot be applied for long (w31-routine/770)", () => {
+  const longAgo = { createdAt: ago(3 * DAY), updatedAt: ago(3 * DAY) };
+  const endsIn = (ms: number) => ({
+    rawBody: JSON.stringify({ disconnect_time: ago(-ms).toISOString() }),
+  });
+
+  it("is applied after an outage, however long that was, and one sync follows", async () => {
+    const server = buildServer();
+    await db.update(plaidItems).set(NEEDS_SIGN_IN);
+    await receive("LOGIN_REPAIRED");
+    await server.runInOutage(14);
+
+    const waiting = await event("LOGIN_REPAIRED");
+    expect(waiting).toMatchObject({ status: "failed", attempts: 14 });
+    const wait = waiting.nextRetryAt!.getTime() - Date.now();
+    expect(wait).toBeGreaterThan(DAY - MINUTE);
+    expect(wait).toBeLessThanOrEqual(DAY);
+    expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
+
+    await server.runAll();
+    expect(await bank()).toMatchObject({ ...HEALTHY, transactionsCursor: "1" });
+    expect(await event("LOGIN_REPAIRED")).toMatchObject({
+      status: "completed",
+    });
+    expect(server.state).toMatchObject({ asked: 1, syncs: 1 });
+  });
+
+  it.each([
+    ["a restart cut off days ago", { status: "processing" }],
+    [
+      "an earlier version gave up",
+      { status: "failed", attempts: 5, nextRetryAt: null },
+    ],
+  ] as [string, EventFields][])(
+    "one that %s is applied",
+    async (_how, fields) => {
+      const server = buildServer();
+      await db.update(plaidItems).set(NEEDS_SIGN_IN);
+      await receive("LOGIN_REPAIRED", { ...longAgo, ...fields });
+
+      await server.runAll();
+
+      expect(await bank()).toMatchObject({
+        ...HEALTHY,
+        transactionsCursor: "1",
+      });
+      expect(server.state).toMatchObject({ asked: 1, syncs: 1 });
+    },
+  );
+
+  // A sync is refused only for ITEM_LOGIN_REQUIRED, so it would not show the other.
+  it.each(["ITEM_LOGIN_REQUIRED", "ITEM_LOCKED"])(
+    "lets the later news go first, and does not undo its error: %s",
+    async (bankError) => {
+      const server = buildServer();
+      await db.update(plaidItems).set(NEEDS_SIGN_IN);
+      await receive("LOGIN_REPAIRED");
+      await server.runInOutage(6);
+      await receive("ERROR");
+      server.state.bankError = bankError;
+
+      // Both are due, and a bank has one turn in a run.
+      await passWaits();
+      await server.run();
+      expect(await event("ERROR")).toMatchObject({ status: "completed" });
+      expect(await event("LOGIN_REPAIRED")).toMatchObject({ status: "failed" });
+
+      await server.runAll();
+      expect(await event("LOGIN_REPAIRED")).toMatchObject({
+        status: "completed",
+      });
+      expect(await bank()).toMatchObject({
+        status: "requires_reauth",
+        errorCode: bankError,
+      });
+      // Nor was it set back for the time of a sync.
+      expect(server.state).toMatchObject({ asked: 2, syncs: 0 });
+    },
+  );
+
+  it.each([
+    ["stopped", "the error", "LOGIN_REPAIRED"],
+    ["stopped", "the repair", "ERROR"],
+    // That one is the error's, whose healthy answer can be too early (763).
+    ["active", "the error", "LOGIN_REPAIRED"],
+    ["active", "the repair", "ERROR"],
+  ])(
+    "is followed by one sync when its error waits too: %s bank, %s is due first",
+    async (was, _first, second) => {
+      const server = buildServer();
+      if (was === "stopped") await db.update(plaidItems).set(NEEDS_SIGN_IN);
+      await receive("ERROR");
+      await receive("LOGIN_REPAIRED");
+      await server.runInOutage(12);
+
+      await passWaits();
+      await db
+        .update(plaidWebhookEvents)
+        .set({ nextRetryAt: ago(-60 * MINUTE) })
+        .where(eq(plaidWebhookEvents.id, `event-${second}`));
+      await server.run();
+      expect(await bank()).toMatchObject(HEALTHY);
+
+      await server.runAll();
+      for (const code of ["ERROR", "LOGIN_REPAIRED"])
+        expect(await event(code)).toMatchObject({ status: "completed" });
+      expect(await bank()).toMatchObject(HEALTHY);
+      expect(server.state.syncs).toBe(1);
+    },
+  );
+
+  it("leaves an error that comes in while Plaid answers", async () => {
+    const server = buildServer();
+    await db.update(plaidItems).set(NEEDS_SIGN_IN);
+    await receive("LOGIN_REPAIRED");
+    await server.runInOutage(6);
+    server.state.whileAsked = () => {
+      server.state.whileAsked = undefined;
+      server.state.bankError = "ITEM_LOCKED";
+      return receive("ERROR");
+    };
+
+    await server.runAll();
+
+    expect(await bank()).toMatchObject({
+      status: "requires_reauth",
+      errorCode: "ITEM_LOCKED",
+    });
+  });
+
+  it("changes nothing when the user signs in meanwhile", async () => {
+    const server = buildServer();
+    await db.update(plaidItems).set(NEEDS_SIGN_IN);
+    await receive("LOGIN_REPAIRED");
+    await server.runInOutage(6);
+    await server.refresh();
+    await server.reconcile();
+    expect(server.state.syncs).toBe(1);
+
+    await server.runAll();
+
+    expect(await event("LOGIN_REPAIRED")).toMatchObject({
+      status: "completed",
+    });
+    expect(await bank()).toMatchObject(HEALTHY);
+    expect(server.state.syncs).toBe(1);
+  });
+
+  it("changes nothing while Plaid cannot be asked, and is tried again", async () => {
+    const server = buildServer();
+    await db.update(plaidItems).set(NEEDS_SIGN_IN);
+    await receive("LOGIN_REPAIRED");
+    await server.runInOutage(6);
+    server.state.plaidDown = refusal("API_ERROR", "INTERNAL_SERVER_ERROR", 500);
+
+    await server.runAll();
+    expect(await event("LOGIN_REPAIRED")).toMatchObject({ status: "failed" });
+    expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
+
+    server.state.plaidDown = undefined;
+    await server.runAll();
+    expect(await bank()).toMatchObject(HEALTHY);
+    expect(server.state.syncs).toBe(1);
+  });
+
+  it("brings back the warning that the error had hidden", async () => {
+    const server = buildServer();
+    await receive("PENDING_DISCONNECT", endsIn(5 * DAY));
+    await server.run();
+    server.state.bankError = "ITEM_LOGIN_REQUIRED";
+    await receive("ERROR");
+    await server.run();
+    server.state.bankError = null;
+    await receive("LOGIN_REPAIRED");
+    await server.runInOutage(6);
+    expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
+
+    await server.runAll();
+
+    expect(await bank()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+    });
+    expect(server.state.syncs).toBe(1);
+  });
+
+  it.each([
+    ["has outlived its day", null, HEALTHY],
+    ["has ended", "ITEM_LOGIN_REQUIRED", NEEDS_SIGN_IN],
+  ])(
+    "takes a warning whose day is past from a bank only when Plaid says that it works: it %s",
+    async (_how, bankError, expected) => {
+      const server = buildServer();
+      await receive("LOGIN_REPAIRED");
+      await server.runInOutage(6);
+      await receive("PENDING_DISCONNECT", endsIn(-MINUTE));
+      await passWaits();
+      await server.run();
+      expect(await bank()).toMatchObject({ errorCode: "PENDING_DISCONNECT" });
+      server.state.bankError = bankError;
+
+      await server.runAll();
+
+      expect(await bank()).toMatchObject(expected);
+      // It was active before, so nothing was missed.
+      expect(server.state.syncs).toBe(0);
+    },
+  );
+});
+
 // That sync is also what shows that an old word of a repair was wrong.
 it("the sync of a repaired bank outlasts an outage, however long", async () => {
   const server = buildServer();

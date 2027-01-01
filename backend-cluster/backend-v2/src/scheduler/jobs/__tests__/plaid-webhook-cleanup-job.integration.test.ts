@@ -140,7 +140,7 @@ it("keeps what is not over, however old", async () => {
   expect(await kept()).toHaveLength(4);
 });
 
-it.each(["ERROR", "ITEM_LOGIN_REQUIRED", "BANK_REPAIRED"])(
+it.each(["ERROR", "ITEM_LOGIN_REQUIRED", "LOGIN_REPAIRED", "BANK_REPAIRED"])(
   "keeps %s until it is applied, however often it failed",
   async (webhookCode) => {
     const old = ago(20 * DAY);
@@ -164,7 +164,7 @@ it.each(["ERROR", "ITEM_LOGIN_REQUIRED", "BANK_REPAIRED"])(
 it("removes one that a restart cut off and that is too old to be taken up", async () => {
   await store("cut-off", ago(29 * DAY), {
     webhookType: "ITEM",
-    webhookCode: "LOGIN_REPAIRED",
+    webhookCode: "PENDING_DISCONNECT",
     status: "processing",
   });
   // The processor gives it up at its next run, and it is kept from then on.

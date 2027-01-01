@@ -7,6 +7,7 @@ import { PlaidWebhookEventPostgresModel } from "../data/plaid-webhook-event-mode
 import {
   ACCESS_REVOKED,
   BANK_REPAIRED,
+  LOGIN_REPAIRED,
 } from "../data/plaid-webhook-event-model/types";
 import type {
   CreatePlaidWebhookEventInput,
@@ -34,7 +35,11 @@ import {
   itemWarningUpdate,
   updateBankWarning,
 } from "../utils/bank-warning";
-import { keepBankActive, markBankRepaired } from "../utils/mark-bank-repaired";
+import {
+  keepBankActive,
+  markBankRepaired,
+  supersedeOlderNews,
+} from "../utils/mark-bank-repaired";
 import { processWebhookEvent } from "./process-webhook-event";
 import {
   BankLinkUnreadableError,
@@ -50,8 +55,13 @@ const webhookLogger = logger.child({ module: "plaid-webhook-service" });
  */
 const RECONNECT_WAIT_MS = 15 * 1000;
 
+type StoredWebhook = PlaidWebhookRequest & {
+  /** It has used its attempts, so later news may have been applied before it. */
+  isLate?: boolean;
+};
+
 export interface IPlaidWebhookService {
-  handleEvent(event: PlaidWebhookRequest): Promise<void>;
+  handleEvent(event: StoredWebhook): Promise<void>;
   syncRepairedBank(itemId: string): Promise<void>;
   recordEvent(
     input: CreatePlaidWebhookEventInput,
@@ -169,7 +179,7 @@ export class PlaidWebhookService implements IPlaidWebhookService {
     });
   }
 
-  async handleEvent(event: PlaidWebhookRequest): Promise<void> {
+  async handleEvent(event: StoredWebhook): Promise<void> {
     const { webhook_type, webhook_code, item_id } = event;
 
     webhookLogger.info("Processing Plaid webhook event", {
@@ -258,21 +268,17 @@ export class PlaidWebhookService implements IPlaidWebhookService {
   }
 
   /**
-   * Apply Plaid's word that a bank has an error, by what Plaid says of the bank
-   * now. It carries no time, and Plaid repeats a delivery for up to 24 hours, so a
-   * repair can have come in before it (w31-routine/763).
+   * Ask Plaid how a bank is now, and save the error when it names one. Answers
+   * whether the bank works.
    */
-  private async checkReportedError(item: PlaidItem): Promise<void> {
+  private async checkBank(item: PlaidItem): Promise<boolean> {
     const error = await this.plaidSyncService.getBankError(item);
-    webhookLogger.warn("Item error reported", {
+    webhookLogger.warn("Item checked with Plaid", {
       item_id: item.itemId,
       // Null when Plaid finds none now
       error,
     });
-    if (!error) {
-      await keepBankActive({ models: this.models, db: this.db }, item);
-      return;
-    }
+    if (!error) return true;
     await this.models.plaidItem.updateForBinding(
       this.db,
       item.id,
@@ -284,10 +290,28 @@ export class PlaidWebhookService implements IPlaidWebhookService {
       },
       itemErrorUpdate(error),
     );
+    return false;
   }
 
-  private async handleItemWebhook(event: PlaidWebhookRequest): Promise<void> {
-    const { webhook_code, item_id } = event;
+  /**
+   * Apply Plaid's word that a bank works again. It is taken as it comes, but for
+   * one that is late: newer news may have been applied before it, so Plaid is asked
+   * first (w31-routine/770). Its answer also settles the errors that still wait, or
+   * each would be followed by a sync of its own.
+   */
+  private async applyRepair(item: PlaidItem, isLate: boolean): Promise<void> {
+    if (isLate) {
+      const askedAt = new Date();
+      if (!(await this.checkBank(item))) return;
+      // A bank that is active gets no sync here, so an error keeps its own.
+      if (item.status !== "active")
+        await supersedeOlderNews(this.db, item, { askedAt, renewed: false });
+    }
+    await markBankRepaired({ models: this.models, db: this.db }, item);
+  }
+
+  private async handleItemWebhook(event: StoredWebhook): Promise<void> {
+    const { webhook_code, item_id, isLate = false } = event;
 
     const item = await this.models.plaidItem.getByItemId(this.db, item_id);
     if (!item) {
@@ -299,9 +323,12 @@ export class PlaidWebhookService implements IPlaidWebhookService {
     const itemDbId = item.id;
 
     switch (webhook_code) {
+      // Neither carries a time, and Plaid repeats a delivery for up to 24 hours,
+      // so a repair can have come in before it (w31-routine/763).
       case "ERROR":
       case "ITEM_LOGIN_REQUIRED":
-        await this.checkReportedError(item);
+        if (await this.checkBank(item))
+          await keepBankActive({ models: this.models, db: this.db }, item);
         break;
 
       // Plaid answers for seven more days: the bank goes on syncing, and a
@@ -329,11 +356,10 @@ export class PlaidWebhookService implements IPlaidWebhookService {
         break;
       }
 
-      case "LOGIN_REPAIRED": {
-        webhookLogger.info("Item login repaired", { item_id });
-        await markBankRepaired({ models: this.models, db: this.db }, item);
+      case LOGIN_REPAIRED:
+        webhookLogger.info("Item login repaired", { item_id, isLate });
+        await this.applyRepair(item, isLate);
         break;
-      }
 
       // Item-level: the user revoked access to the whole Item, so the entire
       // connection goes. Do NOT merge USER_ACCOUNT_REVOKED into this branch —

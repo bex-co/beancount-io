@@ -44,6 +44,7 @@ export async function processWebhookEvent(
           webhook_code: event.webhookCode,
           item_id: event.itemId,
           rawBody: event.rawBody,
+          isLate: event.attempts >= event.maxAttempts,
         }),
       EVENT_WAIT_MS,
       `Not done within ${EVENT_WAIT_MS / 1000} s`,

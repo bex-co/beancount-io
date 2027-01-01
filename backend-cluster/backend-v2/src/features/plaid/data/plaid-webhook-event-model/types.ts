@@ -28,8 +28,9 @@ export interface CreatePlaidWebhookEventInput {
  * | --------------------------------------- | -------------- | ------------- | ----------------------- | ----------------- |
  * | Access taken away (ACCESS_REVOKED)      | nothing        | until applied | tried, however old      | 3 days            |
  * | The bank has an error (BANK_ERRORS)     | the older news | until applied | tried, however old      | 3 days            |
+ * | The bank is repaired (LOGIN_REPAIRED)   | the older news | until applied | tried, however old      | 3 days            |
  * | When its access ends (ACCESS_NEWS)      | the older news | five times    | tried for a day         | 14 days           |
- * | Other news (LOGIN_REPAIRED and so on)   | the older news | five times    | tried for a day         | 3 days            |
+ * | Other news about the bank               | the older news | five times    | tried for a day         | 3 days            |
  * | The sync after a repair (BANK_REPAIRED) | nothing        | until applied | tried, however old      | 3 days            |
  * | New transactions                        | nothing        | five times    | tried, however old      | 3 days            |
  *
@@ -41,6 +42,9 @@ export interface CreatePlaidWebhookEventInput {
  *   its bank goes on, and in a run its turn comes after everyone else's. It is
  *   then given up, or tried until applied. Some can never be applied, as when the
  *   user is no longer an administrator of the ledger: they are tried once a day.
+ * - Later news may have been applied before such an event. So every attempt at a
+ *   bank's error, and each at a repair after its fifth, asks Plaid how the bank is
+ *   now and goes by the answer.
  * - What was given up is kept for 14 days after its last attempt. What is tried
  *   until applied stays until it is, or until its bank is removed.
  */
@@ -75,12 +79,20 @@ export const ACCESS_REVOKED = [
 export const BANK_ERRORS = ["ERROR", "ITEM_LOGIN_REQUIRED"] as const;
 
 /**
+ * Plaid's word that a bank works again, after a sign-in outside this app's window.
+ * Plaid sends it once, and a bank whose repair was given up would ask its user for
+ * a sign-in that it does not need, and refuse to sync until then (w31-routine/770).
+ */
+export const LOGIN_REPAIRED = "LOGIN_REPAIRED";
+
+/**
  * The events that are never given up. The sync of a repaired bank is one because
  * it shows whether the bank works: word of a repair can be an old one too.
  */
 export const TRIED_UNTIL_APPLIED: readonly string[] = [
   ...ACCESS_REVOKED,
   ...BANK_ERRORS,
+  LOGIN_REPAIRED,
   BANK_REPAIRED.webhookCode,
 ];
 
