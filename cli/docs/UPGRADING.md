@@ -5,6 +5,17 @@ skip versions, read every section after the one you have (`bea --version`).
 Everything else that changed is in the
 [release notes](https://github.com/bex-co/beancount-io/releases).
 
+## Next release
+
+- **Same-day trades from a Python importer that lists the newest row first.** bea
+  0.6.0 and earlier wrote a sale above the purchase of the same day. A day trade
+  was then booked as a short, and its gain is missing from
+  `bea report capital-gains`. New imports are written in the right order. In the
+  entries you already have, move the purchase above the sale. Where such an
+  import was refused and you recorded an opening lot as the message said, the
+  account has those shares twice: delete that opening entry, then move the
+  purchase or vest above the sale.
+
 ## 0.6.0
 
 - **`bea ask` is gone,** with its `ask` extra. Use `bea query` and `bea report`

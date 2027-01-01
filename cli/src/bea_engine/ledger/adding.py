@@ -16,6 +16,7 @@ date arithmetic, and the messages a person reads.
 from __future__ import annotations
 
 import contextlib
+import copy
 import datetime
 import functools
 import itertools
@@ -39,7 +40,7 @@ from collections.abc import (
 from dataclasses import dataclass, replace
 from decimal import Decimal, InvalidOperation
 from pathlib import Path
-from typing import Any, NamedTuple, NoReturn, cast
+from typing import Any, NamedTuple, NoReturn, Protocol, cast
 
 from bea_engine import protocol
 from bea_engine.amounts import (
@@ -5065,19 +5066,44 @@ class _LotsNamed:
         that sale then closes, as a transfer ahead of the purchase opens a
         short. Beancount takes either.
         """
-        from beancount.core.data import Transaction
-
         if not self._closing:
             return frozenset()
+        early: dict[tuple[Any, ...], set[int]] = {}
+        crossed: set[int] = set()
+        for at, date, key, lot, units, there in self._traded(order, texts, {key for _, key, _ in self._closing}):
+            if there * units < 0:
+                crossed |= early.get((key, lot, date), set())
+            elif at is not None and (at, key, units < 0) in self._closing:
+                early.setdefault((key, lot, date), set()).add(at)
+        return frozenset(crossed)
+
+    def shorts(self, order: Sequence[int], texts: Sequence[str]) -> frozenset[int]:
+        """The rows that open a short: they give units up in the order loaded last that their account does not hold, or
+        another row says that it covers or moves what they sold (w1/800).
+
+        Where neither says so, as with a vest and the shares withheld from it,
+        the order alone tells (`_short_legs`), and the order is what is asked.
+        """
+        legs, short = self._trades
+        traded = self._traded(order, texts, self._moves.keys())
+        opening = {at for at, _, _, _, units, there in traded if at is not None and units < 0 and there <= 0}
+        sold = [(row, leg) for row, leg in legs if leg in short and leg.units < 0]
+        covers = [leg for _, leg in legs if leg in short and leg.units > 0]
+        return frozenset(opening | {row for row, leg in sold if any(_says_covered(leg, by) for by in covers)})
+
+    def _traded(
+        self, order: Sequence[int], texts: Sequence[str], keys: Collection[tuple[str, str]]
+    ) -> Iterator[tuple[int | None, datetime.date, tuple[str, str], tuple[Any, ...], Decimal, Decimal]]:
+        """What each entry of the last load moves of each lot of these accounts and commodities, and how much was there:
+        its row, its date, the account and commodity, the lot, the units, those there."""
+        from beancount.core.data import Transaction
+
         starts: dict[int, int] = {}
         line = self._start
         for row, text in zip(order, texts, strict=True):
             starts[line] = row
             line += text.rstrip().count("\n") + 2
-        keys = {key for _, key, _ in self._closing}
         held: dict[tuple[Any, ...], Decimal] = {}
-        early: dict[tuple[Any, ...], set[int]] = {}
-        crossed: set[int] = set()
         for entry in self._load[0]:
             if not isinstance(entry, Transaction):
                 continue
@@ -5086,24 +5112,25 @@ class _LotsNamed:
                 for lot, units in lots.items() if key in keys else ():
                     there = held.get((key, lot), Decimal(0))
                     held[key, lot] = there + units
-                    if there * units < 0:
-                        crossed |= early.get((key, lot, entry.date), set())
-                    elif at is not None and (at, key, units < 0) in self._closing:
-                        early.setdefault((key, lot, entry.date), set()).add(at)
-        return frozenset(crossed)
+                    yield at, entry.date, key, lot, units, there
 
     @functools.cached_property
     def _closing(self) -> set[tuple[int, tuple[str, str], bool]]:
         """The rows that say they close a lot, by its account and commodity and whether they give units up."""
+        legs, short = self._trades
+        return {
+            (row, leg.key, leg.units < 0)
+            for row, leg in legs
+            if (leg.units > 0 if leg in short else leg.units < 0 and (leg.closes or leg.moved))
+        }
+
+    @functools.cached_property
+    def _trades(self) -> tuple[list[tuple[int, _CostLeg]], set[_CostLeg]]:
+        """The rows' postings at cost, each with its row, and those of them that open or cover a short."""
         rows = list(self._rows.items())
         days, before = _cost_legs(rows, self._load[2]), _held_before_the_day(rows, self._net)
         short = _short_legs(days, before, backwards=_goes_back(rows))
-        return {
-            (rows[leg.at[0]][0], leg.key, leg.units < 0)
-            for legs in days.values()
-            for leg in legs
-            if (leg.units > 0 if leg in short else leg.units < 0 and (leg.closes or leg.moved))
-        }
+        return [(rows[leg.at[0]][0], leg) for legs in days.values() for leg in legs], short
 
     def _of_batch(self, entry: Any) -> bool:
         """Whether an entry of the last load is a row of the batch."""
@@ -5543,6 +5570,11 @@ def _short_legs_of_day(
     return short
 
 
+def _says_covered(sold: _CostLeg, by: _CostLeg) -> bool:
+    """Whether a posting that takes units in says more than the sale does that it closes what was sold, or moves it."""
+    return by.key == sold.key and (by.moved or by.closes > sold.closes) and lot_specs._lot_matches(by.lot, sold.lot)
+
+
 def _refused_in_any_order(directive: Any, kinds: list[str]) -> bool:
     """Whether a row's errors hold wherever it books.
 
@@ -5604,12 +5636,7 @@ def _built_booking_order(
         if posting.cost is not None
     }
     watched = {index for index, row in rows if any(leg.account in traded for leg in row.postings)}
-    # Where an account has lots in two currencies, a cost that names none is read by all that it holds (w1/698).
-    currencies: dict[str, set[str]] = {}
-    for posting in (leg for entry in [*held, *(row for _, row in rows)] for leg in getattr(entry, "postings", ())):
-        if posting.cost is not None and (named := posting.cost.currency or getattr(posting.price, "currency", None)):
-            currencies.setdefault(posting.account, set()).add(named)
-    mixed = {account for account, named in currencies.items() if len(named) > 1}
+    mixed = _costed_in_two_currencies([*held, *(row for _, row in rows)])
     places = {index: place for place, (index, _) in enumerate(rows)}
 
     booked: set[tuple[int, ...]] = set()
@@ -5662,6 +5689,17 @@ def _built_booking_order(
             merged.append((moved if places[moved[0][0]] < places[others[0][0]] else others).pop(0))
         rows = [*before, *merged, *moved, *others, *rows[end:]]
     return rows
+
+
+def _costed_in_two_currencies(entries: Iterable[Any]) -> set[str]:
+    """The accounts with lots in two currencies: a cost that names none is read there by all that is held (w1/698)."""
+    currencies: dict[str, set[str]] = {}
+    for posting in (leg for entry in entries for leg in getattr(entry, "postings", ())):
+        if posting.cost is not None:
+            named = posting.cost.currency or getattr(posting.price, "currency", None)
+            if isinstance(named, str):  # not what a posting that did not book leaves open
+                currencies.setdefault(posting.account, set()).add(named)
+    return {account for account, named in currencies.items() if len(named) > 1}
 
 
 def _related(day: list[tuple[int, Any]], stuck: int, mixed: Collection[str]) -> set[int]:
@@ -6118,6 +6156,552 @@ class _Trials:
         if isinstance(error, refusals.CandidateRejected):
             self._told |= {told.row: told for told in error.told}
         return error, booked
+
+
+class ImportLoad(Protocol):
+    """The ledger loaded with the rows of an import in one order, and what it refuses them for."""
+
+    @property
+    def error(self) -> protocol.LedgerError | None: ...
+    @property
+    def entries(self) -> list[Any]: ...
+    @property
+    def staged(self) -> Mapping[Path, Path]: ...
+    @property
+    def options(self) -> Mapping[str, Any]: ...
+
+
+class ImportOrder(NamedTuple):
+    """The order to write the rows of an import in, by their places in the file."""
+
+    rows: list[int]
+    #: The rows of each day that are put in another order than the file's, in that order.
+    moved: list[list[int]]
+    #: The rows of each day that book in several orders, with other lots in each: the file has to say which it is.
+    unsure: list[list[int]]
+
+
+#: How often the rows of an import are put in order: a day can show only once an earlier one is right.
+_ROUNDS_FOR_AN_IMPORT = 3
+#: How many rows are booked to find the orders of the days of an import, how many for one day, and how many rows a day
+#: has at most whose orders are tried.
+_ROWS_BOOKED = 8000
+_ROWS_BOOKED_FOR_A_DAY = 1500
+_ROWS_OF_A_DAY = 100
+
+
+def import_order(
+    file: Path,
+    texts: list[str],
+    load: Callable[[Sequence[int]], ImportLoad],
+    *,
+    seeded: bytes,
+    into: Path | None,
+) -> ImportOrder:
+    """The order in which an import writes its rows: the file's, unless a sale stands above what it sells (w1/800).
+
+    Beancount books the rows of one date as they stand, and a broker lists the
+    newest first. So a vest with the sale for its tax was refused, and a day
+    trade was booked as a short that its purchase covered, with the gain in no
+    report. Any other file is written as it is, and `load` is asked once.
+
+    `add transactions` takes an order that books (`_booking_order`). Two of
+    them can sell other lots, and nobody reads each row of an import. So each
+    day of such a file has to have only one: whichever way all of its rows
+    book, they take the same lots. Where a day has more, no other day tells
+    which it is: a file can list sales above purchases without any order.
+    """
+    listed = list(range(len(texts)))
+    typed = _typed_trades(texts)
+    if len({entry.date for entry in typed.values()}) == len(typed):
+        return ImportOrder(listed, [], [])
+    days = _TradingDays(file, texts, typed, load, seeded=seeded, into=into)
+    if not days.groups or not days.in_trouble():
+        return ImportOrder(listed, [], [])
+
+    # A refused row is missing from what the days are booked on: an order counts once the load of it gives it again.
+    tried = [listed]
+    while True:
+        order = tried[-1]
+        found, unsure = days.settled(order)
+        if found == order or len(tried) > _ROUNDS_FOR_AN_IMPORT:
+            break
+        tried.append(found)
+    books = found == order and load(order).error is None
+    if books and not unsure and not days.shorted(order):
+        return ImportOrder(order, days.moved(order), [])
+    if load(listed).error is None:
+        order = order if books else listed
+        return ImportOrder(order, days.moved(order), unsure)
+    # Nothing is written. A row that is wrong in every order is told so in one that names no other row than the file's.
+    order = listed
+    for other in [*tried, days.turned()]:
+        if load(other).error is not None and days.refused(other) < days.refused(order):
+            order = other
+    return ImportOrder(order, days.moved(order), unsure)
+
+
+def _typed_trades(texts: Sequence[str]) -> dict[int, Any]:
+    """The transactions among these texts that move units at cost, by position, as they are typed: not booked."""
+    from beancount.core.data import Transaction
+    from beancount.parser import parser
+
+    starts: dict[int, int] = {}
+    lines: list[str] = []
+    for position, text in enumerate(texts):
+        if "{" in text:
+            starts[len(lines) + 1] = position
+            lines += [*text.rstrip().split("\n"), ""]
+    if not starts:
+        return {}
+    entries, _, _ = parser.parse_string("\n".join(lines))
+    trades = {
+        starts[entry.meta["lineno"]]: entry
+        for entry in entries
+        if isinstance(entry, Transaction) and any(leg.cost is not None for leg in entry.postings)
+    }
+    return dict(sorted(trades.items()))
+
+
+def _as_row(entry: Any) -> Any:
+    """A transaction as it is typed, as the row of a batch that says the same."""
+    from bea_engine.ledger.models import Cost, Posting, PostingPrice, TransactionDirective, Units
+
+    def told(of: Any, part: str) -> Any:
+        found = getattr(of, part, None)
+        return found if isinstance(found, Decimal | str | datetime.date) else None
+
+    def posting(leg: Any) -> Any:
+        units, cost, price = leg.units, leg.cost, leg.price
+        return Posting.model_construct(
+            account=leg.account,
+            units=Units.model_construct(number=told(units, "number"), currency=told(units, "currency"))
+            if told(units, "currency")
+            else None,
+            cost=Cost.model_construct(
+                number=told(cost, "number_per"),
+                number_total=told(cost, "number_total"),
+                currency=told(cost, "currency"),
+                date=told(cost, "date"),
+                label=told(cost, "label"),
+            )
+            if cost is not None
+            else None,
+            price=PostingPrice.model_construct(number=told(price, "number"), currency=told(price, "currency"))
+            if told(price, "number") is not None
+            else None,
+        )
+
+    return TransactionDirective.model_construct(date=entry.date, postings=[posting(leg) for leg in entry.postings])
+
+
+class _TradingDays:
+    """The rows of an import that trade the same lots on one day, and how they book in an order of all rows (w1/800).
+
+    A day here is the rows of one date that share a commodity: what the others
+    of the date do, no lot of these depends on.
+    """
+
+    def __init__(
+        self,
+        file: Path,
+        texts: list[str],
+        typed: Mapping[int, Any],
+        load: Callable[[Sequence[int]], ImportLoad],
+        *,
+        seeded: bytes,
+        into: Path | None,
+    ) -> None:
+        self._file, self._into, self._seeded = file, into, seeded
+        self._texts, self._typed, self._load = texts, typed, load
+        self._listed = list(range(len(texts)))
+        self._rows = {position: _as_row(entry) for position, entry in typed.items()}
+        self._start = write.appended_spans(seeded, [""])[0][0]
+        self._lots = _LotsNamed(self._rows.items(), write.destination(file, into).resolve(), self._start)
+        self._crossed: dict[tuple[int, ...], frozenset[int]] = {}
+
+    @functools.cached_property
+    def groups(self) -> list[list[int]]:
+        """The rows of each day that can book in another way elsewhere in it, as the file lists them."""
+        dates: dict[datetime.date, list[tuple[int, Any]]] = {}
+        for position, row in self._rows.items():
+            dates.setdefault(row.date, []).append((position, row))
+        shared = [day for day in dates.values() if self._depends(day)]
+        if not shared:
+            return []
+        mixed = _costed_in_two_currencies([*self._load(self._listed).entries, *self._rows.values()])
+        groups = []
+        for left in shared:
+            while left:
+                related = _related(left, left[0][0], mixed)
+                if self._depends([row for row in left if row[0] in related]):
+                    groups.append(sorted(related))
+                left = [row for row in left if row[0] not in related]
+        return groups
+
+    def _depends(self, day: Sequence[tuple[int, Any]]) -> bool:
+        """Whether the order of these rows of a date can decide on a lot: that one of them takes, or a later one."""
+        if len(day) > 1 and any(_takes_a_lot(row) for _, row in day):
+            return True
+        moved = [key for _, row in day for key in {(leg.account, leg.units.currency) for leg in _at_cost(row)}]
+        return any(moved.count(key) > 1 for key in self._open_after(day))
+
+    @functools.cached_property
+    def _open(self) -> dict[tuple[str, str], datetime.date]:
+        """The last date on which a row leaves open which lot it takes, for each account and commodity."""
+        last: dict[tuple[str, str], datetime.date] = {}
+        for row in self._rows.values():
+            for leg in _at_cost(row):
+                if lot_specs._cost_terms(leg.cost, leg.units)[0] is None:
+                    key = leg.account, leg.units.currency
+                    last[key] = max(last.get(key, row.date), row.date)
+        return last
+
+    def _open_after(self, day: Sequence[tuple[int, Any]]) -> set[tuple[str, str]]:
+        """The accounts and commodities of these rows from which a row of a later date takes any lot."""
+        moved = {(leg.account, leg.units.currency) for _, row in day for leg in _at_cost(row)}
+        return {key for key in moved if key in self._open and self._open[key] > day[0][1].date}
+
+    def moved(self, order: Sequence[int]) -> list[list[int]]:
+        """The days whose rows are not in the order of the file, each as `order` has it."""
+        places = {position: place for place, position in enumerate(order)}
+        days = [sorted(day, key=places.__getitem__) for day in self.groups]
+        return [day for day in days if day != sorted(day)]
+
+    def turned(self) -> list[int]:
+        """The order of the file with the rows of each day the other way round, in the places that they have."""
+        return self._placed(self._listed, [day[::-1] for day in self.groups])
+
+    @staticmethod
+    def _placed(order: Sequence[int], days: Iterable[Sequence[int]]) -> list[int]:
+        """`order` with the rows of each of these days in the order given, in the places that they have."""
+        rows = {row: next_ for day in days for next_ in [iter(day)] for row in day}
+        return [next(rows[row]) if row in rows else row for row in order]
+
+    def crossed(self, order: Sequence[int]) -> frozenset[int]:
+        """The rows that open a lot that they should close (`_LotsNamed.crossed`)."""
+        if (key := tuple(order)) not in self._crossed:
+            loaded = self._load(order)
+            self._lots.loaded(loaded.entries, loaded.staged, loaded.options)
+            self._crossed[key] = self._lots.crossed(order, [self._texts[position] for position in order])
+        return self._crossed[key]
+
+    @functools.cached_property
+    def _shorts(self) -> frozenset[int]:
+        """The rows that open a short where the file lists them."""
+        loaded = self._load(self._listed)
+        self._lots.loaded(loaded.entries, loaded.staged, loaded.options)
+        return self._lots.shorts(self._listed, self._texts)
+
+    def shorted(self, order: Sequence[int]) -> bool:
+        """Whether one of them books a gain, which then stands in no report of the gains."""
+        options = self._load(order).options
+        return any(_sells_for_a_gain(self._rows[row], options) for row in self.crossed(order))
+
+    def in_trouble(self) -> bool:
+        """Whether the file's order is not taken as it is, for a trade that another order may book."""
+        if self._load(self._listed).error is None:
+            return self.shorted(self._listed)
+        return not self.refused(self._listed).isdisjoint(self._rows)
+
+    def refused(self, order: Sequence[int]) -> set[int]:
+        """The rows that an error names in this order, but for balances and pads: no order moves what is held in all."""
+        error = self._load(order).error
+        if not isinstance(error, refusals.CandidateRejected) or error.preexisting_only:
+            return set()
+        texts = [self._texts[position] for position in order]
+        named, _ = _partitioned_rows(self._file, texts, error, into=self._into)
+        return {order[position] for position, errors in named.items() if not _only_unsettled(error, errors)}
+
+    def settled(self, order: Sequence[int]) -> tuple[list[int], list[list[int]]]:
+        """`order` with each day in the one way that all of its rows book, and the days that book in more.
+
+        These stay as the file lists them. One that books so counts only beside
+        a day that does not: the file may well be right, and refused for a typo.
+        """
+        unsure: list[list[int]] = []
+        stuck = False
+        left = _ROWS_BOOKED
+
+        def only(day: list[int], orders: _DayOrders, held: Mapping[str, Any]) -> list[int] | None:
+            nonlocal left, stuck
+            try:
+                return orders.only(held, most=min(left, _ROWS_BOOKED_FOR_A_DAY))
+            except _SeveralWays:
+                unsure.append(sorted(day))
+                stuck = stuck or orders.after(sorted(day), held) is None
+                return None
+            finally:
+                left = max(left - orders.booked, 0)
+
+        found = self._placed(order, [*self._day_by_day(order, only), *unsure])
+        return found, unsure if stuck or self.moved(found) else []
+
+    def _day_by_day(
+        self,
+        order: Sequence[int],
+        placed: Callable[[list[int], _DayOrders, Mapping[str, Any]], list[int] | None],
+    ) -> list[list[int]]:
+        """What `placed` makes of the rows of each day, given how they book on what the accounts hold ahead of it.
+
+        That is read from the load of `order`, and from what the days before
+        leave there in the order that `placed` gave for them.
+        """
+        from beancount.core.data import Transaction
+        from beancount.core.inventory import Inventory
+        from beancount.core.position import Cost
+
+        shorts, loaded = self._shorts, self._load(order)
+        self._lots.loaded(loaded.entries, loaded.staged, loaded.options)
+        spans = write.appended_spans(self._seeded, [self._texts[position] for position in order])
+        starts = {line: position for position, (line, _) in zip(order, spans, strict=True)}
+        places = {position: place for place, position in enumerate(order)}
+        entries = [entry for entry in loaded.entries if isinstance(entry, Transaction)]
+        methods = self._lots._methods
+        held = {account: Inventory() for account in methods}
+        found: list[list[int]] = []
+        counted: set[int] = set()
+        at = 0
+        for day in sorted(self.groups, key=lambda day: self._rows[day[0]].date):
+            date = self._rows[day[0]].date
+            while at < len(entries) and entries[at].date <= date:
+                entry, own = entries[at], self._lots._of_batch(entries[at])
+                line = entry.meta.get("lineno") or 0
+                if entry.date == date and (own or line >= self._start):
+                    break
+                at += 1
+                for leg in entry.postings if not own or starts.get(line) not in counted else ():
+                    if leg.account in held and isinstance(leg.cost, Cost) and unheld_lots._states_units(leg):
+                        held[leg.account].add_position(leg)
+            rows = sorted(day, key=places.__getitem__)
+            typed = {position: self._typed[position] for position in rows}
+            later = self._open_after([(position, self._rows[position]) for position in rows])
+            orders = _DayOrders(typed, self._lots._closing, shorts, methods, loaded.options, later)
+            if only := placed(rows, orders, held):
+                found.append(only)
+                counted.update(day)
+                held.update(orders.after(only, held) or {})
+        return found
+
+
+def _at_cost(row: Any) -> list[Any]:
+    """The postings of a row that move units at cost."""
+    return [leg for leg in row.postings if leg.cost is not None and leg.units is not None]
+
+
+def _takes_a_lot(row: Any) -> bool:
+    """Whether a row gives units at cost up, or leaves open what those that it takes in cost, as a cover may."""
+    return any(
+        leg.units.number is None or leg.units.number < 0 or lot_specs._cost_terms(leg.cost, leg.units)[0] is None
+        for leg in _at_cost(row)
+    )
+
+
+def _sells_for_a_gain(row: Any, options: Mapping[str, Any]) -> bool:
+    """Whether a row prices units at cost at another rate than their cost, beside an income account for the gain."""
+    income = options.get("name_income", "Income")
+    rates = [
+        (lot_specs._cost_terms(leg.cost, leg.units)[0], leg.price.number)
+        for leg in row.postings
+        if leg.cost is not None and leg.price is not None
+    ]
+    return any(unheld_lots._root(leg.account) == income for leg in row.postings) and any(
+        cost is None or not unheld_lots._same_rate(cost, price) for cost, price in rates
+    )
+
+
+class _SeveralWays(Exception):
+    """The rows of a day book in several orders, and take other lots in each."""
+
+
+class _DayOrders:
+    """The orders in which the rows of one day all book, on what the accounts hold ahead of it (w1/800).
+
+    Each row is booked here by itself, as Beancount does it, so no order costs
+    a load of the ledger. An order in which a row opens the lot that it should
+    close, and a later one closes it, is none of them. Nor is one in which a
+    row opens a short, but for those that do so where the file lists them: a
+    sale of units that nothing brings in books once the account is empty.
+    """
+
+    def __init__(
+        self,
+        rows: Mapping[int, Any],
+        closing: Collection[tuple[int, tuple[str, str], bool]],
+        shorts: Collection[int],
+        methods: Mapping[str, Any],
+        options: Mapping[str, Any],
+        later: Collection[tuple[str, str]],
+    ) -> None:
+        self._rows, self._closing, self._shorts = rows, closing, shorts
+        self._methods, self._options = methods, options
+        #: The accounts and commodities of which a later row takes any lot, and what the first order leaves for it.
+        self._later = later
+        self._left_there: Any = None
+        self.booked = 0
+        self._most = 0
+        #: Rows that trade the same are one: which of them goes first tells nothing.
+        self._alike = {
+            position: (
+                tuple(leg._replace(meta=None) for leg in row.postings),
+                frozenset((key, given) for of, key, given in closing if of == position),
+            )
+            for position, row in rows.items()
+        }
+        self._takes: dict[int, Any] = {}
+        self._rest: dict[Any, list[int] | None] = {}
+
+    def only(self, held: Mapping[str, Any], *, most: int) -> list[int] | None:
+        """The order in which all rows book: the one given, the reverse of it, or the first that does; None without one.
+
+        Raises `_SeveralWays` where another one gives a row other lots, or
+        leaves them otherwise for a later one, and where more than `most` rows
+        would have to be booked to tell.
+
+        Shares withheld for the tax of a vest at its own price read as a short
+        that the vest covers, unless the file runs backwards. Where no order
+        opens that short, as beside an older lot, the vest brought them in.
+        """
+        self._most = most
+        if order := self._first(held):
+            return order
+        sales = {leg for leg in self._closing if leg[2]}
+        if sales == set(self._closing):
+            return None
+        self._closing = sales
+        self._rest.clear()
+        return self._first(held)
+
+    def _first(self, held: Mapping[str, Any]) -> list[int] | None:
+        """The order that `only` gives, for the rows that are taken to close a lot."""
+        listed = list(self._rows)
+        if len(listed) <= _ROWS_OF_A_DAY:
+            with contextlib.suppress(_SearchedEnough):
+                first = self._complete(tuple(listed), held, frozenset())
+                return listed[::-1] if first != listed and self.after(listed[::-1], held) is not None else first
+        # Too many to try them all. Where no row has two lots to choose from, any order that books is the same.
+        if self._later or self._may_choose(held):
+            raise _SeveralWays
+        bought_first = sorted(listed, key=lambda position: _takes_a_lot(_as_row(self._rows[position])))
+        orders = listed, listed[::-1], bought_first
+        return next((order for order in orders if self.after(order, held) is not None), None)
+
+    def after(self, order: Iterable[int], held: Mapping[str, Any]) -> dict[str, Any] | None:
+        """What the accounts hold after the rows in this order, or None where one of them does not book."""
+        opened: frozenset[Any] = frozenset()
+        for position in order:
+            step = self._book(position, held, opened)
+            if step is None:
+                return None
+            held, opened, _ = step
+        return dict(held)
+
+    def _complete(self, left: tuple[int, ...], held: Mapping[str, Any], opened: frozenset[Any]) -> list[int] | None:
+        """The first order of the rows `left` that books on what is `held` after the others."""
+        if not left:
+            there = self._as_taken(held, self._later)
+            self._left_there = self._left_there or there
+            if there != self._left_there:
+                raise _SeveralWays
+            return []
+        state = left, opened, self._as_taken(held)
+        if state in self._rest:
+            return self._rest[state]
+        first: list[int] | None = None
+        tried = set()
+        for position in left:
+            if self._alike[position] in tried:
+                continue
+            tried.add(self._alike[position])
+            if self.booked >= self._most:
+                raise _SearchedEnough
+            step = self._book(position, held, opened)
+            if step is None:
+                continue
+            after, now_opened, took = step
+            others = tuple(other for other in left if other != position)
+            rest = self._complete(others, after, now_opened)
+            if rest is None:
+                continue
+            if self._takes.setdefault(position, took) != took:
+                raise _SeveralWays
+            first = first or [position, *rest]
+        self._rest[state] = first
+        return first
+
+    def _as_taken(self, held: Mapping[str, Any], of: Collection[tuple[str, str]] | None = None) -> tuple[Any, ...]:
+        """The lots held, or those `of` some accounts and commodities, in the order in which each account's method takes
+        them: of one date, as they came in."""
+        from beancount.core.data import Booking
+
+        ranks = {Booking.FIFO: "date", Booking.LIFO: "date", Booking.HIFO: "number"}
+        taken: list[Any] = []
+        for account, method in self._methods.items():
+            lots = [
+                (key, lot.units.number)
+                for key, lot in held[account].items()
+                if lot.cost is not None and (of is None or (account, key[0]) in of)
+            ]
+            if rank := ranks.get(method):
+                taken.append(tuple(sorted(lots, key=lambda lot, rank=rank: getattr(lot[0][1], rank))))  # type: ignore[misc]
+            else:
+                taken.append(frozenset(lots))
+        return tuple(taken)
+
+    def _book(
+        self, position: int, held: Mapping[str, Any], opened: frozenset[Any]
+    ) -> tuple[Mapping[str, Any], frozenset[Any], Any] | None:
+        """What the accounts hold after a row, with the lots that rows opened which should close one, and what it took;
+        None where it does not book, closes such a lot, or opens a short that it does not open in the file."""
+        from beancount.core.inventory import Inventory
+        from beancount.core.position import Cost
+        from beancount.parser import booking_full
+
+        self.booked += 1
+        row = self._rows[position]
+        after = {**held, **{leg.account: copy.copy(held.get(leg.account, Inventory())) for leg in row.postings}}
+        booked, errors = booking_full.book([row], self._options, self._methods, after)  # type: ignore[no-untyped-call]
+        if errors or not booked:
+            return None
+        sold = covered = False
+        for key, lots in _lots_moved(booked[0]).items():
+            for lot, units in lots.items():
+                there = held[key[0]].get((key[1], Cost(*lot))) if key[0] in held else None
+                if there is not None and there.units.number * units < 0:
+                    if (key, lot) in opened:
+                        return None
+                    covered = covered or units > 0
+                else:
+                    sold = sold or units < 0
+                    if (position, key, units < 0) in self._closing:
+                        opened |= {(key, lot)}
+        # A split or a move of a short takes the old one back.
+        if sold and not covered and position not in self._shorts:
+            return None
+        return after, opened, tuple(sorted((leg._replace(meta=None) for leg in booked[0].postings), key=str))
+
+    def _may_choose(self, held: Mapping[str, Any]) -> bool:
+        """Whether a row can find two lots that fit what it says, there before the day or brought in on it."""
+        there: dict[tuple[str, str, bool], set[tuple[Any, ...]]] = {}
+        legs = [(row.date, leg) for row in self._rows.values() for leg in _as_row(row).postings if leg.cost is not None]
+        if any(leg.units is None or leg.units.number is None for _, leg in legs):
+            return True
+        for account, lots in held.items():
+            for lot in lots:
+                if lot.cost is not None:
+                    key = account, lot.units.currency, lot.units.number > 0
+                    there.setdefault(key, set()).add(lot_specs._cost_terms(lot.cost, lot.units))
+        for date, leg in legs:
+            key = leg.account, leg.units.currency, leg.units.number > 0
+            there.setdefault(key, set()).add(lot_specs._cost_terms(leg.cost, leg.units, date))
+        return any(
+            sum(
+                lot_specs._lot_matches(lot_specs._cost_terms(leg.cost, leg.units), lot)
+                for lot in there.get((leg.account, leg.units.currency, leg.units.number < 0), ())
+            )
+            > 1
+            for _, leg in legs
+        )
 
 
 def told_apart(

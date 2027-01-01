@@ -1188,6 +1188,26 @@ count them twice, so the row is `invalid` on any account. The reason names the
 pad, the amount it would insert and the following day's date to return. A pad
 that fills any other gap is written.
 
+Return the rows oldest first. Beancount books the transactions of one date in the
+order in which they stand, and many brokers list the newest row first: the sale
+of shares for the tax of a vest then stands above the vest, and a day trade reads
+as a short that its purchase covers, with the gain in no report. bea writes the
+rows as the importer returns them, except where such a file does not book, or
+books a sale with a gain as a short. The rows of that date and commodity are then
+written in the order in which they book, and a note says so: `Some rows are
+written in another order than the file lists them, since a row that gives units up
+has to stand below the one that brings them in: rows 2, 1 of 2026-05-15.` The
+diff shows them as they are written. The table, the row numbers and each
+`import-id` stay those of the file, so the same rows are exact duplicates next
+month, in either order.
+
+This is done only where every order that books gives each sale the same lot. Two
+purchases and a `{}` sale of one day, newest first, can book either way, so the
+import is refused (exit **1**, nothing written) with those rows named: list them
+in the order of trading (`entries.reverse()` in the importer), or name the lot of
+each sale by its cost and date. A file that books as it is listed is written so.
+`bea ingest extract` prints the rows of one date as the importer returns them.
+
 A row that is not a transaction has no payee or source amount, so the preview
 table shows the directive itself: `balance Liabilities:Card 520.00 USD`.
 

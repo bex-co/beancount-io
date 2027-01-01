@@ -857,6 +857,11 @@ def _and(items: Sequence[str]) -> str:
     return items[0] if len(items) == 1 else f"{', '.join(items[:-1])} and {items[-1]}"
 
 
+def typed_cost(cost: Any) -> str:
+    """The cost of a posting, booked or not, as it is typed for a lot of its own day."""
+    return spec_text(cost) if hasattr(cost, "number_per") else lot_specs._lot_spec(cost)
+
+
 def _some(items: Sequence[str]) -> str:
     """The first few of them, and how many more there are."""
     more = len(items) - _LISTED
@@ -904,6 +909,8 @@ class Books:
     fetched: Callable[[Any, Sequence[Any]], sale_forms.Fetched]
     #: The edit an account under AVERAGE booking needs first, which reduces no lot; empty for any other.
     unbooked: Callable[[Any, Any], str]
+    #: What the write brings into the account on the day, below the entry that gives it up (w1/800).
+    below: Callable[..., str]
 
 
 @dataclass(frozen=True)
@@ -1255,6 +1262,8 @@ class NoLot:
     @property
     def advice(self) -> str:
         """Where the commodity is held, the lot named first, and what to write instead."""
+        if below := self.books.below(self.entry, self.legs, named=True):
+            return below
         commodity, date = self.commodity, self.entry.date
         options = self.books.options
         balances = (options.get("name_assets", "Assets"), options.get("name_liabilities", "Liabilities"))
@@ -1277,6 +1286,9 @@ class NoLot:
         arrives = min((entry.date for entry, leg in self._later(self.account) if leg.units.number > 0), default=None)
         if arrives is not None:
             hints.append(f"{self.account} takes {commodity} in only on {arrives}.")
+        below = self.books.below(self.entry, self.legs)
+        if below and not holders:
+            return below
         if not holders:
             hints.append(f"No account holds {commodity} {costed} on {date}. {self._brought_in()}")
         else:
@@ -1295,6 +1307,7 @@ class NoLot:
             and not swapped
             and not self._whole
             and arrives is None
+            and not below
             and self._alone
             and self.books.allows(self.account, commodity)
         ):

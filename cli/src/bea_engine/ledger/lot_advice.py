@@ -30,6 +30,7 @@ from bea_engine.ledger.lot_specs import (
     _exponent,
     _gives_at_filled_cost,
     _left_over,
+    _lot_matches,
     _lots_less,
     _lots_named,
     _lots_taken,
@@ -868,7 +869,8 @@ def no_lot_sale(proposal: Proposal, entry: Any, posting: Any) -> list[str]:
     for that (w1/780).
     """
     commodity = posting.units.currency
-    if not proposal.holding(entry, posting.account, commodity).is_empty():
+    # What the write brings in below the sale is not there for it (w1/800).
+    if not proposal.holding(entry, posting.account, commodity, in_order=True).is_empty():
         return []
     if not _empty_cost(posting) or unheld_lots.brings_back(entry, posting):
         missing = no_lot(proposal, entry, entry, unheld_lots.given_up(entry, posting))
@@ -904,6 +906,105 @@ def no_lot_sale(proposal: Proposal, entry: Any, posting: Any) -> list[str]:
         hints.append(f"No account holds {commodity} {costed} on {entry.date}.")
     hints.append(short_form(proposal, entry, [posting]))
     return [" ".join(hints)]
+
+
+def sold_ahead(proposal: Proposal, metadata: Mapping[str, Any]) -> str:
+    """What to say of an appended transaction that leaves the cost of its sale open and stands above what it sells,
+    in place of Beancount's words on its missing amounts; empty for any other (w1/800)."""
+    entry = proposal.typed_at(metadata)
+    for posting in entry.postings if entry is not None else ():
+        if (
+            _open_cost(posting)
+            and proposal.holding(entry, posting.account, posting.units.currency, in_order=True).is_empty()
+        ):
+            sales = unheld_lots.given_up(entry, posting)
+            if below := stands_below(proposal, entry, sales):
+                return f"{unheld_lots.lead_text(entry, sales, proposal.options)}. {below}"
+    return ""
+
+
+def stands_below(proposal: Proposal, entry: Any, legs: Sequence[Any], *, named: bool = False) -> str:
+    """That what the write brings into the account of `legs` on the day has to stand above the entry that gives it up
+    there, where it stands below; empty where nothing does (w1/800).
+
+    Beancount books one date in the order of its lines, and a broker lists the
+    newest first. Told that no account holds the units, a user recorded them
+    as an opening lot, and had them twice. `named` asks only for the lots that
+    the postings name. What covers a short brings nothing in.
+    """
+    from beancount.core.data import Booking
+
+    account, commodity, options = legs[0].account, legs[0].units.currency, proposal.options
+    # NONE booking takes no cost from a lot for a sale that leaves it open (w1/472).
+    fills = proposal.booking(account) is not Booking.NONE
+    wanted = [terms for leg in legs if (terms := _cost_terms(leg.cost, leg.units))[0] is not None or fills]
+
+    def fits(terms: tuple[Any, ...]) -> bool:
+        return any(_lot_matches(own, terms) for own in wanted)
+
+    unbooked = ((other, leg) for other in proposal.unbooked_entries for leg in other.postings if leg.account == account)
+    matching, others = list[tuple[Any, Any]](), list[tuple[Any, Any]]()
+    for other, leg in [*proposal.lot_postings.get((account, commodity), ()), *unbooked]:
+        if other.date != entry.date or not proposal.own(other) or other.meta["lineno"] <= entry.meta["lineno"]:
+            continue
+        if leg.cost is None or getattr(leg.units, "currency", None) != commodity or unheld_lots._units(leg) <= 0:
+            continue
+        lot = _cost_terms(leg.cost, leg.units, other.date)
+        if lot[0] is None or (leg.price and unheld_lots._books_a_gain(other, _at_cost(leg, lot[0]), options)):
+            continue
+        (matching if fits(lot) else others).append((other, leg))
+    found = sorted(matching or ([] if named else others), key=lambda item: item[0].meta["lineno"])
+    if not found:
+        return ""
+
+    rows = {id(other): called(proposal, other) for other, _ in found}
+    names = unheld_lots._some(list(rows.values()))
+    brought = sum((leg.units.number for _, leg in found), Decimal(0))
+    units = f"{format(brought, 'f')} {commodity}"
+    if not matching:
+        units = unheld_lots._some(
+            [f"{format(leg.units.number, 'f')} {commodity} {unheld_lots.typed_cost(leg.cost)}" for _, leg in found]
+        )
+    brings, has = ("brings", "it has") if len(rows) == 1 else ("bring", "they have")
+    sale = unheld_lots._deed(entry, legs, options)[0]
+    above = f"{names[0].upper()}{names[1:]} {brings} {units} into {account} on the same day: {has} to stand above"
+    if not matching:
+        return f"{above} the {sale}, which has to name {'that lot' if len(found) == 1 else 'one of these lots'}."
+    ahead = _positive_lots(proposal.holding(entry, account, commodity, in_order=True))
+    held = sum((lot.units.number for lot in ahead if fits(_cost_terms(lot.cost, lot.units))), Decimal(0))
+    missing = -sum(leg.units.number for leg in legs) - held - brought
+    correct = f" Even so {format(missing, 'f')} {commodity} are missing: correct the units." if missing > 0 else ""
+    return f"{above} the {sale}.{correct}"
+
+
+def sold_above(proposal: Proposal, entry: Any, commodity: str) -> list[str]:
+    """The sales of the write that stand above a purchase of their day, which Beancount refuses because one above it
+    covers a part of the short that they opened (w1/800). A sale that is refused itself says so."""
+    refused = {_meta_location(error.entry) for error in proposal.errors if isinstance(error, unheld_lots.UnheldLot)}
+    hints = []
+    for account in dict.fromkeys(leg.account for leg in entry.postings if leg.cost is not None):
+        sales: dict[int, tuple[Any, list[Any]]] = {}
+        for other, leg in proposal.lot_postings.get((account, commodity), ()):
+            if (
+                (other.date, proposal.own(other)) == (entry.date, True)
+                and other.meta["lineno"] < entry.meta["lineno"]
+                and _meta_location(other) not in refused
+                and unheld_lots._units(leg) < 0
+                and unheld_lots._books_a_gain(other, leg, proposal.options)
+            ):
+                sales.setdefault(id(other), (other, []))[1].append(leg)
+        for other, legs in sales.values():
+            if below := stands_below(proposal, other, legs, named=True):
+                name = called(proposal, other)
+                hints.append(f"{name[0].upper()}{name[1:]} opened a short of what it sells. {below}")
+    return hints
+
+
+def _at_cost(leg: Any, number: Decimal) -> Any:
+    """A posting with the cost of one of its units stated, whichever way it is typed."""
+    from beancount.core.position import Cost
+
+    return leg._replace(cost=Cost(number, leg.cost.currency, leg.cost.date, leg.cost.label))
 
 
 def short_form(proposal: Proposal, entry: Any, sales: Sequence[Any]) -> str:
@@ -969,6 +1070,7 @@ def no_lot(proposal: Proposal, entry: Any, typed: Any, legs: Sequence[Any], book
         short_form=partial(short_form, proposal),
         fetched=proposal.fetched,
         unbooked=unbooked,
+        below=partial(stands_below, proposal),
     )
     return unheld_lots.NoLot(books, entry, typed, legs, booked)
 

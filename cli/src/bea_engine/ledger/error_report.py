@@ -10,6 +10,7 @@ import difflib
 import shlex
 from collections.abc import Callable, Mapping, Sequence
 from dataclasses import dataclass, field, replace
+from decimal import Decimal
 from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
@@ -64,7 +65,10 @@ from bea_engine.ledger.lot_advice import (
     rounded_purchase,
     rounded_split,
     short_origins,
+    sold_above,
+    sold_ahead,
     sold_for,
+    stands_below,
     taken_back,
     uncosted_origins,
     unfilled_return,
@@ -581,6 +585,19 @@ def _no_position(report: ErrorReport, said: Words) -> None:
     said.hints.extend(origins)
     if (found := _NO_POSITION.search(said.message)) is not None:
         said.hints.extend(uncosted_covers.origins(proposal, error.entry, found["currency"]))
+        _stands_below(report, said, found["currency"])
+
+
+def _stands_below(report: ErrorReport, said: Words, commodity: str) -> None:
+    """The rows of the write that bring in what an entry sells beside other lots, but stand below it (w1/800)."""
+    if said.appended:
+        given: dict[str, list[Any]] = {}
+        for leg in said.error.entry.postings:
+            number = getattr(leg.units, "number", None)
+            if leg.cost is not None and isinstance(number, Decimal) and number < 0 and leg.units.currency == commodity:
+                given.setdefault(leg.account, []).append(leg)
+        found = (stands_below(report.proposal, said.error.entry, legs, named=True) for legs in given.values())
+        said.hints.extend(filter(None, found))
 
 
 def _cost_and_price(report: ErrorReport, said: Words) -> None:
@@ -595,6 +612,9 @@ def _not_enough_lots(report: ErrorReport, said: Words) -> None:
         said.hints.extend(uncosted_origins(report.proposal, said.error.entry, said.message))
         if (found := _NOT_ENOUGH_LOTS.search(said.message)) is not None:
             said.hints.extend(uncosted_covers.origins(report.proposal, said.error.entry, found["currency"]))
+            _stands_below(report, said, found["currency"])
+            if said.appended:
+                said.hints.extend(sold_above(report.proposal, said.error.entry, found["currency"]))
 
 
 def _ambiguous_lots(report: ErrorReport, said: Words) -> None:
@@ -616,9 +636,12 @@ def _left_without_lot(report: ErrorReport, said: Words) -> None:
         and not said.their_own
         and (said.appended or proposal.rewriting is None)
     ):
-        said.hints.extend(
-            unfilled_sale(proposal, said.metadata) if said.appended else lost_lot(proposal, said.metadata)
-        )
+        if said.appended and (ahead := sold_ahead(proposal, said.metadata)):
+            said.message = said.message.replace(said.error.message, ahead)
+        else:
+            said.hints.extend(
+                unfilled_sale(proposal, said.metadata) if said.appended else lost_lot(proposal, said.metadata)
+            )
     if said.appended or not _UNBOOKED.search(said.message):
         return
     if (update := proposal.rewriting) is not None and (lot_advice := update.advice(said.metadata)) is not None:

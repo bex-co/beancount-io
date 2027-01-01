@@ -24,7 +24,7 @@ import unicodedata
 from collections import Counter, deque
 from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextvars import ContextVar
-from dataclasses import dataclass, replace
+from dataclasses import dataclass, field, replace
 from decimal import Context, Decimal, InvalidOperation
 from pathlib import Path
 from types import MappingProxyType
@@ -1412,8 +1412,9 @@ def answer(
             else:
                 row_dict["reason"] = still
 
-    shown = [row["entry"] for row in rows if row["include"] or row["status"] == "blocked"]
-    proposed = ledger_write.decoded_append(target, original, shown)
+    # In the order of the file, which the rows that are written may leave (w1/800).
+    shown = [row for row in rows if row["include"] or row["status"] == "blocked"]
+    proposed = ledger_write.decoded_append(target, original, [row["entry"] for row in shown])
     # A pad passes the validation below, so a debt a statement prints as a
     # positive figure was padded into an asset with no word (w1/720), and a
     # closing balance dated on its own day counted that day twice (w1/725).
@@ -1449,10 +1450,9 @@ def answer(
         else:
             padded_rows += 1
 
+    kept = [row for row in rows if row["include"]]
     texts: list[str] = [
-        refusals.RowText(row["entry"], f"row {row['row']} of this import", "description", "chained")
-        for row in rows
-        if row["include"]
+        refusals.RowText(row["entry"], f"row {row['row']} of this import", "description", "chained") for row in kept
     ]
     refused_rows = [f"Row {row['row']}: {row['reason']}" for row in rows if row["status"] == "invalid"]
     validation_errors: list[str] = []
@@ -1465,7 +1465,6 @@ def answer(
     # (w5/903). Judged on the candidate ledger the validation already loads.
     from bea_engine.ledger.prices import unused_quote_advisories
 
-    advisories: list[str] = []
     wanted = [
         (item.date, item.currency, item.amount.currency, item.amount.number)
         for item in included
@@ -1473,34 +1472,54 @@ def answer(
     ]
     closes = [item for item in included if isinstance(item, Close)]
 
-    def inspect(candidate: list[Any], _staged: dict[Path, Path], _options: dict[str, Any]) -> None:
-        advisories.extend(unused_quote_advisories(candidate, existing, wanted))
-        advisories.extend(_funded_close_advisories(candidate, existing))
+    checked: dict[tuple[int, ...], _Checked] = {}
 
-    swapped: list[tuple[int, str]] = []
-    # Told by the preview too, before anything is written (w1/772).
-    gains = proposal.Gains(written=apply)
-    try:
-        validation_warnings = commit.validate_append(
-            file,
-            texts,
-            allow_errors=allow_errors,
-            into=into,
-            snapshot=snapshot,
-            inspect=inspect if wanted or closes else None,
-            swapped=swapped,
-            gains=gains,
-            imported=True,
-        )
-        validation_warnings = [*validation_warnings, *advisories]
-        if swapped:
-            from bea_engine.ledger.adding import rows_noted
+    def check(order: Sequence[int]) -> _Checked:
+        """What the ledger says of the rows written in this order; it is loaded once for each."""
+        key = tuple(order)
+        if key not in checked:
+            # Told by the preview too, before anything is written (w1/772).
+            found = checked[key] = _Checked(gains=proposal.Gains(written=apply))
+            try:
+                found.warnings = commit.validate_append(
+                    file,
+                    [texts[position] for position in key],
+                    allow_errors=allow_errors,
+                    into=into,
+                    snapshot=snapshot,
+                    inspect=found.take,
+                    swapped=found.swapped,
+                    gains=found.gains,
+                    imported=True,
+                )
+            except LedgerError as refused:
+                found.error = refused
+        return checked[key]
 
-            seeded = ledger_write.new_include_seed(snapshot, target) + original
-            kept = [(row["row"], row["entry"]) for row in rows if row["include"]]
-            noted = rows_noted(ledger_write.appended_content(seeded, texts), kept, swapped)
+    from bea_engine.ledger.adding import import_order, rows_noted, rows_told, told_apart
+
+    seeded = ledger_write.new_include_seed(snapshot, target) + original
+    placed = import_order(file, texts, check, seeded=seeded, into=into)
+    judged = check(placed.rows)
+    checked.clear()  # The ledger is held once, whatever other orders were tried.
+    gains, rejected = judged.gains, judged.error
+    unsure = [_unsure_line([kept[position] for position in day]) for day in placed.unsure]
+    if rejected is None and placed.moved:
+        notes.append(_order_note([[kept[position] for position in day] for day in placed.moved]))
+        in_file, in_turn = {id(row) for row in kept}, iter([kept[position] for position in placed.rows])
+        shown = [next(in_turn) if id(row) in in_file else row for row in shown]
+        proposed = ledger_write.decoded_append(target, original, [row["entry"] for row in shown])
+    kept, texts = [kept[position] for position in placed.rows], [texts[position] for position in placed.rows]
+    if rejected is None:
+        validation_warnings = [*judged.warnings, *unsure]
+        if wanted or closes:
+            validation_warnings += unused_quote_advisories(judged.entries, existing, wanted)
+            validation_warnings += _funded_close_advisories(judged.entries, existing)
+        if judged.swapped:
+            numbered = [(row["row"], row["entry"]) for row in kept]
+            noted = rows_noted(ledger_write.appended_content(seeded, texts), numbered, judged.swapped)
             validation_warnings = [*validation_warnings, *noted]
-    except LedgerError as exc:
+    else:
         # Only a validation failure belongs in the preview as text. Catching
         # every EngineError here flattened the class away, so a concurrent edit
         # — a ConflictError carrying category "conflict" and exit 4 — came back
@@ -1510,29 +1529,26 @@ def answer(
         # commands reported the same situation two different ways and a retry
         # wrapper keyed on exit 4 worked about half the time. An auth or usage
         # failure from the same call loses its category the same way.
-        validation_errors = exc.details or [str(exc)]
+        validation_errors = rejected.details or [str(rejected)]
         # What `--allow-errors` tolerated still travels with the failure (w5/461).
-        validation_warnings = list(exc.ledger_errors)
-        if isinstance(exc, refusals.CandidateRejected) and exc.preexisting_only:
-            ledger_refusal = str(exc)
+        validation_warnings = list(rejected.ledger_errors)
+        if isinstance(rejected, refusals.CandidateRejected) and rejected.preexisting_only:
+            ledger_refusal = str(rejected)
         # Errors the appended rows carry are those rows', as bulk add names
         # them: an unbalanced row previewed as `new`, counted ready, and
         # `--apply` refused the import naming no row (w5/638).
         # A row that fails only because of them is not ready either, and is told so (w1/767).
-        from bea_engine.ledger.adding import rows_told, told_apart
-
-        apart = told_apart(file, texts, exc, allow_errors=allow_errors, into=into)
+        apart = told_apart(file, texts, rejected, allow_errors=allow_errors, into=into)
         if apart is not None:
-            included = [row for row in rows if row["include"]]
-            numbers = [row["row"] for row in included]
+            numbers = [row["row"] for row in kept]
             told = rows_told({numbers[position]: _unlocated(lines) for position, lines in apart.at_fault.items()})
-            for position, row in enumerate(included):
+            for position, row in enumerate(kept):
                 if row["row"] in told:
                     reason = " ".join(line.strip() for lines in told[row["row"]] for line in lines)
                     row.update(status="invalid", include=False, reason=reason)
                 elif position in apart.waiting:
                     row.update(status="invalid", include=False, reason=apart.waiting_line([position], numbers))
-            texts = [text for text, row in zip(texts, included, strict=True) if row["include"]]
+            texts = [text for text, row in zip(texts, kept, strict=True) if row["include"]]
             waiting = {numbers[position] for position in apart.waiting}
             validation_errors = []
             for row in rows:
@@ -1540,6 +1556,7 @@ def answer(
                     said, edits = told.get(row["row"], ([row["reason"]], []))
                     validation_errors += [f"Row {row['row']}: {' '.join(said)}", *edits]
             validation_errors += [*apart.waiting_lines(numbers), *apart.elsewhere]
+        validation_errors = [*validation_errors, *unsure]
     validation_warnings = [*validation_warnings, *_raw_mode_warnings(row_entries, existing, options, file, into)]
     for row in rows:
         if row["include"] and (warning := flipped.get(row["row"])) is not None:
@@ -1838,6 +1855,54 @@ def _funded_close_advisories(candidate: list[Any], existing: list[Any]) -> list[
                 "or review the close."
             )
     return advisories
+
+
+@dataclass
+class _Checked:
+    """What the ledger says of the rows of an import in one order."""
+
+    gains: proposal.Gains
+    error: LedgerError | None = None
+    warnings: list[str] = field(default_factory=list)
+    swapped: list[tuple[int, str]] = field(default_factory=list)
+    entries: list[Any] = field(default_factory=list)
+    staged: Mapping[Path, Path] = field(default_factory=dict)
+    options: Mapping[str, Any] = field(default_factory=dict)
+
+    def take(self, entries: list[Any], staged: dict[Path, Path], options: dict[str, Any]) -> None:
+        """Keep the ledger that these rows are judged in."""
+        self.entries, self.staged, self.options = entries, staged, options
+
+
+#: How many days a note names whose rows it has put in order, and how many rows of each.
+_DAYS_NAMED = 3
+_ROWS_NAMED = 12
+
+
+def _order_note(days: Sequence[Sequence[Mapping[str, Any]]]) -> str:
+    """What to say of days whose rows are not written as the file lists them, each day in the order it is written."""
+    listed = []
+    for day in days[:_DAYS_NAMED]:
+        numbers = [str(row["row"]) for row in day[:_ROWS_NAMED]]
+        if len(day) > _ROWS_NAMED:
+            numbers.append(f"{len(day) - _ROWS_NAMED} more")
+        listed.append(f"rows {', '.join(numbers)} of {day[0]['date']}")
+    if len(days) > _DAYS_NAMED:
+        listed.append(f"those of {(more := len(days) - _DAYS_NAMED)} more day{'s' * (more > 1)}")
+    return (
+        "Some rows are written in another order than the file lists them, since a row that gives units up has to stand "
+        f"below the one that brings them in: {'; '.join(listed)}."
+    )
+
+
+def _unsure_line(day: Sequence[Mapping[str, Any]]) -> str:
+    """What to say of the rows of a day that book in several orders, each with other lots."""
+    numbers = [str(row["row"]) for row in day[:_ROWS_NAMED]]
+    last = f"{len(day) - _ROWS_NAMED} more" if len(day) > _ROWS_NAMED else numbers.pop()
+    return (
+        f"Rows {', '.join(numbers)} and {last} of {day[0]['date']} trade the same units, and which lot a sale takes "
+        "depends on their order: list them in the order of trading, or name the lot of each sale by its cost and date."
+    )
 
 
 def _unlocated(lines: list[str]) -> list[str]:

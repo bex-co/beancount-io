@@ -131,5 +131,5 @@ Same subcommands across all importers, plus `archive`. Hooks (e.g. `smart_import
 - `identify` over-matching: two importers claiming one file → beangulp errors out; header-signature checks keep claims disjoint.
 - Encodings: bank CSVs are routinely `latin-1`/BOM'd — csvbase takes `encoding=`.
 - OFX: no csvbase help; raw Importer parsing SGML-ish blocks (see the beancount-import skill's formats reference for the STMTTRN shape); FITID → entry metadata.
-- Dates in goldens are extraction-order-sensitive only if you sort; emit rows in file order and let downstream sort.
+- Row order: return rows oldest first. Downstream sorts by date only, and Beancount books the rows of one date as they stand, so an export that lists the newest first puts a vest's tax sale or a day trade's sale above the purchase it sells from. csvbase reverses a file whose first date is later than its last; a file of one day, or a raw Importer, needs `order = csvbase.Order.DESCENDING` or `entries.reverse()`. `bea import` reorders such a day only where one order can be right and refuses the rest.
 - beangulp is beancount-3-only; a user on beancount 2.x needs `beancount.ingest` (different API — flag it, don't mix).

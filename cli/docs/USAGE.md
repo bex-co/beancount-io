@@ -3057,7 +3057,8 @@ day is looked for. The reverse of the file's order is tried first: a file that
 lists the newest row first is booked as the day went. In a batch of hundreds of
 rows little else is tried. The row is refused, in the words for the file's
 order, where no such order is found, and where the only one found would book a
-row with `{}` as a new short.
+row with `{}` as a new short. `bea import` moves rows only where one order can be
+right ([A Python importer](IMPORTING.md#a-python-importer---config)).
 
 `--partial` leaves rows out in rounds: those the ledger refuses, then those it
 refuses without them, until it takes the rest. A file that lists the newest row
@@ -3401,10 +3402,13 @@ the transfer to write from there. Where no account holds it, the advice is the
 entry that records how it came, or, where an earlier transaction gave the lot
 up, which one: `Assets:Kraken had 0.05 BTC {60000.00 USD, 2026-01-10}, which row
 1 of this batch "Sell" takes. Leave this transaction out if it repeats that, or
-correct the lot it names.` It is refused where the cost is dated before the
-transaction; where the cost, `{}` included, comes to another price than the
-posting sells at and an income account takes the difference; and where a posting
-with no price only moves the units to another account at the same cost. An
+correct the lot it names.` Where a row of an import brings the commodity in on
+that day, but below the sale, and no order of the day books, the advice names that
+row: `Row 2 of this import "Vest" brings 91 ACME into Assets:Broker on the same
+day: it has to stand above the sale.` It is refused where the cost is dated
+before the transaction; where the cost, `{}` included, comes to another price
+than the posting sells at and an income account takes the difference; and where a
+posting with no price only moves the units to another account at the same cost. An
 account holds what the booked ledger says it does at the end of that day, so
 rows of the same batch, entries of the same day in any order, included files,
 pads and plugins all count. These are written as before: a short opened on
