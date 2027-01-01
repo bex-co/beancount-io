@@ -79,6 +79,12 @@ describe("a typed amount, read in the app language", () => {
     ["de", "1,234,", invalid],
     ["en", "1.234.", invalid],
     ["de", "12,34,567,", invalid],
+    // Groups of neither shape refuse: a lead of four digits, an Indian lead
+    // of three, and Indian pairs joined by points.
+    ["en", "1234,567,890", invalid],
+    ["en", "1234,567.89", invalid],
+    ["en", "123,45,678", invalid],
+    ["en", "12.34.567", invalid],
     // The ledger's exponent form, as the dashboard reads it: `1e3` is 1000
     // there, and pasting it here booked nothing.
     ["en", "1e3", decimal("1000")],
