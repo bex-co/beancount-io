@@ -1009,6 +1009,12 @@ const dePlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.mayBeInLedger": {
+    message:
+      "Ihre Bank hat {row} vielleicht zweimal gesendet: Eine Transaktion mit demselben Datum und Betrag ist in Ihrem Hauptbuch oder in dieser Übermittlung. Ist es dieselbe, löschen Sie sie aus dieser Liste. Wenn nicht, tragen Sie sie von Hand in Ihr Hauptbuch ein und löschen Sie sie dann aus dieser Liste.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has a transaction of this row's date and amount from before the bank account got a new ID, which may be the same one - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} ist bereits in Ihrem Hauptbuch und kann daher nicht aus dieser Liste gelöscht werden.",
@@ -1032,6 +1038,12 @@ const dePlaid: Record<string, TranslationEntry> = {
       "{rows} sind bereits als ausstehende Transaktionen in Ihrem Hauptbuch. Passen Sie im Journal Datum und Betrag jeder dieser Transaktionen an ihre Zeile an und löschen Sie die Zeilen dann aus dieser Liste, statt sie zu übermitteln.",
     description:
       "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.mayBeInLedgerRows": {
+    message:
+      "Ihre Bank hat diese Transaktionen vielleicht zweimal gesendet: {rows}. Transaktionen mit denselben Daten und Beträgen sind in Ihrem Hauptbuch oder in dieser Übermittlung. Löschen Sie diejenigen, die dieselben sind, aus dieser Liste. Tragen Sie die anderen von Hand in Ihr Hauptbuch ein und löschen Sie sie dann aus dieser Liste.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has transactions of these rows' dates and amounts from before the bank account got a new ID, which may be the same ones - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses",
   },
   "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
     message:
@@ -1118,7 +1130,7 @@ const dePlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyNeedsSignIn": {
     message:
-      "{institution} ist bereits verbunden, benötigt aber eine neue Anmeldung. Verbinden Sie die Bank neu, dabei geht nichts verloren.",
+      "{institution} ist bereits verbunden, benötigt aber eine neue Anmeldung. Verbinden Sie die Bank neu und wählen Sie dabei dieselben Konten aus: Ein Konto, das Sie weglassen, wird hier mit seiner Zuordnung und seinen noch nicht überprüften Transaktionen gelöscht.",
     description:
       "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
   },

@@ -1,5 +1,6 @@
 import {
   ALREADY_IMPORTED_HINT,
+  MAY_BE_IMPORTED_HINT,
   PENDING_ALREADY_IMPORTED_HINT,
 } from "@/shared/errors/lookup-hints";
 import crypto from "crypto";
@@ -46,6 +47,10 @@ import { stagedRowCurrency } from "../utils/bank-currency";
 import { resumeWarnedBank } from "../utils/bank-warning";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
 import {
+  findRepeatedTransactions,
+  staysWhenRemoved,
+} from "../utils/repeated-transactions";
+import {
   askBankError,
   bankErrorUpdate,
   bankRefusal,
@@ -76,7 +81,10 @@ import type {
 } from "../types";
 import type { PlaidAccount } from "../data/plaid-account-model";
 import type { PlaidItem } from "../data/plaid-item-model/types";
-import type { PlaidTransaction } from "../data/plaid-transaction-model";
+import type {
+  CreatePlaidTransactionInput,
+  PlaidTransaction,
+} from "../data/plaid-transaction-model";
 import type { CreatePlaidSyncLogInput } from "../data/plaid-sync-log-model";
 
 const syncLogger = logger.child({ module: "plaid-sync-service" });
@@ -501,6 +509,7 @@ export class PlaidSyncService implements IPlaidSyncService {
       // Additive only: removing accounts destroys their stored transactions, so
       // that stays gated behind an explicit, user-confirmed reconcile.
       let previewedNewAccountIds: string[] = [];
+      let previewedRenewals: PlaidAccount[] = [];
       try {
         const refresh = await reconcileAccounts(
           { plaidClient: this.plaidClient, models: this.models, db: this.db },
@@ -512,6 +521,7 @@ export class PlaidSyncService implements IPlaidSyncService {
         previewedNewAccountIds = (refresh.wouldAdd ?? []).map(
           (account) => account.accountId,
         );
+        previewedRenewals = refresh.wouldRenew ?? [];
       } catch (err) {
         syncLogger.warn("Failed to refresh accounts before sync; continuing", {
           itemId,
@@ -519,10 +529,27 @@ export class PlaidSyncService implements IPlaidSyncService {
         });
       }
 
-      const enabledAccounts = await this.models.plaidAccount.getEnabledByItemId(
-        this.db,
-        itemId,
+      const enabledAccounts = (
+        await this.models.plaidAccount.getEnabledByItemId(this.db, itemId)
+      ).map(
+        (account) =>
+          previewedRenewals.find(({ id }) => id === account.id) ?? account,
       );
+      const findRepeated = (
+        added: PlaidTransactionsSyncResult["added"],
+        removed: ReadonlySet<string>,
+      ) =>
+        findRepeatedTransactions(
+          { models: this.models, db: this.db },
+          enabledAccounts,
+          added,
+          removed,
+        );
+      const staysStored = (row: PlaidTransaction) =>
+        staysWhenRemoved(
+          row,
+          enabledAccounts.find(({ id }) => id === row.plaidAccountId),
+        );
       const enabledAccountIds = new Set([
         ...enabledAccounts.map((acc) => acc.accountId),
         ...previewedNewAccountIds,
@@ -573,11 +600,13 @@ export class PlaidSyncService implements IPlaidSyncService {
           enabledAccounts.find((acc) => acc.accountId === accountId);
         const rowIdFor = (accountId: string) =>
           accountRecordFor(accountId)?.id ?? `new:${accountId}`;
+        const repeated = await findRepeated(added, removed);
         const addedOnRow = new Map<string, string>();
         let wouldAdd = 0;
         for (const tx of added) {
           if (!enabledAccountIds.has(tx.accountId)) continue;
           if (addedOnRow.has(tx.transactionId)) continue;
+          if (repeated.get(tx.transactionId)?.isBooked) continue;
           const existing =
             await this.models.plaidTransaction.getByTransactionId(
               this.db,
@@ -613,7 +642,11 @@ export class PlaidSyncService implements IPlaidSyncService {
               this.db,
               transactionId,
             );
-          if (existing && enabledAccountRowIds.has(existing.plaidAccountId))
+          if (
+            existing &&
+            enabledAccountRowIds.has(existing.plaidAccountId) &&
+            !staysStored(existing)
+          )
             wouldRemove += 1;
         }
         return {
@@ -651,6 +684,10 @@ export class PlaidSyncService implements IPlaidSyncService {
         hasMore = page.hasMore;
       }
       const { removed, kept } = settleUpdate(pages);
+      const repeated = await findRepeated(
+        kept.flatMap(({ added }) => added),
+        removed,
+      );
 
       // Removals first, so that a write that fails, or an import during the
       // sync, does not find the pair staged either.
@@ -660,6 +697,15 @@ export class PlaidSyncService implements IPlaidSyncService {
           transactionId,
         );
         if (existing && enabledAccountRowIds.has(existing.plaidAccountId)) {
+          if (staysStored(existing)) {
+            await this.models.plaidTransaction.updateForAccount(
+              this.db,
+              existing.id,
+              existing.plaidAccountId,
+              { removedAt: new Date() },
+            );
+            continue;
+          }
           const deleted = await this.models.plaidTransaction.deleteForAccount(
             this.db,
             existing.id,
@@ -688,7 +734,7 @@ export class PlaidSyncService implements IPlaidSyncService {
             continue;
           }
 
-          await this.models.plaidTransaction.create(this.db, {
+          const input = {
             plaidAccountId: accountRecord.id,
             transactionId: tx.transactionId,
             pendingTransactionId: tx.pendingTransactionId ?? undefined,
@@ -698,6 +744,24 @@ export class PlaidSyncService implements IPlaidSyncService {
             name: tx.name,
             category: tx.category ? JSON.stringify(tx.category) : undefined,
             isPending: tx.isPending,
+          };
+          const repeat = repeated.get(tx.transactionId);
+          if (repeat?.isBooked) {
+            await this.replaceBookedRow(repeat.earlier, input);
+            continue;
+          }
+          // Each names the other, so that the import asks whichever comes first.
+          if (repeat && !repeat.earlier.syncedToLedger) {
+            await this.models.plaidTransaction.updateForAccount(
+              this.db,
+              repeat.earlier.id,
+              accountRecord.id,
+              { mayRepeatTransactionId: tx.transactionId },
+            );
+          }
+          await this.models.plaidTransaction.create(this.db, {
+            ...input,
+            mayRepeatTransactionId: repeat?.earlier.transactionId,
           });
 
           totalAdded += 1;
@@ -854,6 +918,25 @@ export class PlaidSyncService implements IPlaidSyncService {
       if (plaidError) failure.cause = new Error(plaidError.errorCode);
       throw failure;
     }
+  }
+
+  /** A row that is in the ledger comes under a new id, and stays booked. */
+  private async replaceBookedRow(
+    earlier: PlaidTransaction,
+    input: CreatePlaidTransactionInput,
+  ): Promise<void> {
+    await this.db.transaction(async (tx) => {
+      await this.models.plaidTransaction.create(tx, {
+        ...input,
+        syncedToLedger: true,
+        ledgerEntryHash: earlier.ledgerEntryHash,
+      });
+      await this.models.plaidTransaction.deleteForAccount(
+        tx,
+        earlier.id,
+        earlier.plaidAccountId,
+      );
+    });
   }
 
   async getUnsyncedTransactionsForCategorization(
@@ -1132,10 +1215,15 @@ export class PlaidSyncService implements IPlaidSyncService {
    * exact link to the entry an import of the pending row wrote
    * (w31-routine/675).
    *
-   * A lookup that fails does not block a row without that link: the staging
+   * Nor is a row that may repeat one from before its account's id changed at Plaid
+   * (`findRepeatedTransactions`), while that one is in the ledger or in the batch.
+   * Nothing tells the two apart, so the caller is asked to compare them
+   * (w31-routine/777).
+   *
+   * A lookup that fails does not block a row without such a link: the staging
    * row's `syncedToLedger` flag stays the primary guard (w5/941). A row with
-   * one has no such guard, because the sync that staged it removed the pending
-   * row and its flag, so it waits for an answer.
+   * one has no such guard, because the flag is on another row, or went with the
+   * pending row in the sync that staged this one, so it waits for an answer.
    */
   private async assertNotAlreadyImported(
     client: Awaited<ReturnType<IFavaClientFactory["getPublicApiClient"]>>,
@@ -1143,7 +1231,11 @@ export class PlaidSyncService implements IPlaidSyncService {
     repo: string,
     transactions: Pick<
       PlaidTransaction,
-      "transactionId" | "pendingTransactionId" | "syncedToLedger"
+      | "transactionId"
+      | "pendingTransactionId"
+      | "mayRepeatTransactionId"
+      | "syncedToLedger"
+      | "createdAt"
     >[],
   ): Promise<void> {
     const synced = transactions.filter((tx) => tx.syncedToLedger);
@@ -1155,17 +1247,23 @@ export class PlaidSyncService implements IPlaidSyncService {
       unsynced.flatMap((tx) => [
         tx.transactionId,
         ...(tx.pendingTransactionId ? [tx.pendingTransactionId] : []),
+        ...(tx.mayRepeatTransactionId ? [tx.mayRepeatTransactionId] : []),
       ]),
     );
+    const mayRepeat = unsynced.filter((tx) => tx.mayRepeatTransactionId);
     if (
       held === null &&
       synced.length === 0 &&
-      unsynced.some((tx) => tx.pendingTransactionId)
+      (mayRepeat.length > 0 || unsynced.some((tx) => tx.pendingTransactionId))
     ) {
+      const leaveOut =
+        mayRepeat.length > 0
+          ? ` Leave out these rows too, which the ledger may hold under an earlier id: ${mayRepeat.map((tx) => tx.transactionId).join(", ")}.`
+          : "";
       throw new ServiceUnavailableError(
         "Bank import duplicate check",
         undefined,
-        "Nothing was imported. Send the same import again. If it keeps failing, leave out the rows that have a `pendingTransactionId`: the ledger may already hold that pending charge.",
+        `Nothing was imported. Send the same import again. If it keeps failing, leave out the rows that have a \`pendingTransactionId\`: the ledger may already hold that pending charge.${leaveOut}`,
       );
     }
     const isHeld = (id?: string) => Boolean(id && held?.has(plaidImportId(id)));
@@ -1173,6 +1271,17 @@ export class PlaidSyncService implements IPlaidSyncService {
     const pendingInLedger = unsynced.filter(
       (tx) => !isHeld(tx.transactionId) && isHeld(tx.pendingTransactionId),
     );
+    // Of two in one batch the older is named, which Plaid may no longer have.
+    const inBatch = new Map(unsynced.map((tx) => [tx.transactionId, tx]));
+    const maybeBooked = mayRepeat.filter((tx) => {
+      const other = inBatch.get(tx.mayRepeatTransactionId!);
+      return (
+        !isHeld(tx.transactionId) &&
+        !isHeld(tx.pendingTransactionId) &&
+        (isHeld(tx.mayRepeatTransactionId) ||
+          (other && other.createdAt > tx.createdAt))
+      );
+    });
 
     // The dashboard recognizes each sentence by its words, and tells them
     // apart by the ". " between them (`bank-write-refusal.ts`).
@@ -1199,6 +1308,17 @@ export class PlaidSyncService implements IPlaidSyncService {
             : `are the posted versions of pending charges that are already in the ledger (import-ids, in this order: ${importIds}); correct those entries and delete the staged rows instead of submitting them`),
       );
     }
+    if (maybeBooked.length > 0) {
+      const importIds = maybeBooked
+        .map((tx) => plaidImportId(tx.mayRepeatTransactionId!))
+        .join(", ");
+      refusals.push(
+        `${nameBookedRows(maybeBooked)} ` +
+          (maybeBooked.length === 1
+            ? `may be the same as one that the bank sent under another id, which is in the ledger or in this import (import-id ${importIds}); compare the two, and delete the staged row if they are the same`
+            : `may be the same as ones that the bank sent under other ids, which are in the ledger or in this import (import-ids, in this order: ${importIds}); compare each pair, and delete the staged rows that are the same`),
+      );
+    }
     if (refusals.length === 0) return;
     throw new BadUserInputError(
       refusals.join(". "),
@@ -1206,6 +1326,7 @@ export class PlaidSyncService implements IPlaidSyncService {
       [
         ...(synced.length + inLedger.length > 0 ? [ALREADY_IMPORTED_HINT] : []),
         ...(pendingInLedger.length > 0 ? [PENDING_ALREADY_IMPORTED_HINT] : []),
+        ...(maybeBooked.length > 0 ? [MAY_BE_IMPORTED_HINT] : []),
       ].join(" "),
     );
   }

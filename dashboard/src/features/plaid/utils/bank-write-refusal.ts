@@ -36,6 +36,13 @@ const ROW_REFUSALS = [
     several: "plaid.transactionReview.refusal.pendingInLedgerRows",
     left: false,
   },
+  // Only the reader can tell whether it is the same one (w31-routine/777).
+  {
+    says: `${ROWS} may be the same as ones? that the bank sent under (?:another id|other ids)\\b`,
+    one: "plaid.transactionReview.refusal.mayBeInLedger",
+    several: "plaid.transactionReview.refusal.mayBeInLedgerRows",
+    left: false,
+  },
 ].map(({ says, ...keys }) => ({
   ...keys,
   pattern: new RegExp(`^Transactions? ${says}`),

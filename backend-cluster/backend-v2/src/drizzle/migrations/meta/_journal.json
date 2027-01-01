@@ -232,6 +232,13 @@
       "when": 1798611813625,
       "tag": "0032_receipt_cleanups",
       "breakpoints": true
+    },
+    {
+      "idx": 33,
+      "version": "7",
+      "when": 1798815816061,
+      "tag": "0033_plaid_account_new_id",
+      "breakpoints": true
     }
   ]
 }

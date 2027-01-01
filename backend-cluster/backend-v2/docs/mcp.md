@@ -1452,8 +1452,9 @@ journal read (w31-routine/409). Unlike the entry-write tools, the import takes n
 
 Rows that are already booked refuse the whole import, in the preview too, and
 one refusal names every one of them, however many, with a sentence for each kind:
-"already synced to ledger", "already in the ledger", and the posted version of a
-pending charge that was imported (below). Leave those rows out and send the
+"already synced to ledger", "already in the ledger", the posted version of a
+pending charge that was imported, and one that may be an imported transaction
+under another id (both below). Leave those rows out and send the
 rest. A discard refuses the rows already synced to the ledger in the same way
 (w31-routine/684).
 
@@ -1480,6 +1481,15 @@ with such a row is refused with `SERVICE_UNAVAILABLE` and writes nothing. When
 Plaid names no pending row, only a look at the ledger finds the entry: the
 `categorize-imports` playbook asks about every `!` entry with a `plaid:`
 `import-id` from the same payee, whatever its amount (w31-routine/675).
+
+When Plaid gives a bank account a new id, it may send transactions again under new
+ids, and names nothing that tells one from a second charge of the same day and
+amount. Such a row is refused with `BAD_USER_INPUT`, in the preview too, while the
+earlier one is in the ledger or in the same import ("may be the same as one that
+the bank sent under another id"). Show the user both: discard the row if they are
+the same, and if not, add it with `addLedgerEntries` first. Like a pending row's, its
+import waits with `SERVICE_UNAVAILABLE` while the ledger cannot answer
+(w31-routine/777).
 
 Two imports, or an import and another write, at once both land. When another
 write commits between the import's read of the ledger and its commit, the

@@ -1243,6 +1243,23 @@ staged transactions that were not in the ledger yet and went with it
 again, it is new: without a mapping, and without those transactions. The field is
 absent, in GraphQL null, when nothing was deleted, and on a preview.
 
+Plaid can give an account another `account_id`, after a long error for example
+([account churn](https://plaid.com/docs/errors/invalid-input/#invalid_account_id),
+w31-routine/777). A reconcile and a sync then put the stored account under that id:
+it keeps its own `id`, its mapping, its currency and its staged transactions, and
+counts neither as added nor as removed. It is known by Plaid's
+`persistent_account_id` where both have one, otherwise by the same mask, name, type
+and subtype, and only when one stored and one shared account fit each other and no
+third one fits either. Otherwise the two stay apart, as above.
+
+Plaid does not say how to know a transaction again that comes under such an
+account's new id. One that Plaid sends with the day, amount and name of a booked one
+that it has removed is booked already, and is not staged. Any other with the day and
+amount of an earlier one is staged, and its import is refused with `BAD_USER_INPUT`
+while the earlier one is in the ledger or in the same import: the caller shows the
+user both, discards the row if they are the same, and adds it as an entry of its own
+if not.
+
 A bank that is being linked while its ledger or its user's account is deleted is
 not stored, and its connection is ended at Plaid (w31-routine/768).
 `exchangePlaidPublicToken`, which only GraphQL has, then answers `NOT_FOUND` with

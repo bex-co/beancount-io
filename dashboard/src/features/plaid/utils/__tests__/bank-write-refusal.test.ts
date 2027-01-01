@@ -42,6 +42,11 @@ describe("readBankWriteRefusal", () => {
       "plaid.transactionReview.refusal.pendingInLedger",
       false,
     ],
+    [
+      "Transaction plaid_1 may be the same as one that the bank sent under another id, which is in the ledger or in this import (import-id plaid:old_1); compare the two, and delete the staged row if they are the same",
+      "plaid.transactionReview.refusal.mayBeInLedger",
+      false,
+    ],
   ])("names the row of %j", (message, key, listOutdated) => {
     expect(read(refusal(message))).toEqual({
       reasons: [{ key, values: { row: "Coffee House (Dec 4, 2026)" } }],
@@ -68,6 +73,11 @@ describe("readBankWriteRefusal", () => {
     [
       'Transactions "plaid_1", "plaid_2" are the posted versions of pending charges that are already in the ledger (import-ids, in this order: plaid:pend_1, plaid:pend_2); correct those entries and delete the staged rows instead of submitting them',
       "plaid.transactionReview.refusal.pendingInLedgerRows",
+      false,
+    ],
+    [
+      'Transactions "plaid_1", "plaid_2" may be the same as ones that the bank sent under other ids, which are in the ledger or in this import (import-ids, in this order: plaid:old_1, plaid:old_2); compare each pair, and delete the staged rows that are the same',
+      "plaid.transactionReview.refusal.mayBeInLedgerRows",
       false,
     ],
   ])("names the rows of %j", (message, key, listOutdated) => {

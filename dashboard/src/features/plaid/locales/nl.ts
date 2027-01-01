@@ -999,6 +999,12 @@ const nlPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.mayBeInLedger": {
+    message:
+      "Je bank heeft {row} misschien twee keer verstuurd: een transactie met dezelfde datum en hetzelfde bedrag staat in je grootboek of zit in deze indiening. Is het dezelfde, verwijder hem dan uit deze lijst. Zo niet, voeg hem dan met de hand toe aan je grootboek en verwijder hem daarna uit deze lijst.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has a transaction of this row's date and amount from before the bank account got a new ID, which may be the same one - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} staat al in je grootboek en kan dus niet uit deze lijst worden verwijderd.",
@@ -1022,6 +1028,12 @@ const nlPlaid: Record<string, TranslationEntry> = {
       "{rows} staan al als transacties in behandeling in je grootboek. Pas in het journaal de datum en het bedrag van elk van die transacties aan de bijbehorende rij aan en verwijder de rijen daarna uit deze lijst in plaats van ze in te dienen.",
     description:
       "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.mayBeInLedgerRows": {
+    message:
+      "Je bank heeft deze transacties misschien twee keer verstuurd: {rows}. Transacties met dezelfde datums en bedragen staan in je grootboek of zitten in deze indiening. Verwijder de transacties die dezelfde zijn uit deze lijst. Voeg de andere met de hand toe aan je grootboek en verwijder ze daarna uit deze lijst.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has transactions of these rows' dates and amounts from before the bank account got a new ID, which may be the same ones - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses",
   },
   "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
     message:
@@ -1108,7 +1120,7 @@ const nlPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyNeedsSignIn": {
     message:
-      "{institution} is al verbonden, maar je moet opnieuw inloggen. Verbind de bank opnieuw; er gaat niets verloren.",
+      "{institution} is al verbonden, maar je moet opnieuw inloggen. Verbind de bank opnieuw en selecteer dezelfde rekeningen: een rekening die je weglaat, wordt hier verwijderd, met de koppeling en de transacties die op controle wachten.",
     description:
       "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
   },

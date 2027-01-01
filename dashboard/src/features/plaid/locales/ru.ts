@@ -1211,6 +1211,12 @@ const ruPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.mayBeInLedger": {
+    message:
+      "Возможно, ваш банк прислал {row} дважды: транзакция с той же датой и суммой есть в вашей книге или в этой отправке. Если это та же транзакция, удалите её из этого списка. Если нет, добавьте её в книгу вручную, а затем удалите из этого списка.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has a transaction of this row's date and amount from before the bank account got a new ID, which may be the same one - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} уже есть в вашей книге, поэтому её нельзя удалить из этого списка.",
@@ -1234,6 +1240,12 @@ const ruPlaid: Record<string, TranslationEntry> = {
       "{rows} уже есть в вашей книге как ожидающие транзакции. В журнале измените дату и сумму каждой из этих транзакций, чтобы они совпали с её строкой, а затем удалите строки из этого списка вместо отправки.",
     description:
       "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.mayBeInLedgerRows": {
+    message:
+      "Возможно, ваш банк прислал эти транзакции дважды: {rows}. Транзакции с теми же датами и суммами есть в вашей книге или в этой отправке. Удалите из этого списка те, что совпадают. Остальные добавьте в книгу вручную, а затем удалите из этого списка.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has transactions of these rows' dates and amounts from before the bank account got a new ID, which may be the same ones - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses",
   },
   "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
     message:
@@ -1329,7 +1341,7 @@ const ruPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyNeedsSignIn": {
     message:
-      "Банк {institution} уже подключён, но требует повторного входа. Переподключите его: ничего не потеряется.",
+      "Банк {institution} уже подключён, но требует повторного входа. Переподключите его и выберите те же счета: счёт, который вы пропустите, будет удалён здесь вместе с его сопоставлением и транзакциями, ожидающими проверки.",
     description:
       "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
   },

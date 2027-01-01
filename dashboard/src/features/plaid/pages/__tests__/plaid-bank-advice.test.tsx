@@ -197,7 +197,7 @@ afterEach(() => {
 });
 
 const RECONNECT =
-  "Connection Already Exists: Home Bank is already connected, but needs a new sign-in. Reconnect it, and nothing is lost.";
+  "Connection Already Exists: Home Bank is already connected, but needs a new sign-in. Reconnect it and select the same accounts: one that you leave out is deleted here, with its mapping and its transactions waiting for review.";
 const ALREADY_THERE =
   "Connection Already Exists: Home Bank is already connected to this ledger. To add or remove accounts, choose Manage accounts on its card.";
 const ENDED =

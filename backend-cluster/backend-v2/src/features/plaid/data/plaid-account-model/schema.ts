@@ -20,6 +20,12 @@ export const plaidAccounts = pgTable(
 
     // Plaid identifiers
     accountId: text("account_id").notNull(),
+    // Plaid's id that outlives `account_id`. Only some banks have one (Chase, PNC
+    // and US Bank), and an account linked before this column until its next sync.
+    persistentAccountId: text("persistent_account_id"),
+    // When Plaid last gave the account another `account_id` (w31-routine/777). Its
+    // transactions from before then came under the earlier one.
+    accountIdChangedAt: timestamp("account_id_changed_at"),
     accountName: text("account_name").notNull(),
     accountType: text("account_type").notNull(), // 'depository', 'credit', 'loan', 'investment'
     accountSubtype: text("account_subtype"),

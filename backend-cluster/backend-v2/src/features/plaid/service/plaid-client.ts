@@ -210,6 +210,7 @@ export class PlaidClient implements IPlaidClient {
       subtype: account.subtype ?? null,
       mask: account.mask ?? null,
       currency: plaidAccountCurrency(account.balances),
+      persistentAccountId: account.persistent_account_id,
     }));
   }
 

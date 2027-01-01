@@ -130,3 +130,21 @@ describe("PlaidClient.removeItem", () => {
     jest.restoreAllMocks();
   });
 });
+
+describe("PlaidClient.getAccounts", () => {
+  it("passes on Plaid's persistent id, which outlives the account's id", async () => {
+    const answer = {
+      account_id: "a1",
+      persistent_account_id: "p1",
+      balances: { iso_currency_code: "USD", unofficial_currency_code: null },
+    };
+    jest
+      .spyOn(PlaidApi.prototype, "accountsGet")
+      .mockResolvedValue({ data: { accounts: [answer] } } as never);
+
+    await expect(plaidClient().getAccounts("token")).resolves.toMatchObject([
+      { accountId: "a1", persistentAccountId: "p1" },
+    ]);
+    jest.restoreAllMocks();
+  });
+});

@@ -23,6 +23,9 @@ export const plaidTransactions = pgTable(
     // Plaid identifiers
     transactionId: text("transaction_id").notNull(),
     pendingTransactionId: text("pending_transaction_id"),
+    // One of the same day and amount that came under the account's other
+    // `account_id`, and may be the same transaction (w31-routine/777).
+    mayRepeatTransactionId: text("may_repeat_transaction_id"),
 
     // Transaction data
     date: date("date").notNull(),
@@ -35,6 +38,9 @@ export const plaidTransactions = pgTable(
     isPending: boolean("is_pending").notNull().default(false),
     syncedToLedger: boolean("synced_to_ledger").notNull().default(false),
     ledgerEntryHash: text("ledger_entry_hash"), // SHA for idempotency
+    // When Plaid removed a transaction that is in the ledger and came under an
+    // earlier `account_id`. It is kept to know it again under its new id.
+    removedAt: timestamp("removed_at"),
 
     // Timestamps
     createdAt: timestamp("created_at").notNull().defaultNow(),

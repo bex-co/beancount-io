@@ -879,6 +879,12 @@ const jaPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.mayBeInLedger": {
+    message:
+      "{row}は、銀行から二重に送られた可能性があります。日付と金額が同じ取引が、台帳または今回の送信に含まれています。同じ取引であれば、この一覧から削除してください。別の取引であれば、手動で台帳に追加してから、この一覧から削除してください。",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has a transaction of this row's date and amount from before the bank account got a new ID, which may be the same one - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message: "{row}はすでに台帳にあるため、この一覧から削除できません。",
     description:
@@ -901,6 +907,12 @@ const jaPlaid: Record<string, TranslationEntry> = {
       "{rows}は保留中の取引としてすでに台帳にあります。仕訳帳で各取引の日付と金額をそれぞれの行に合わせてから、これらの行を送信せずに一覧から削除してください。",
     description:
       "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.mayBeInLedgerRows": {
+    message:
+      "次の取引は、銀行から二重に送られた可能性があります: {rows}。日付と金額が同じ取引が、台帳または今回の送信に含まれています。同じ取引は、この一覧から削除してください。それ以外は、手動で台帳に追加してから、この一覧から削除してください。",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has transactions of these rows' dates and amounts from before the bank account got a new ID, which may be the same ones - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses",
   },
   "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
     message: "{rows}はすでに台帳にあるため、この一覧から削除できません。",
@@ -980,7 +992,7 @@ const jaPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyNeedsSignIn": {
     message:
-      "{institution} はすでに接続されていますが、再ログインが必要です。再接続しても、失われるものはありません。",
+      "{institution} はすでに接続されていますが、再ログインが必要です。再接続するときは、同じ口座を選択してください。選択しなかった口座は、マッピングと確認待ちの取引とともにここから削除されます。",
     description:
       "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
   },

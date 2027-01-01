@@ -870,6 +870,12 @@ const zhPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.mayBeInLedger": {
+    message:
+      "你的银行可能重复发送了 {row}：账本中或本次提交中已有一笔日期和金额相同的交易。如果是同一笔，请将其从此列表中删除。如果不是，请手动将其添加到账本，然后从此列表中删除。",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has a transaction of this row's date and amount from before the bank account got a new ID, which may be the same one - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message: "{row} 已在你的账本中，因此无法从此列表中删除。",
     description:
@@ -890,6 +896,12 @@ const zhPlaid: Record<string, TranslationEntry> = {
       "{rows} 已作为待处理的交易记录在你的账本中。请在日记账中将其中每笔交易的日期和金额改为与对应的行一致，然后从此列表中删除这些行，不要提交。",
     description:
       "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.mayBeInLedgerRows": {
+    message:
+      "你的银行可能重复发送了这些交易：{rows}。账本中或本次提交中已有日期和金额相同的交易。请将属于同一笔的从此列表中删除。其余的请手动添加到账本，然后从此列表中删除。",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has transactions of these rows' dates and amounts from before the bank account got a new ID, which may be the same ones - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses",
   },
   "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
     message: "{rows} 已在你的账本中，因此无法从此列表中删除。",
@@ -968,7 +980,7 @@ const zhPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyNeedsSignIn": {
     message:
-      "{institution} 已连接，但需要你重新登录。请重新连接它，不会丢失任何内容。",
+      "{institution} 已连接，但需要你重新登录。请重新连接它，并选择相同的账户：未选的账户会在这里被删除，其账户映射和等待审核的交易也会一并删除。",
     description:
       "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
   },

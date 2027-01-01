@@ -1118,6 +1118,12 @@ const esPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.mayBeInLedger": {
+    message:
+      "Puede que tu banco haya enviado {row} dos veces: una transacción con la misma fecha y el mismo importe está en tu libro mayor o en este envío. Si es la misma, elimínala de esta lista. Si no, añádela a mano a tu libro mayor y, después, elimínala de esta lista.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has a transaction of this row's date and amount from before the bank account got a new ID, which may be the same one - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} ya está en tu libro mayor, así que no se puede eliminar de esta lista.",
@@ -1141,6 +1147,12 @@ const esPlaid: Record<string, TranslationEntry> = {
       "{rows} ya están en tu libro mayor como transacciones pendientes. En el diario, cambia la fecha y el importe de cada una de esas transacciones para que coincidan con su fila y, después, elimina las filas de esta lista en lugar de enviarlas.",
     description:
       "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.mayBeInLedgerRows": {
+    message:
+      "Puede que tu banco haya enviado estas transacciones dos veces: {rows}. En tu libro mayor o en este envío hay transacciones con las mismas fechas e importes. Elimina de esta lista las que sean las mismas. Añade las demás a mano a tu libro mayor y, después, elimínalas de esta lista.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has transactions of these rows' dates and amounts from before the bank account got a new ID, which may be the same ones - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses",
   },
   "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
     message:
@@ -1232,7 +1244,7 @@ const esPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyNeedsSignIn": {
     message:
-      "{institution} ya tiene una conexión, pero necesita que vuelvas a iniciar sesión. Reconecta el banco: no se pierde nada.",
+      "{institution} ya tiene una conexión, pero necesita que vuelvas a iniciar sesión. Reconecta el banco y selecciona las mismas cuentas: la que dejes fuera se elimina aquí, con su mapeo y sus transacciones pendientes de revisión.",
     description:
       "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
   },

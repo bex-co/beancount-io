@@ -1,4 +1,4 @@
-import { eq, and, inArray, desc } from "drizzle-orm";
+import { eq, and, asc, inArray, desc } from "drizzle-orm";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import {
   PlaidTransaction,
@@ -18,6 +18,7 @@ export class PlaidTransactionPostgresModel implements IPlaidTransactionModel {
       plaidAccountId: row.plaidAccountId,
       transactionId: row.transactionId,
       pendingTransactionId: row.pendingTransactionId ?? undefined,
+      mayRepeatTransactionId: row.mayRepeatTransactionId ?? undefined,
       date: new Date(row.date), // Convert date string to Date
       amount: row.amount,
       merchantName: row.merchantName ?? undefined,
@@ -26,6 +27,7 @@ export class PlaidTransactionPostgresModel implements IPlaidTransactionModel {
       isPending: row.isPending,
       syncedToLedger: row.syncedToLedger,
       ledgerEntryHash: row.ledgerEntryHash ?? undefined,
+      removedAt: row.removedAt ?? undefined,
       createdAt: row.createdAt,
       updatedAt: row.updatedAt,
     };
@@ -69,6 +71,25 @@ export class PlaidTransactionPostgresModel implements IPlaidTransactionModel {
       .orderBy(desc(plaidTransactions.date))
       .limit(limit);
 
+    return result.map((row) => this.toPlainObject(row));
+  }
+
+  public async getByAccountIdAndDates(
+    db: DbExecutor,
+    plaidAccountId: string,
+    dates: string[],
+  ): Promise<PlaidTransaction[]> {
+    if (dates.length === 0) return [];
+    const result = await db
+      .select()
+      .from(plaidTransactions)
+      .where(
+        and(
+          eq(plaidTransactions.plaidAccountId, plaidAccountId),
+          inArray(plaidTransactions.date, dates),
+        ),
+      )
+      .orderBy(asc(plaidTransactions.createdAt), asc(plaidTransactions.id));
     return result.map((row) => this.toPlainObject(row));
   }
 
@@ -159,13 +180,15 @@ export class PlaidTransactionPostgresModel implements IPlaidTransactionModel {
         plaidAccountId: input.plaidAccountId,
         transactionId: input.transactionId,
         pendingTransactionId: input.pendingTransactionId ?? null,
+        mayRepeatTransactionId: input.mayRepeatTransactionId ?? null,
         date: input.date.toISOString().split("T")[0], // Convert to YYYY-MM-DD
         amount: input.amount,
         merchantName: input.merchantName ?? null,
         name: input.name,
         category: input.category ?? null,
         isPending: input.isPending,
-        syncedToLedger: false,
+        syncedToLedger: input.syncedToLedger ?? false,
+        ledgerEntryHash: input.ledgerEntryHash ?? null,
         createdAt: now,
         updatedAt: now,
       })

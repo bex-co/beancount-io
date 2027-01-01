@@ -992,6 +992,12 @@ const faPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.mayBeInLedger": {
+    message:
+      "شاید بانک شما {row} را دو بار فرستاده باشد: تراکنشی با همان تاریخ و مبلغ در دفتر کل شما یا در همین ارسال هست. اگر همان تراکنش است، آن را از این فهرست حذف کنید. اگر نیست، آن را دستی به دفتر کل خود اضافه کنید و سپس از این فهرست حذف کنید.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has a transaction of this row's date and amount from before the bank account got a new ID, which may be the same one - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message:
       "{row} از قبل در دفتر کل شما هست، پس نمی‌توان آن را از این فهرست حذف کرد.",
@@ -1015,6 +1021,12 @@ const faPlaid: Record<string, TranslationEntry> = {
       "{rows} از قبل به‌صورت تراکنش‌های در انتظار در دفتر کل شما هستند. در دفتر روزنامه، تاریخ و مبلغ هر یک از آن تراکنش‌ها را با ردیف خودش یکی کنید و سپس به‌جای ارسال، ردیف‌ها را از این فهرست حذف کنید.",
     description:
       "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.mayBeInLedgerRows": {
+    message:
+      "شاید بانک شما این تراکنش‌ها را دو بار فرستاده باشد: {rows}. تراکنش‌هایی با همان تاریخ‌ها و مبلغ‌ها در دفتر کل شما یا در همین ارسال هستند. آن‌هایی را که همان تراکنش‌اند از این فهرست حذف کنید. بقیه را دستی به دفتر کل خود اضافه کنید و سپس از این فهرست حذف کنید.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has transactions of these rows' dates and amounts from before the bank account got a new ID, which may be the same ones - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses",
   },
   "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
     message:
@@ -1099,7 +1111,7 @@ const faPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyNeedsSignIn": {
     message:
-      "{institution} از قبل متصل است، اما باید دوباره وارد شوید. آن را دوباره متصل کنید؛ چیزی از دست نمی‌رود.",
+      "{institution} از قبل متصل است، اما باید دوباره وارد شوید. آن را دوباره متصل کنید و همان حساب‌ها را انتخاب کنید؛ حسابی که انتخاب نکنید، همراه با نگاشت و تراکنش‌های در انتظار بررسی‌اش از اینجا حذف می‌شود.",
     description:
       "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
   },

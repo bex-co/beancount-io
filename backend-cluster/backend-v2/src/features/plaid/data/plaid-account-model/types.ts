@@ -4,6 +4,10 @@ export interface PlaidAccount {
   id: string;
   plaidItemId: string;
   accountId: string;
+  /** Plaid's id that outlives `accountId`, at the few banks that have one. */
+  persistentAccountId?: string;
+  /** When Plaid last gave the account another `accountId`. */
+  accountIdChangedAt?: Date;
   accountName: string;
   accountType: string;
   accountSubtype?: string;
@@ -18,6 +22,7 @@ export interface PlaidAccount {
 export interface CreatePlaidAccountInput {
   plaidItemId: string;
   accountId: string;
+  persistentAccountId?: string;
   accountName: string;
   accountType: string;
   accountSubtype?: string;
@@ -30,6 +35,14 @@ export interface UpdatePlaidAccountInput {
   ledgerAccount?: string | null;
   currency?: string;
   enabled?: boolean;
+  persistentAccountId?: string;
+  /** What changes with Plaid's id for the account (w31-routine/777). */
+  accountId?: string;
+  accountIdChangedAt?: Date;
+  accountName?: string;
+  accountType?: string;
+  accountSubtype?: string | null;
+  mask?: string | null;
 }
 
 export interface IPlaidAccountModel {

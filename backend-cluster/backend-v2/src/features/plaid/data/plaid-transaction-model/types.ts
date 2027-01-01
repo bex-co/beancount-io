@@ -5,6 +5,8 @@ export interface PlaidTransaction {
   plaidAccountId: string;
   transactionId: string;
   pendingTransactionId?: string;
+  /** One that came under the account's other Plaid id, and may be the same. */
+  mayRepeatTransactionId?: string;
   date: Date;
   amount: string; // Decimal as string
   merchantName?: string;
@@ -13,6 +15,8 @@ export interface PlaidTransaction {
   isPending: boolean;
   syncedToLedger: boolean;
   ledgerEntryHash?: string;
+  /** When Plaid removed it, for one that is kept all the same. */
+  removedAt?: Date;
   createdAt: Date;
   updatedAt: Date;
 }
@@ -27,6 +31,10 @@ export interface CreatePlaidTransactionInput {
   name: string;
   category?: string;
   isPending: boolean;
+  mayRepeatTransactionId?: string;
+  /** Set for one that is in the ledger already, under an earlier id. */
+  syncedToLedger?: boolean;
+  ledgerEntryHash?: string;
 }
 
 export interface UpdatePlaidTransactionInput {
@@ -39,6 +47,8 @@ export interface UpdatePlaidTransactionInput {
   isPending?: boolean;
   syncedToLedger?: boolean;
   ledgerEntryHash?: string | null;
+  mayRepeatTransactionId?: string;
+  removedAt?: Date;
 }
 
 export interface IPlaidTransactionModel {
@@ -51,6 +61,12 @@ export interface IPlaidTransactionModel {
     db: DbExecutor,
     plaidAccountId: string,
     limit?: number,
+  ): Promise<PlaidTransaction[]>;
+  /** All of an account's transactions of these days (`YYYY-MM-DD`). */
+  getByAccountIdAndDates(
+    db: DbExecutor,
+    plaidAccountId: string,
+    dates: string[],
   ): Promise<PlaidTransaction[]>;
   getUnsyncedByAccountId(
     db: DbExecutor,

@@ -70,3 +70,11 @@ export const ALREADY_IMPORTED_HINT =
  */
 export const PENDING_ALREADY_IMPORTED_HINT =
   "Nothing was imported. Correct the pending entry first: give it the staged row's date and amount, the flag `*`, and `import-id: \"plaid:<the staged row's transactionId>\"`, with MCP `updateEntrySource`, GraphQL `updateLedgerEntrySourceSlice`, or REST `PUT /api-gateway/v1/ledgers/{owner}/{name}/entry-source`. Then discard the staged row with MCP `discardStagedBankTransactions`, GraphQL `deletePlaidTransactions`, or REST `DELETE /api-gateway/v1/ledgers/{owner}/{name}/bank-transactions`.";
+
+/**
+ * A staged row that may be an imported one under a new id, since Plaid gave its
+ * account another id (w31-routine/777). Plaid sends nothing that tells it from a
+ * second charge of the same day and amount, so the user has to.
+ */
+export const MAY_BE_IMPORTED_HINT =
+  "Nothing was imported. Since Plaid gave the bank account a new id, it may send transactions again under new ids, and only the user can tell such a row from a second charge of the same day and amount. Show the user both. If they are the same, discard the staged row with MCP `discardStagedBankTransactions`, GraphQL `deletePlaidTransactions`, or REST `DELETE /api-gateway/v1/ledgers/{owner}/{name}/bank-transactions`. If not, first add it as an entry of its own, with MCP `addLedgerEntries`, GraphQL `bulkEntries`, or REST `POST /api-gateway/v1/ledgers/{owner}/{name}/entries`, and then discard the staged row.";

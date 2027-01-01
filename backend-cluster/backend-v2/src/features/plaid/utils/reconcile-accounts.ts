@@ -5,6 +5,7 @@ import { logger } from "@/shared/logger";
 import { type IPlaidClient } from "../service/plaid-client";
 import { type PlaidAccount } from "../data/plaid-account-model/types";
 import { type PlaidAccountInfo } from "../types";
+import { findRenewedAccounts, type RenewedAccount } from "./renewed-accounts";
 
 const reconcileLogger = logger.child({ module: "plaid-reconcile-accounts" });
 
@@ -65,6 +66,8 @@ export interface ReconcileAccountsResult {
     accountName: string;
     ledgerAccount?: string;
   }>;
+  /** Stored accounts as they would be under Plaid's new id for them. */
+  wouldRenew?: PlaidAccount[];
 }
 
 /**
@@ -79,6 +82,9 @@ export interface ReconcileAccountsResult {
  * them last. So what is written comes from an answer that Plaid gave while this
  * one held the lock on the Item: whichever held it before is done, and had an
  * older answer (w31-routine/756).
+ *
+ * An account that Plaid gives a new id is neither added nor removed: its row takes
+ * the id, and keeps its mapping, currency and staged transactions (w31-routine/777).
  */
 export async function reconcileAccounts(
   deps: ReconcileAccountsDeps,
@@ -95,8 +101,14 @@ export async function reconcileAccounts(
   });
   const seen = diffAccounts(params, remoteAccounts, localAccounts);
   logCurrencyMismatches(itemId, remoteAccounts, localAccounts);
+  if (!dryRun)
+    await storePersistentIds(deps, itemId, remoteAccounts, localAccounts);
 
-  if (seen.toCreate.length === 0 && seen.toDelete.length === 0) {
+  if (
+    seen.toCreate.length === 0 &&
+    seen.toDelete.length === 0 &&
+    seen.toRenew.length === 0
+  ) {
     logStaleAccounts(itemId, seen);
     return {
       addedAccounts: [],
@@ -123,6 +135,11 @@ export async function reconcileAccounts(
         accountName: a.accountName,
         ledgerAccount: a.ledgerAccount ?? undefined,
       })),
+      wouldRenew: seen.toRenew.map(({ stored, remote }) => ({
+        ...stored,
+        accountId: remote.accountId,
+        accountIdChangedAt: new Date(),
+      })),
     };
   }
 
@@ -142,6 +159,8 @@ export async function reconcileAccounts(
     );
     logStaleAccounts(itemId, diff);
 
+    for (const renewed of diff.toRenew)
+      await renewAccount(tx, models, itemId, renewed);
     const addedAccounts: PlaidAccount[] = [];
     for (const account of diff.toCreate) {
       const added = await createAccount(tx, models, itemId, account);
@@ -174,6 +193,8 @@ export async function reconcileAccounts(
 
 interface AccountsDiff {
   toCreate: PlaidAccountInfo[];
+  /** Accounts that Plaid shares under another id than the stored one. */
+  toRenew: RenewedAccount[];
   /** Accounts we store and Plaid no longer shares. */
   stale: PlaidAccount[];
   /** Those of them that `allowDeletes` permits to delete. */
@@ -200,9 +221,15 @@ function diffAccounts(
   // Keyed on Plaid's account_id, not our own pacc_ primary key.
   const remoteIds = new Set(remoteAccounts.map((a) => a.accountId));
   const localIds = new Set(localAccounts.map((a) => a.accountId));
+  const toRenew = findRenewedAccounts(remoteAccounts, localAccounts);
+  for (const { stored, remote } of toRenew) {
+    remoteIds.add(stored.accountId);
+    localIds.add(remote.accountId);
+  }
   const stale = localAccounts.filter((a) => !remoteIds.has(a.accountId));
   return {
     toCreate: remoteAccounts.filter((a) => !localIds.has(a.accountId)),
+    toRenew,
     stale,
     toDelete: allowDeletes ? stale : [],
   };
@@ -250,6 +277,7 @@ export async function createAccount(
       models.plaidAccount.create(tx, {
         plaidItemId: itemId,
         accountId: account.accountId,
+        persistentAccountId: account.persistentAccountId ?? undefined,
         accountName: account.name,
         accountType: account.type,
         accountSubtype: account.subtype ?? undefined,
@@ -264,6 +292,70 @@ export async function createAccount(
       accountId: account.accountId,
     });
     return null;
+  }
+}
+
+/**
+ * Put an account under the id that Plaid gives it now. What the bank says of it is
+ * taken over, and what its user chose stays. When the id is stored already, which
+ * should be as impossible as in `createAccount`, the row is left as it is.
+ */
+async function renewAccount(
+  db: DbExecutor,
+  models: ReconcileAccountsDeps["models"],
+  itemId: string,
+  { stored, remote }: RenewedAccount,
+): Promise<void> {
+  const context = {
+    itemId,
+    plaidAccountId: stored.id,
+    accountId: stored.accountId,
+    newAccountId: remote.accountId,
+  };
+  try {
+    await db.transaction((tx) =>
+      models.plaidAccount.updateForItem(tx, stored.id, itemId, {
+        accountId: remote.accountId,
+        accountIdChangedAt: new Date(),
+        accountName: remote.name,
+        accountType: remote.type,
+        accountSubtype: remote.subtype,
+        mask: remote.mask,
+        ...(remote.persistentAccountId && {
+          persistentAccountId: remote.persistentAccountId,
+        }),
+      }),
+    );
+  } catch (err) {
+    if (!isUniqueViolation(err)) throw err;
+    reconcileLogger.error("Plaid's new account_id is stored already", context);
+    return;
+  }
+  reconcileLogger.info("Plaid gives a stored account a new id", context);
+}
+
+/**
+ * Keep the persistent ids that Plaid names for accounts whose `account_id` is the
+ * stored one: once that id changes, it is too late to ask for them.
+ */
+async function storePersistentIds(
+  { models, db }: ReconcileAccountsDeps,
+  itemId: string,
+  remoteAccounts: PlaidAccountInfo[],
+  localAccounts: PlaidAccount[],
+): Promise<void> {
+  const ids = new Map(
+    remoteAccounts.map((a) => [a.accountId, a.persistentAccountId]),
+  );
+  for (const account of localAccounts) {
+    const persistentAccountId = ids.get(account.accountId);
+    if (
+      persistentAccountId &&
+      persistentAccountId !== account.persistentAccountId
+    )
+      await models.plaidAccount.updateForItem(db, account.id, itemId, {
+        persistentAccountId,
+      });
   }
 }
 

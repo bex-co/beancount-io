@@ -876,6 +876,12 @@ const koPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when the ledger already holds the entry imported from this charge while it was pending, perhaps with another date and amount - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
   },
+  "plaid.transactionReview.refusal.mayBeInLedger": {
+    message:
+      "은행에서 {row}을(를) 두 번 보냈을 수 있습니다. 날짜와 금액이 같은 거래가 원장이나 이번 제출에 있습니다. 같은 거래라면 이 목록에서 삭제하세요. 다른 거래라면 원장에 직접 추가한 다음 이 목록에서 삭제하세요.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has a transaction of this row's date and amount from before the bank account got a new ID, which may be the same one - interpolation: {row} is the row as the table shows it, its merchant then its date in parentheses",
+  },
   "plaid.transactionReview.refusal.cannotDeleteSynced": {
     message: "{row}은(는) 이미 원장에 있으므로 이 목록에서 삭제할 수 없습니다.",
     description:
@@ -898,6 +904,12 @@ const koPlaid: Record<string, TranslationEntry> = {
       "{rows}은(는) 이미 원장에 보류 중인 거래로 있습니다. 분개장에서 각 거래의 날짜와 금액을 해당 행에 맞게 수정한 다음, 이 행들을 제출하지 말고 목록에서 삭제하세요.",
     description:
       "Shown beside Submit when the ledger already holds the entries imported from several of these charges while they were pending, perhaps with other dates and amounts - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses, perhaps ending with moreRows",
+  },
+  "plaid.transactionReview.refusal.mayBeInLedgerRows": {
+    message:
+      "은행에서 다음 거래를 두 번 보냈을 수 있습니다: {rows}. 날짜와 금액이 같은 거래가 원장이나 이번 제출에 있습니다. 같은 거래는 이 목록에서 삭제하세요. 나머지는 원장에 직접 추가한 다음 이 목록에서 삭제하세요.",
+    description:
+      "Shown beside Submit when the ledger, or the same submit, has transactions of these rows' dates and amounts from before the bank account got a new ID, which may be the same ones - interpolation: {rows} is a list of two or more rows as the table shows them, each its merchant then its date in parentheses",
   },
   "plaid.transactionReview.refusal.cannotDeleteSyncedRows": {
     message:
@@ -977,7 +989,7 @@ const koPlaid: Record<string, TranslationEntry> = {
   },
   "plaid.connection.alreadyNeedsSignIn": {
     message:
-      "{institution}은(는) 이미 연결되어 있지만 다시 로그인해야 합니다. 다시 연결하세요. 아무것도 사라지지 않습니다.",
+      "{institution}은(는) 이미 연결되어 있지만 다시 로그인해야 합니다. 다시 연결하면서 같은 계좌를 선택하세요. 선택하지 않은 계좌는 매핑 및 검토 대기 중인 거래와 함께 여기에서 삭제됩니다.",
     description:
       "Toast description shown when the user connects a bank that the ledger has already - interpolation: {institution} is the bank's name. That bank needs a new sign-in, or will within days; plaid.institutionDetail.reconnectBank is the button beside it",
   },

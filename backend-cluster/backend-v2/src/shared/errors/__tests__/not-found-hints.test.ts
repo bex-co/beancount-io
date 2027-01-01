@@ -10,6 +10,7 @@ import { NotFoundError } from "../domain-errors";
 import {
   ALREADY_IMPORTED_HINT,
   PENDING_ALREADY_IMPORTED_HINT,
+  MAY_BE_IMPORTED_HINT,
   BANK_NOT_FOUND_HINT,
   LEDGER_OWNER_NOT_FOUND_HINT,
 } from "../lookup-hints";
@@ -189,6 +190,11 @@ describe("shared lookup hints name each surface's own read (w31-routine/409)", (
         "Mutation.updateLedgerEntrySourceSlice",
         "Mutation.deletePlaidTransactions",
       ],
+    ],
+    [
+      "MAY_BE_IMPORTED_HINT",
+      MAY_BE_IMPORTED_HINT,
+      ["Mutation.bulkEntries", "Mutation.deletePlaidTransactions"],
     ],
   ])("%s", (_name, hint, verbs) => {
     for (const verb of verbs) {

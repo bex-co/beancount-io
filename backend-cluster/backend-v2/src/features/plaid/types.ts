@@ -60,6 +60,8 @@ export interface PlaidAccountInfo {
   type: string;
   subtype: string | null;
   mask: string | null;
+  /** Plaid's id that outlives `accountId`, at the few banks that have one. */
+  persistentAccountId?: string | null;
   /** What the bank keeps the account in; null when Plaid names none we can book. */
   currency: string | null;
 }
@@ -67,7 +69,7 @@ export interface PlaidAccountInfo {
 /**
  * Transaction from Plaid API
  */
-interface PlaidApiTransaction {
+export interface PlaidApiTransaction {
   transactionId: string;
   accountId: string;
   amount: number;
