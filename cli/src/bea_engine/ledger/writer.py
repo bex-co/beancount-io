@@ -146,7 +146,7 @@ class DirectivePrinter(EntryPrinter):
             # A stated number with its currency left to interpolation: upstream
             # prints the sentinel class, which no ledger can hold (w5/926).
             placeholder = " \u0000currency"
-            flag_account, position_str, weight_str = super().render_posting_strings(  # type: ignore[no-untyped-call]
+            flag_account, position_str, weight_str = self._posting_strings(
                 posting._replace(units=BcAmount(units.number, placeholder.strip()))
             )
             return flag_account, position_str.replace(placeholder, "", 1), weight_str
@@ -268,11 +268,17 @@ def _cost_spec_text(cost: Any, dformat: Any) -> str:
     Keep an explicit per-unit zero beside a total: `{0 # total CUR}` means
     `{{total CUR}}`, whereas `{# total CUR}` leaves the unit cost to interpolate.
     Likewise a missing total keeps its `#` interpolation marker.
+
+    A Python importer states a total alone as `CostSpec(None, total, ...)`, and
+    booking reads that None as no part per unit. Left out, as MISSING is, it
+    made a sale match every lot of the account (w1/803).
     """
     parts: list[str] = []
     amounts: list[str] = []
     total = cost.number_total if isinstance(cost.number_total, Decimal) else None
     per = cost.number_per if isinstance(cost.number_per, Decimal) else None
+    if cost.number_per is None and cost.number_total is not None:
+        per = Decimal(0)
     if per is not None:
         amounts.append(dformat.format(per))
     if total is not None or cost.number_total is MISSING:

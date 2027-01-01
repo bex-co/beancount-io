@@ -1450,9 +1450,11 @@ def answer(
             padded_rows += 1
 
     kept = [row for row in rows if row["include"]]
-    texts: list[str] = [
-        refusals.RowText(row["entry"], f"row {row['row']} of this import", "description", "chained") for row in kept
-    ]
+
+    def row_text(row: Mapping[str, Any], text: str) -> str:
+        return refusals.RowText(text, f"row {row['row']} of this import", "description", "chained")
+
+    texts = [row_text(row, row["entry"]) for row in kept]
     refused_rows = [f"Row {row['row']}: {row['reason']}" for row in rows if row["status"] == "invalid"]
     validation_errors: list[str] = []
     validation_warnings: list[str] = []
@@ -1471,42 +1473,61 @@ def answer(
     ]
     closes = [item for item in included if isinstance(item, Close)]
 
-    checked: dict[tuple[int, ...], _Checked] = {}
-
-    def check(order: Sequence[int]) -> _Checked:
-        """What the ledger says of the rows written in this order; it is loaded once for each."""
-        key = tuple(order)
-        if key not in checked:
-            # Told by the preview too, before anything is written (w1/772).
-            found = checked[key] = _Checked(gains=proposal.Gains(written=apply))
-            try:
-                found.warnings = commit.validate_append(
-                    file,
-                    [texts[position] for position in key],
-                    allow_errors=allow_errors,
-                    into=into,
-                    snapshot=snapshot,
-                    inspect=found.take,
-                    swapped=found.swapped,
-                    gains=found.gains,
-                    imported=True,
-                )
-            except LedgerError as refused:
-                found.error = refused
-        return checked[key]
-
-    from bea_engine.ledger.adding import import_order, rows_noted, rows_told, told_apart
+    from bea_engine.ledger.adding import ImportOrder, import_at_totals, import_order, rows_noted, rows_told, told_apart
 
     seeded = ledger_write.new_include_seed(snapshot, target) + original
-    placed = import_order(file, texts, check, seeded=seeded, into=into)
-    judged = check(placed.rows)
-    checked.clear()  # The ledger is held once, whatever other orders were tried.
+
+    def settled(written: list[str]) -> tuple[ImportOrder, _Checked]:
+        """The order to write these texts of the rows in, and what the ledger says of them so."""
+        checked: dict[tuple[int, ...], _Checked] = {}
+
+        def check(order: Sequence[int]) -> _Checked:
+            """What the ledger says of the rows written in this order; it is loaded once for each."""
+            key = tuple(order)
+            if key not in checked:
+                # Told by the preview too, before anything is written (w1/772).
+                found = checked[key] = _Checked(gains=proposal.Gains(written=apply))
+                try:
+                    found.warnings = commit.validate_append(
+                        file,
+                        [written[position] for position in key],
+                        allow_errors=allow_errors,
+                        into=into,
+                        snapshot=snapshot,
+                        inspect=found.take,
+                        swapped=found.swapped,
+                        gains=found.gains,
+                        imported=True,
+                    )
+                except LedgerError as refused:
+                    found.error = refused
+            return checked[key]
+
+        # The ledger is held once, whatever other orders were tried.
+        placed = import_order(file, written, check, seeded=seeded, into=into)
+        return placed, check(placed.rows)
+
+    of_row = {id(row): entry for row, entry in row_entries}
+    left_open = {
+        position: (opened, row_text(row, format_entry(opened)))
+        for position, row in enumerate(kept)
+        if (opened := _lots_left_open(of_row[id(row)])) is not None
+    }
+    exact = texts
+    texts, placed, judged = import_at_totals(
+        file, exact, {at: text for at, (_, text) in left_open.items()}, settled, seeded=seeded, into=into
+    )
     gains, rejected = judged.gains, judged.error
     unsure = [_unsure_line([kept[position] for position in day]) for day in placed.unsure]
+    reopened = [position for position in left_open if texts[position] is not exact[position]]
+    for position in reopened:
+        opened = left_open[position][0]
+        kept[position].update(entry=str(texts[position]), amount=_source_amounts(opened, account))
     if rejected is None and placed.moved:
         notes.append(_order_note([[kept[position] for position in day] for day in placed.moved]))
         in_file, in_turn = {id(row) for row in kept}, iter([kept[position] for position in placed.rows])
         shown = [next(in_turn) if id(row) in in_file else row for row in shown]
+    if reopened or (rejected is None and placed.moved):
         proposed = ledger_write.decoded_append(target, original, [row["entry"] for row in shown])
     kept, texts = [kept[position] for position in placed.rows], [texts[position] for position in placed.rows]
     if rejected is None:
@@ -1541,6 +1562,10 @@ def answer(
         if apart is not None:
             numbers = [row["row"] for row in kept]
             told = rows_told({numbers[position]: _unlocated(lines) for position, lines in apart.at_fault.items()})
+            for row in kept:
+                said = told[row["row"]][0] if row["row"] in told else []
+                if said and (hint := _total_hint(of_row[id(row)], said)) is not None:
+                    said[-1] = f"{said[-1].rstrip()}. {hint}"
             for position, row in enumerate(kept):
                 if row["row"] in told:
                     reason = " ".join(line.strip() for lines in told[row["row"]] for line in lines)
@@ -2162,6 +2187,116 @@ def _refuse_skipped_metadata(entry: Any, unwritable: str, logs: io.StringIO) -> 
                 )
 
 
+class _ReadNumber(Decimal):
+    """A number of a cost that an importer did not give as a Decimal; `given` is what it gave."""
+
+    given: Any
+
+
+def _with_read_cost(posting: Any) -> Any:
+    """A posting whose cost holds what the printer writes of it: Decimals, and None for what it leaves out.
+
+    Nothing checks the fields of a `CostSpec`, and the printer passes over a
+    number that is no Decimal. `CostSpec(120, None, "USD", ...)` was written as
+    `{USD}`, and an `Amount` as `{}`, which a sale takes from any lot, though
+    Beancount books that entry from the lot at 120 (w1/803).
+    """
+    from beancount.core.amount import Amount
+    from beancount.core.number import MISSING
+    from beancount.core.position import Cost, CostSpec
+
+    cost = posting.cost
+    if cost is None:
+        return posting
+    if isinstance(cost, Amount):
+        cost = CostSpec(cost.number, None, cost.currency, None, None, None)
+    if not isinstance(cost, Cost | CostSpec):
+        raise ValueError(f"the cost of its {posting.account} posting is {_type_name(cost)}, not a CostSpec")
+    read: dict[str, Any] = {name: None for name in ("date", "label", "merge") if getattr(cost, name, None) is MISSING}
+    for name in cost._fields:
+        given = getattr(cost, name)
+        if not name.startswith("number") or given is None or given is MISSING or isinstance(given, Decimal):
+            continue
+        text = str(given).strip()
+        if re.fullmatch(r"\d{1,3}(,\d{3})+(\.\d+)?", text):
+            text = text.replace(",", "")
+        try:
+            read[name] = number = _ReadNumber(text) if text else None
+        except ArithmeticError:
+            number = _ReadNumber("NaN")
+        if number is not None:
+            if not number.is_finite():
+                raise ValueError(f"the cost of its {posting.account} posting has {given!r} as its {name}, not a number")
+            number.given = given
+    return posting._replace(cost=cost._replace(**read))
+
+
+def _with_given_costs(entry: Any) -> Any:
+    """The entry with each cost number as its importer gave it, for its id.
+
+    Ids passed over what is no Decimal when it was not written either. Counted
+    now, an older import of the same sale would be booked once more (w1/803).
+    """
+
+    def given(posting: Any) -> Any:
+        numbers = {
+            name: number.given
+            for name in getattr(posting.cost, "_fields", ())
+            if isinstance(number := getattr(posting.cost, name), _ReadNumber)
+        }
+        return posting._replace(cost=posting.cost._replace(**numbers)) if numbers else posting
+
+    return entry._replace(postings=[given(posting) for posting in entry.postings])
+
+
+def _total_alone(cost: Any) -> bool:
+    """Whether a cost states what all of the units cost and nothing for each, as a broker's basis does."""
+    return isinstance(getattr(cost, "number_total", None), Decimal) and not cost.number_per
+
+
+def _lots_left_open(entry: Any) -> Any | None:
+    """The transaction with the lots of each total cost left to booking, as `{# 1000.00 USD}`; None without one."""
+    from beancount.core.number import MISSING
+
+    legs = getattr(entry, "postings", None) or []
+    if not any(_total_alone(posting.cost) for posting in legs):
+        return None
+    return entry._replace(
+        postings=[
+            posting._replace(cost=posting.cost._replace(number_per=MISSING)) if _total_alone(posting.cost) else posting
+            for posting in legs
+        ]
+    )
+
+
+def _total_hint(entry: Any, said: Sequence[str]) -> str | None:
+    """What to do about a refused row that states the cost of all its units: name its lot, or what else was paid.
+
+    Only where nothing but Beancount's message, which ends in a list, is said of the row.
+    """
+    words = " ".join(said).rstrip()
+    for posting in getattr(entry, "postings", None) or [] if words.endswith(")") else []:
+        if not _total_alone(posting.cost):
+            continue
+        total = posting.cost.number_total
+        given = (
+            f"The importer gives {total:f} {posting.cost.currency} as the total cost of "
+            f"{abs(posting.units.number):f} {posting.units.currency} in {posting.account}"
+        )
+        if "No position matches " in words and f"in {posting.account};" in words:
+            if not total:
+                return f"{given}. Where the file states no cost, leave the number out of the CostSpec."
+            if not posting.cost.date:
+                return (
+                    f"{given}, which is the cost of no lot and not of the lots that the account's booking method "
+                    "takes. Where the file names the day on which the lot was bought, give that as the date of the "
+                    "CostSpec."
+                )
+        if "does not balance" in words:
+            return f"{given}. Give what else was paid, such as a fee, a posting of its own, or count it in the cost."
+    return None
+
+
 def _writable(entry: Any, row: int, importer: Any, logs: io.StringIO) -> Any:
     """One importer row with integer metadata as numbers, proven printable.
 
@@ -2220,6 +2355,11 @@ def _writable(entry: Any, row: int, importer: Any, logs: io.StringIO) -> Any:
                 ),
                 logs,
             )
+    if isinstance(entry, Transaction):
+        try:
+            entry = entry._replace(postings=[_with_read_cost(posting) for posting in entry.postings])
+        except ValueError as exc:
+            raise _with_output(LedgerError(f"{unwritable}: {exc}."), logs) from exc
     try:
         # Accounts as the ledger reads them, NFC: an NFD `Expenses:Café` from a
         # PDF or a macOS file name was "not open", with a duplicate `add open`
@@ -5676,6 +5816,7 @@ def _hash_import_ids(
     export does not change its id. Either way the narration-only spellings are
     returned for the group-wide claim instead of as plain lookups.
     """
+    entry = _with_given_costs(entry)
     # A row an importer files under a parent account is its child postings, and
     # which child each posts to is part of what the row is (w5/912).
     legs = sorted(
@@ -6103,7 +6244,31 @@ def _possible_twin(
 def _source_amounts(entry: Any, account: str) -> str:
     # `:f` keeps the digits as written and out of scientific notation, which
     # `str()` chooses below one millionth (`-5.0E-7`) — a spelling input refuses.
-    return ", ".join(f"{p.units.number:f} {p.units.currency}{_lot_text(p)}" for p in _source_postings(entry, account))
+    return ", ".join(
+        f"{p.units.number:f} {p.units.currency}{_open_part(p) or _lot_text(p)}"
+        for p in _source_postings(entry, account)
+    )
+
+
+def _open_part(posting: Any) -> str | None:
+    """A cost of which booking finds out one part, `{# 2400 USD}`, as it is written; None for any other.
+
+    A sale takes any lot at such a cost, whatever its number says. The preview
+    named the lot at 120 USD for 20 shares sold so (w1/803).
+    """
+    from beancount.core.number import MISSING
+
+    cost = posting.cost
+    per, total = getattr(cost, "number_per", None), getattr(cost, "number_total", None)
+    if MISSING not in (per, total) or not isinstance(total if per is MISSING else per, Decimal):
+        return None
+    amounts = [_exact_amount(number, "").strip() if isinstance(number, Decimal) else "" for number in (per, total)]
+    parts = [
+        " ".join(filter(None, (amounts[0], "#", amounts[1], cost.currency if isinstance(cost.currency, str) else "")))
+    ]
+    parts += [cost.date.isoformat()] if cost.date else []
+    parts += [f'"{cost.label}"'] if cost.label is not None else []
+    return f" {{{', '.join(parts)}}}{_price_text(posting)}"
 
 
 def _traceback(exc: BaseException) -> str:

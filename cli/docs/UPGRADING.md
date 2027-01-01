@@ -15,6 +15,18 @@ Everything else that changed is in the
   import was refused and you recorded an opening lot as the message said, the
   account has those shares twice: delete that opening entry, then move the
   purchase or vest above the sale.
+- **Sales from a Python importer that gives the total cost of the shares.** bea
+  0.6.0 and earlier could take them from another lot than the one your broker
+  sold, so that `bea report capital-gains` shows another gain. New imports take
+  the right lot, or are refused. To check the entries you already have, search
+  your ledger for `{#`. In each sale that has it, compare the number after the `#`
+  with `BASIS` in `bea report capital-gains`, added up if the sale has several
+  lines there. Where they differ by more than a cent a line, change `{#` to
+  `{0 #` and run `bea check`. If it then finds no matching lot, go back to `{#` and
+  add the day on which the lot was bought: `{# 2400.00 USD, 2026-01-09}`. Later
+  imports still recognize the entry. If your importer gives a cost as a Python
+  `int`, `float` or text, or as an `Amount`, such sales have `{USD}` or `{}`
+  instead: write the cost per share into them, such as `{120.00 USD}`.
 - **`--ofx` in a ledger that also has a Python importer.** bea now remembers it
   for that bank account: later OFX files of the account are read without the
   importer, also by a scheduled import without flags. 0.6.0 and earlier sent them

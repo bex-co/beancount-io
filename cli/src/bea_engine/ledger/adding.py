@@ -6241,6 +6241,95 @@ def import_order(
     return ImportOrder(order, days.moved(order), unsure)
 
 
+#: How often rows of an import are left to their account's method: one may book only once another one does.
+_ROUNDS_FOR_TOTALS = 6
+
+
+def import_at_totals[Load: ImportLoad](
+    file: Path,
+    texts: list[str],
+    left_open: Mapping[int, str],
+    settled: Callable[[list[str]], tuple[ImportOrder, Load]],
+    *,
+    seeded: bytes,
+    into: Path | None,
+) -> tuple[list[str], ImportOrder, Load]:
+    """What an import writes where rows state a cost by its total alone, in which order, and the load of it (w1/803).
+
+    Beancount looks for a lot that costs exactly `total / units`. The basis
+    that a broker states can be that of several lots, and it is rounded: one of
+    three shares bought for 1000.00 USD cost 333.33 USD, which is no lot's. So
+    a row refused at its total is tried as `left_open` has it, with the lot
+    left to the account's booking method, and that is written where the lots
+    taken cost what the broker says. Where they do not, the books would show
+    another gain than the broker's: the row stays as it was, and is refused.
+
+    A purchase so takes up the cent by which its total misses what was paid,
+    and not a fee that no posting has.
+    """
+    target = write.destination(file, into).resolve()
+    first = texts, *settled(texts)
+    opened: set[int] = set()
+    tried: set[int] = set()
+    now = first
+    for _ in range(_ROUNDS_FOR_TOTALS):
+        written, placed, load = now
+        ordered = [written[position] for position in placed.rows]
+        wrong = opened - _at_their_totals(opened, placed.rows, ordered, load, seeded=seeded, target=target)
+        more = left_open.keys() - tried
+        if more and isinstance(load.error, refusals.CandidateRejected) and not load.error.preexisting_only:
+            more &= {placed.rows[at] for at in _partitioned_rows(file, ordered, load.error, into=into)[0]}
+        else:
+            more = set()
+        if not wrong and not more:
+            return now
+        tried |= more
+        opened = (opened - wrong) | more
+        written = [left_open[at] if at in opened else text for at, text in enumerate(texts)]
+        now = written, *settled(written)
+    return first
+
+
+def _at_their_totals(
+    rows: Collection[int],
+    order: Sequence[int],
+    texts: Sequence[str],
+    load: ImportLoad,
+    *,
+    seeded: bytes,
+    target: Path,
+) -> set[int]:
+    """Those of `rows` whose lots cost what each of their postings states as a total, by the cent for each lot."""
+    from beancount.core.data import Transaction
+
+    spans = write.appended_spans(seeded, list(texts))
+    typed = _typed_trades([text if at in rows else "" for at, text in zip(order, texts, strict=True)])
+    starts = {spans[place][0]: place for place in typed}
+    lots = _LotsNamed((), target, min(starts, default=0))
+    lots.loaded(load.entries, load.staged, load.options)
+    found = set()
+    for entry in load.entries if starts else ():
+        place = starts.get(entry.meta.get("lineno") or 0) if isinstance(entry, Transaction) else None
+        if place is not None and lots._of_batch(entry) and _costs_as_stated(typed[place], entry):
+            found.add(order[place])
+    return found
+
+
+def _costs_as_stated(typed: Any, booked: Any) -> bool:
+    """Whether the lots each posting books cost the total that it states; `typed` has its lines counted on their own."""
+    for leg in typed.postings:
+        total = getattr(leg.cost, "number_total", None)
+        if not isinstance(total, Decimal):
+            continue
+        line = booked.meta["lineno"] + leg.meta["lineno"] - typed.meta["lineno"]
+        lots = [lot for lot in booked.postings if lot.cost is not None and unheld_lots._line(lot) == line]
+        cost = sum((abs(lot.units.number) * lot.cost.number for lot in lots), Decimal(0))
+        cent = Decimal(1).scaleb(-held_units.LedgerHoldings._places(leg.cost.currency))
+        if not lots or abs(cost - total) > len(lots) * cent:
+            return False
+    return True
+
+
 def _typed_trades(texts: Sequence[str]) -> dict[int, Any]:
     """The transactions among these texts that move units at cost, by position, as they are typed: not booked."""
     from beancount.core.data import Transaction

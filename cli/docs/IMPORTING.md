@@ -1229,6 +1229,18 @@ in the order of trading (`entries.reverse()` in the importer), or name the lot o
 each sale by its cost and date. A file that books as it is listed is written so.
 `bea ingest extract` prints the rows of one date as the importer returns them.
 
+Shares bought or sold carry a cost: pass a Beancount `CostSpec` with the cost per
+unit, the total, or the lot's date, as the file states it. With a total alone, such
+as `CostSpec(None, D("2400.00"), "USD", None, None, None)` for a sale of 20 shares,
+bea writes `{0 # 2400.00 USD}`, which is the lot at 120.00 USD a share. A total
+that is rounded, or that covers several lots, is no single lot's cost. bea then
+writes `{# 6700.00 USD}`, which leaves the choice to the account's booking method,
+but only if the lots that it takes cost the stated total to within a cent for each
+lot. If they do not, the import is refused (exit **1**, nothing written): add the
+lot's date to the `CostSpec`. Leave both numbers out where the file states no cost,
+since 0 means that the shares were free. On a purchase, a fee needs a posting of
+its own, or has to be counted in the total.
+
 A row that is not a transaction has no payee or source amount, so the preview
 table shows the directive itself: `balance Liabilities:Card 520.00 USD`.
 

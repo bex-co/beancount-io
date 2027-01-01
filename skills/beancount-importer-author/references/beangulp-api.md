@@ -92,6 +92,23 @@ map it explicitly to the same logical fields (for example, use positional
 descriptors when both accepted signatures preserve column order). Keep
 `identify()` narrow and retain old golden files.
 
+## What shares cost
+
+A posting of shares bought or sold names its lot with a `CostSpec` (from `beancount.core.position`), whose six fields are cost per share, total, currency, date, label and merge. Give what the broker's file states:
+
+```python
+CostSpec(D("120.00"), None, "USD", None, None, None)         # the cost per share: {120.00 USD}
+CostSpec(D("0"), D("2400.00"), "USD", None, None, None)      # the basis of all the shares: {0 # 2400.00 USD}
+CostSpec(D("0"), D("2400.00"), "USD", lot_date, None, None)  # the basis, and the day the lot was bought
+CostSpec(None, None, None, lot_date, None, None)             # only that day: {2026-01-09}
+CostSpec(None, None, "USD", None, None, None)                # "Various" or an empty cell: {} or {USD}
+```
+
+- The last form leaves the lots to the account's booking method, which `STRICT` refuses when several lots fit. Never read an empty cell as `D("0")`: that says the shares were free.
+- Keep the `D("0")` beside a total. With `None` there, Beancount's printer, which `extract` and the goldens use, writes `{# 2400.00 USD}`, and a sale then takes whichever lot the booking method picks, at another gain than the broker's. So did `bea import` up to 0.6.0.
+- Give the lot's date whenever the file has one. A basis is rounded to the cent, so for a part of a lot it can be no lot's exact cost. The date alone finds the lot; after 0.6.0 `bea import` also finds it by the date and the basis.
+- On a purchase, give a fee a posting of its own or count it in the total. The cost and the other postings have to add up to zero.
+
 ## Self-test CLI — make every importer its own harness
 
 ```python
