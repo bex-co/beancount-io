@@ -285,6 +285,9 @@ describe.each<[string, ComponentType, File]>([
     await release();
     expect(await exported(file)).toMatchObject(OLD);
 
+    // The toast that was pressed is there for another 200 ms. A press that
+    // meets it as it leaves reads nothing, so wait for the next one.
+    await waitFor(() => expect(tryAgain).not.toBeInTheDocument());
     server.down = false;
     fireEvent.click(await screen.findByRole("button", { name: "Try Again" }));
     await pass();
