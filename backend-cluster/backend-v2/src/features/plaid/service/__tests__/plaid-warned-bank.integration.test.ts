@@ -4,7 +4,7 @@ import {
   PostgreSqlContainer,
   type StartedPostgreSqlContainer,
 } from "@testcontainers/postgresql";
-import { sql } from "drizzle-orm";
+import { eq, sql } from "drizzle-orm";
 import { drizzle } from "drizzle-orm/node-postgres";
 import { migrate } from "drizzle-orm/node-postgres/migrator";
 import { Pool } from "pg";
@@ -24,7 +24,7 @@ import { systemIdentity } from "@/server/api/identity";
 
 /**
  * A bank that Plaid only warns about, seven days before its access ends
- * (w31-routine/755), against PostgreSQL. The services are the shipped ones, as
+ * (w31-routine/755), and what ends that warning (758), against PostgreSQL. The services are the shipped ones, as
  * is the job that works on Plaid's notifications; Plaid, the ledger and the
  * authorization decision are not.
  */
@@ -193,6 +193,11 @@ function buildServer() {
     /** What the dashboard asks for when the user is through Plaid's window. */
     reconcile: (dryRun = false) =>
       plaidItem.reconcileItemAccounts(me, BANK, LEDGER_ID, dryRun),
+    /** The dashboard's Reconnect, once the user is through that window. */
+    async reconnect() {
+      await this.refresh();
+      await this.reconcile();
+    },
     /** The bank as its card on Manage Banks shows it. */
     card: async () => (await plaidItem.getItems(me, LEDGER_ID))[0],
   };
@@ -222,6 +227,30 @@ const WARNINGS = [
   ],
 ] as const;
 const WARNING = WARNINGS[0];
+
+const inDays = (days: number) =>
+  new Date(Date.now() + days * 24 * 60 * 60 * 1000).toISOString();
+/** Plaid's warnings that the user's consent ends, and that the bank moves. */
+const consentWarning = (days: number) =>
+  [
+    "PENDING_DISCONNECT",
+    { reason: "INSTITUTION_TOKEN_EXPIRATION", disconnect_time: inDays(days) },
+  ] as const;
+const moveWarning = (days: number) =>
+  [
+    "PENDING_DISCONNECT",
+    { reason: "INSTITUTION_MIGRATION", disconnect_time: inDays(days) },
+  ] as const;
+const LOGIN_REQUIRED = {
+  error: { error_code: "ITEM_LOGIN_REQUIRED", error_message: "fixture" },
+};
+
+type Server = ReturnType<typeof buildServer>;
+const expectHealthy = (card: Awaited<ReturnType<Server["card"]>>) => {
+  expect(card.status).toBe("active");
+  expect(card.errorCode).toBeUndefined();
+  expect(card.errorMessage).toBeUndefined();
+};
 
 describe.each(WARNINGS)("a bank after %s", (code, payload) => {
   it("goes on syncing and asks for the sign-in, until Plaid refuses it", async () => {
@@ -316,15 +345,241 @@ describe("a warning", () => {
     expect(card.errorMessage).toBeUndefined();
   });
 
-  it("goes when Plaid says that the sign-in was repaired", async () => {
+  it("stays when Plaid says that the sign-in was repaired", async () => {
     const server = buildServer();
-    await server.notified("ITEM", ...WARNING);
+    await server.notified("ITEM", ...consentWarning(6));
+    const warned = await server.card();
     await server.notified("ITEM", "LOGIN_REPAIRED");
 
-    const card = await server.card();
-    expect(card).toMatchObject({ status: "active" });
-    expect(card.errorCode).toBeUndefined();
-    expect(card.errorMessage).toBeUndefined();
+    expect(await server.card()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+      errorMessage: warned.errorMessage,
+    });
+  });
+});
+
+describe("a warned bank whose sign-in fails before the day", () => {
+  const REPAIRS = [
+    [
+      "LOGIN_REPAIRED",
+      (server: Server) => server.notified("ITEM", "LOGIN_REPAIRED"),
+    ],
+    ["a status refresh", (server: Server) => server.refresh()],
+  ] as const;
+
+  it.each(REPAIRS)("is warned again after %s", async (_how, repair) => {
+    const server = buildServer();
+    for (const [code, payload] of [
+      consentWarning(6),
+      moveWarning(5),
+      ["PENDING_EXPIRATION", { consent_expiration_time: inDays(4) }],
+    ] as const) {
+      await server.notified("ITEM", code, payload);
+      const { errorCode, errorMessage } = await server.card();
+      expect(errorCode).toBe(code);
+
+      await server.notified("ITEM", "ERROR", LOGIN_REQUIRED);
+      expect(await server.card()).toMatchObject({
+        status: "requires_reauth",
+        errorCode: "ITEM_LOGIN_REQUIRED",
+        errorMessage: "fixture",
+      });
+      await repair(server);
+
+      expect(await server.card()).toMatchObject({
+        status: "active",
+        errorCode,
+        errorMessage,
+      });
+      await server.reconnect();
+    }
+  });
+
+  it("is warned again when a sync found that out", async () => {
+    const server = buildServer();
+    await server.notified("ITEM", ...consentWarning(6));
+    server.plaid.during = () => {
+      throw loginRequired();
+    };
+    await server.posts("charge-1");
+    expect(await server.card()).toMatchObject({ status: "requires_reauth" });
+    server.plaid.during = undefined;
+
+    await server.notified("ITEM", "LOGIN_REPAIRED");
+    await server.posts("charge-2");
+
+    expect(await server.card()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+    });
+    expect(await staged()).toEqual(["charge-1", "charge-2"]);
+  });
+
+  it("is warned once it is repaired when the warning came meanwhile", async () => {
+    const server = buildServer();
+    await server.notified("ITEM", "ERROR", LOGIN_REQUIRED);
+    await server.notified("ITEM", ...consentWarning(6));
+    await server.notified("ITEM", "LOGIN_REPAIRED");
+
+    expect(await server.card()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+      errorMessage: expect.stringContaining(inDays(6).slice(0, 10)),
+    });
+  });
+
+  it("is rid of the warning once its user was in Plaid's window", async () => {
+    const server = buildServer();
+    await server.notified("ITEM", ...consentWarning(6));
+    await server.notified("ITEM", "ERROR", LOGIN_REQUIRED);
+
+    await server.reconnect();
+    expectHealthy(await server.card());
+
+    // That renewed the access, so a later failure does not bring it back.
+    await server.notified("ITEM", "ERROR", LOGIN_REQUIRED);
+    await server.notified("ITEM", "LOGIN_REPAIRED");
+    expectHealthy(await server.card());
+  });
+
+  it("is rid of it when the repair comes after the day", async () => {
+    const server = buildServer();
+    await server.notified("ITEM", ...consentWarning(-1));
+    await server.notified("ITEM", "ERROR", LOGIN_REQUIRED);
+    await server.notified("ITEM", "LOGIN_REPAIRED");
+    expectHealthy(await server.card());
+  });
+
+  it("takes seven days from a warning that names no day", async () => {
+    const server = buildServer();
+    const failsAndRecovers = async () => {
+      await server.notified("ITEM", "ERROR", LOGIN_REQUIRED);
+      await server.notified("ITEM", "LOGIN_REPAIRED");
+      return server.card();
+    };
+    await server.notified("ITEM", "PENDING_DISCONNECT", {
+      reason: "INSTITUTION_TOKEN_EXPIRATION",
+    });
+    const cameIn = (days: number) =>
+      db
+        .update(plaidWebhookEvents)
+        .set({ createdAt: new Date(inDays(-days)) })
+        .where(eq(plaidWebhookEvents.webhookCode, "PENDING_DISCONNECT"));
+
+    await cameIn(6.9);
+    expect(await failsAndRecovers()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+      errorMessage: expect.stringContaining("its access ends soon"),
+    });
+    await cameIn(7.1);
+    expectHealthy(await failsAndRecovers());
+  });
+});
+
+describe("a change of how long the access lasts, made at the bank", () => {
+  const changed = (consent_expiration_time: unknown) =>
+    ["ITEM", "CONSENT_UPDATED", { consent_expiration_time }] as const;
+
+  it.each([
+    ["has no end any more", null],
+    ["ends in more than seven days", inDays(7.1)],
+  ])("removes the warning when it %s", async (_what, endsAt) => {
+    const server = buildServer();
+    await server.notified("ITEM", ...consentWarning(6));
+    await server.notified(...changed(endsAt));
+    expectHealthy(await server.card());
+
+    // Nor does a repair bring it back.
+    await server.notified("ITEM", "ERROR", LOGIN_REQUIRED);
+    await server.notified("ITEM", "LOGIN_REPAIRED");
+    expectHealthy(await server.card());
+  });
+
+  it("warns of a nearer end, with its day, and survives a repair too", async () => {
+    const server = buildServer();
+    const warnedFor = (days: number) => ({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+      errorMessage: expect.stringContaining(inDays(days).slice(0, 10)),
+    });
+    await server.notified(...changed(inDays(6.9)));
+    expect(await server.card()).toMatchObject(warnedFor(6.9));
+
+    await server.notified("ITEM", ...consentWarning(5));
+    await server.notified(...changed(inDays(3)));
+    expect(await server.card()).toMatchObject(warnedFor(3));
+
+    await server.notified("ITEM", "ERROR", LOGIN_REQUIRED);
+    await server.notified("ITEM", "LOGIN_REPAIRED");
+    expect(await server.card()).toMatchObject(warnedFor(3));
+
+    await server.notified(...changed(null));
+    expectHealthy(await server.card());
+  });
+
+  it("changes nothing when it names no time that can be read", async () => {
+    const server = buildServer();
+    for (const unreadable of [undefined, "", "later", 7])
+      await server.notified(...changed(unreadable));
+    expectHealthy(await server.card());
+
+    await server.notified("ITEM", ...consentWarning(6));
+    const warned = await server.card();
+    for (const unreadable of [undefined, "", "later", 7])
+      await server.notified(...changed(unreadable));
+    expect(await server.card()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+      errorMessage: warned.errorMessage,
+    });
+  });
+
+  it("leaves the warning that the bank moves to another connection", async () => {
+    const server = buildServer();
+    await server.notified("ITEM", ...moveWarning(5));
+    const warned = await server.card();
+
+    await server.notified(...changed(inDays(6)));
+    expect(await server.card()).toMatchObject({
+      errorMessage: warned.errorMessage,
+    });
+    await server.notified(...changed(null));
+    expect(await server.card()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+      errorMessage: warned.errorMessage,
+    });
+  });
+
+  it("leaves a warning whose own notification is gone", async () => {
+    const server = buildServer();
+    await server.notified("ITEM", ...consentWarning(6));
+    await db.delete(plaidWebhookEvents);
+
+    await server.notified(...changed(null));
+    await server.notified("ITEM", "LOGIN_REPAIRED");
+
+    expect(await server.card()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+    });
+  });
+
+  it("leaves a failed sign-in, and counts once that is repaired", async () => {
+    const server = buildServer();
+    await server.notified("ITEM", ...consentWarning(6));
+    await server.notified("ITEM", "ERROR", LOGIN_REQUIRED);
+    await server.notified(...changed(inDays(180)));
+    expect(await server.card()).toMatchObject({
+      status: "requires_reauth",
+      errorCode: "ITEM_LOGIN_REQUIRED",
+      errorMessage: "fixture",
+    });
+
+    await server.notified("ITEM", "LOGIN_REPAIRED");
+    expectHealthy(await server.card());
   });
 });
 

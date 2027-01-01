@@ -2,10 +2,10 @@ import type { DbExecutor } from "@/drizzle/drizzle";
 import type { IModels } from "@/foundation/models";
 import { summarizeHttpError } from "@/shared/http-error-summary";
 import { logger } from "@/shared/logger";
-import { PLAID_WARNINGS, type PlaidItem } from "../data/plaid-item-model/types";
+import type { PlaidItem } from "../data/plaid-item-model/types";
 import { PlaidWebhookEventPostgresModel } from "../data/plaid-webhook-event-model";
 import { BANK_REPAIRED } from "../data/plaid-webhook-event-model/types";
-import { clearBankWarning } from "./bank-warning";
+import { bankWarning, NO_WARNING, updateBankWarning } from "./bank-warning";
 
 const repairLogger = logger.child({ module: "plaid-bank-repair" });
 
@@ -24,13 +24,21 @@ const ACCOUNTS_FIRST_MS = 30 * 1000;
  * The sync is an event like Plaid's own, so it is tried again when it fails. It
  * is queued first: a stop between the two writes then costs a sync that the bank
  * refuses, and not the one that it needs.
+ *
+ * A warning that the access will end is back with the repair, which did not renew
+ * it. Without an error code there is none to bring back: an error has hidden none.
  */
 export async function markBankRepaired(
   deps: { models: Pick<IModels, "plaidItem">; db: DbExecutor },
   item: PlaidItem,
 ): Promise<void> {
-  if (item.status === "active") return clearBankWarning(deps, item);
+  if (item.status === "active") {
+    if (item.errorCode) await updateBankWarning(deps, item, { repaired: true });
+    return;
+  }
   const { models, db } = deps;
+  const warning =
+    item.errorCode && (await bankWarning(db, item, { repaired: true }));
   const events = new PlaidWebhookEventPostgresModel();
   const sync = await events.create(db, {
     ...BANK_REPAIRED,
@@ -46,7 +54,7 @@ export async function markBankRepaired(
       ledgerRepoId: item.ledgerRepoId,
       statusNot: "active",
     },
-    { status: "active", errorCode: null, errorMessage: null },
+    { status: "active", ...(warning || NO_WARNING) },
   );
   if (!repaired) await events.delete(db, sync.id);
 }
@@ -55,8 +63,8 @@ export async function markBankRepaired(
  * Leave out what Plaid notified about a bank before `askedAt`, when it has
  * answered since without an error: its answer is the newer news, and Plaid sends
  * no `LOGIN_REPAIRED` for a sign-in in this app's own window. That is every error
- * that still waits to be applied, and a warning only when the user was in that
- * window (`renewed`), which also renews the access.
+ * that still waits to be applied. Only when the user was in that window, which
+ * renews the access (`renewed`), is it also all about when the access ends.
  *
  * It never fails, because the repair itself counts without it.
  */
@@ -65,14 +73,15 @@ export async function supersedeOlderNews(
   item: PlaidItem,
   { askedAt, renewed }: { askedAt: Date; renewed: boolean },
 ): Promise<void> {
-  const errors = ["ERROR", "ITEM_LOGIN_REQUIRED"];
+  const events = new PlaidWebhookEventPostgresModel();
   try {
-    await new PlaidWebhookEventPostgresModel().supersede(
+    await events.supersede(
       db,
       item.itemId,
-      renewed ? [...errors, ...PLAID_WARNINGS] : errors,
+      ["ERROR", "ITEM_LOGIN_REQUIRED"],
       askedAt,
     );
+    if (renewed) await events.deleteAccessNews(db, item.itemId, askedAt);
   } catch (err) {
     repairLogger.warn("Older news about a repaired bank still waits", {
       itemId: item.id,

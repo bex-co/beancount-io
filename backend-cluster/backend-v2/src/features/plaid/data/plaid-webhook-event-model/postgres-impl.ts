@@ -1,5 +1,6 @@
 import {
   and,
+  asc,
   eq,
   gte,
   inArray,
@@ -18,6 +19,8 @@ import { alias } from "drizzle-orm/pg-core";
 import type { PostgresJsDatabase } from "drizzle-orm/postgres-js";
 import { plaidWebhookEvents } from "./schema";
 import {
+  ACCESS_NEWS,
+  ACCESS_NEWS_RETENTION_DAYS,
   ACCESS_REVOKED,
   BANK_REPAIRED,
   GIVEN_UP_RETENTION_DAYS,
@@ -64,6 +67,12 @@ const isBankNews = (events: Events) =>
     eq(events.webhookType, "ITEM"),
     notInArray(events.webhookCode, [...ACCESS_REVOKED]),
   )!;
+
+/** An event that says when a bank's access ends (see {@link ACCESS_NEWS}). */
+const isAccessNews = and(
+  eq(plaidWebhookEvents.webhookType, "ITEM"),
+  inArray(plaidWebhookEvents.webhookCode, [...ACCESS_NEWS]),
+)!;
 
 /**
  * An event that the processor may take now.
@@ -283,6 +292,38 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
       );
   }
 
+  /** What Plaid has notified about when a bank's access ends, oldest first. */
+  async getAccessNews(
+    db: PostgresJsDatabase,
+    itemId: string,
+  ): Promise<PlaidWebhookEvent[]> {
+    return db
+      .select()
+      .from(plaidWebhookEvents)
+      .where(and(eq(plaidWebhookEvents.itemId, itemId), isAccessNews))
+      .orderBy(asc(plaidWebhookEvents.createdAt));
+  }
+
+  /**
+   * Forget that news when it came in before `before`, also where it still waits
+   * to be applied: the access was renewed since.
+   */
+  async deleteAccessNews(
+    db: PostgresJsDatabase,
+    itemId: string,
+    before: Date,
+  ): Promise<void> {
+    await db
+      .delete(plaidWebhookEvents)
+      .where(
+        and(
+          eq(plaidWebhookEvents.itemId, itemId),
+          lt(plaidWebhookEvents.createdAt, before),
+          isAccessNews,
+        ),
+      );
+  }
+
   /**
    * Update event status to 'completed'
    */
@@ -379,8 +420,9 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
 
   /**
    * Delete the events that are over, so that neither the table nor Plaid's raw
-   * messages in it are kept for ever: those completed before `olderThan`, and
-   * those given up more than {@link GIVEN_UP_RETENTION_DAYS} days ago.
+   * messages in it are kept for ever: those completed before `olderThan`, those
+   * given up more than {@link GIVEN_UP_RETENTION_DAYS} days ago, and completed
+   * news of when a bank's access ends after {@link ACCESS_NEWS_RETENTION_DAYS}.
    *
    * @returns Number of deleted events
    */
@@ -388,6 +430,7 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
     db: PostgresJsDatabase,
     olderThan: Date,
   ): Promise<number> {
+    const daysAgo = (days: number) => new Date(Date.now() - days * DAY_MS);
     const result = await db
       .delete(plaidWebhookEvents)
       .where(
@@ -395,13 +438,17 @@ export class PlaidWebhookEventPostgresModel implements IPlaidWebhookEventModel {
           and(
             eq(plaidWebhookEvents.status, "completed"),
             lt(plaidWebhookEvents.processedAt, olderThan),
+            or(
+              not(isAccessNews),
+              lt(
+                plaidWebhookEvents.processedAt,
+                daysAgo(ACCESS_NEWS_RETENTION_DAYS),
+              ),
+            ),
           ),
           and(
             isGivenUp(plaidWebhookEvents),
-            lt(
-              plaidWebhookEvents.updatedAt,
-              new Date(Date.now() - GIVEN_UP_RETENTION_DAYS * DAY_MS),
-            ),
+            lt(plaidWebhookEvents.updatedAt, daysAgo(GIVEN_UP_RETENTION_DAYS)),
           ),
         ),
       )

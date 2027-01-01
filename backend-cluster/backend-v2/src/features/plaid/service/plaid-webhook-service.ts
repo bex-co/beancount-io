@@ -12,6 +12,7 @@ import type {
   CreatePlaidWebhookEventInput,
   PlaidWebhookEvent,
 } from "../data/plaid-webhook-event-model";
+import { parseRawBody, readStringField } from "../utils/plaid-webhook-body";
 import type { PlaidWebhookRequest } from "../utils/plaid-webhook-schemas";
 import type { IPlaidSyncService } from "./plaid-sync-service";
 import {
@@ -28,7 +29,11 @@ import {
   ServiceUnavailableError,
 } from "@/shared/errors";
 import type { PlaidItem } from "../data/plaid-item-model/types";
-import { itemWarningUpdate } from "../utils/bank-warning";
+import {
+  accessEndsAt,
+  itemWarningUpdate,
+  updateBankWarning,
+} from "../utils/bank-warning";
 import { markBankRepaired } from "../utils/mark-bank-repaired";
 import { processWebhookEvent } from "./process-webhook-event";
 import {
@@ -44,31 +49,6 @@ const webhookLogger = logger.child({ module: "plaid-webhook-service" });
  * calls give up after 5 seconds each, so this shows a sync that fails as well.
  */
 const RECONNECT_WAIT_MS = 15 * 1000;
-
-/**
- * Plaid's webhook payloads carry more fields than we parse into columns; the
- * untouched JSON is kept in `rawBody`. Everything read out of it is optional,
- * so a malformed body yields null rather than throwing.
- */
-function parseRawBody(rawBody?: string): Record<string, unknown> | null {
-  if (!rawBody) return null;
-  try {
-    const parsed: unknown = JSON.parse(rawBody);
-    return typeof parsed === "object" && parsed !== null
-      ? (parsed as Record<string, unknown>)
-      : null;
-  } catch {
-    return null;
-  }
-}
-
-function readStringField(
-  rawBody: string | undefined,
-  field: string,
-): string | undefined {
-  const value = parseRawBody(rawBody)?.[field];
-  return typeof value === "string" && value ? value : undefined;
-}
 
 export interface IPlaidWebhookService {
   handleEvent(event: PlaidWebhookRequest): Promise<void>;
@@ -328,9 +308,6 @@ export class PlaidWebhookService implements IPlaidWebhookService {
       case "PENDING_DISCONNECT":
       case "PENDING_EXPIRATION": {
         webhookLogger.warn("Item access will end", { item_id, webhook_code });
-        const endsAt =
-          readStringField(event.rawBody, "disconnect_time") ??
-          readStringField(event.rawBody, "consent_expiration_time");
         await this.models.plaidItem.updateForBinding(
           this.db,
           itemDbId,
@@ -339,8 +316,15 @@ export class PlaidWebhookService implements IPlaidWebhookService {
             ledgerRepoId: item.ledgerRepoId,
             statusNot: "requires_reauth",
           },
-          itemWarningUpdate(webhook_code, endsAt),
+          itemWarningUpdate(webhook_code, accessEndsAt(event.rawBody)),
         );
+        break;
+      }
+
+      // The user has changed at the bank how long the access lasts.
+      case "CONSENT_UPDATED": {
+        webhookLogger.info("Item consent updated", { item_id });
+        await updateBankWarning({ models: this.models, db: this.db }, item);
         break;
       }
 

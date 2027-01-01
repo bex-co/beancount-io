@@ -96,6 +96,33 @@ it("removes what was given up after 14 days, and what was done after 3", async (
   expect(await kept()).toEqual(["done-2-days", "given-up-13-days"]);
 });
 
+it("keeps what says when a bank's access ends until after that day", async () => {
+  for (const [days, webhookCode] of [
+    [13, "PENDING_DISCONNECT"],
+    [13, "PENDING_EXPIRATION"],
+    [13, "CONSENT_UPDATED"],
+    [13, "LOGIN_REPAIRED"],
+    [15, "PENDING_DISCONNECT"],
+    [15, "CONSENT_UPDATED"],
+  ] as const) {
+    const processedAt = ago(days * DAY);
+    await store(`${webhookCode}-${days}`, processedAt, {
+      webhookType: "ITEM",
+      webhookCode,
+      status: "completed",
+      processedAt,
+    });
+  }
+
+  await task();
+
+  expect(await kept()).toEqual([
+    "CONSENT_UPDATED-13",
+    "PENDING_DISCONNECT-13",
+    "PENDING_EXPIRATION-13",
+  ]);
+});
+
 it("keeps what is not over, however old", async () => {
   const old = ago(20 * DAY);
   await store("pending", old, { status: "pending" });

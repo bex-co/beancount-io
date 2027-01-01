@@ -1178,7 +1178,13 @@ A bank that Plaid only warns about, seven days before its access ends
 Plaid refuses it (w31-routine/755). Every read gives it as `active` with the
 warning in `errorCode` and a sentence with the day in `errorMessage`; no other
 `active` bank has either. A sync and a status refresh leave the warning, and a
-reconcile of the bank's accounts, which follows Plaid Link, removes it.
+reconcile of the bank's accounts, which follows Plaid Link, removes it. While the
+bank is `requires_reauth` the error takes its place. It is back once Plaid's
+`LOGIN_REPAIRED` or a status refresh finds the bank repaired, unless the day is past
+(w31-routine/758). When the user changes at the bank how long the access lasts
+(`CONSENT_UPDATED`), the warning goes if that is more than seven days or has no end,
+and a nearer end sets it. A warning that the bank moves to another connection
+(`INSTITUTION_MIGRATION`) stays.
 
 Plaid's notifications about one bank are applied in the order in which they came
 in (w31-routine/754). A status refresh that finds no error, and a reconcile, also

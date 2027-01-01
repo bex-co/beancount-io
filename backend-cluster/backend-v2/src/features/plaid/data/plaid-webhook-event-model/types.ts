@@ -1,5 +1,6 @@
 import type { InferSelectModel } from "drizzle-orm";
 import { type DbExecutor } from "@/drizzle/drizzle";
+import { PLAID_WARNINGS } from "../plaid-item-model/types";
 import type { plaidWebhookEvents } from "./schema";
 
 export type PlaidWebhookEvent = InferSelectModel<typeof plaidWebhookEvents>;
@@ -41,6 +42,16 @@ export const ACCESS_REVOKED = [
 ] as const;
 
 /**
+ * What Plaid notifies about when a bank's access ends: its warnings, and that the
+ * user has changed the time at the bank. While the Item shows an error these are
+ * all that remembers a warning (`utils/bank-warning.ts`).
+ */
+export const ACCESS_NEWS = [...PLAID_WARNINGS, "CONSENT_UPDATED"] as const;
+
+/** How long those are kept: Plaid warns seven days before the access ends. */
+export const ACCESS_NEWS_RETENTION_DAYS = 14;
+
+/**
  * How long an event that was given up is kept to look into, Plaid's raw message
  * included: as long as Plaid's own dashboard shows what it has sent.
  *
@@ -69,6 +80,8 @@ export interface IPlaidWebhookEventModel {
     webhookCodes: readonly string[],
     before: Date,
   ): Promise<void>;
+  getAccessNews(db: DbExecutor, itemId: string): Promise<PlaidWebhookEvent[]>;
+  deleteAccessNews(db: DbExecutor, itemId: string, before: Date): Promise<void>;
   markAsCompleted(db: DbExecutor, id: string): Promise<void>;
   markAsFailed(db: DbExecutor, id: string, error: Error): Promise<void>;
   getByItemId(

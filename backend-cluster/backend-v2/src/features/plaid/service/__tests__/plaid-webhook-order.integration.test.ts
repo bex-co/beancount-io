@@ -192,6 +192,7 @@ const LOGIN_REQUIRED = {
 const PAYLOADS: Record<string, object> = {
   ERROR: LOGIN_REQUIRED,
   PENDING_DISCONNECT: { disconnect_time: "2027-01-07T13:25:17.766Z" },
+  CONSENT_UPDATED: { consent_expiration_time: null },
   USER_ACCOUNT_REVOKED: { account_id: "savings" },
 };
 type EventFields = Partial<typeof plaidWebhookEvents.$inferInsert>;
@@ -266,6 +267,21 @@ describe("a notification that is tried again after a later one came in", () => {
     const server = buildServer();
     await db.update(plaidItems).set(NEEDS_SIGN_IN);
     await receive("LOGIN_REPAIRED");
+    await server.runInOutage();
+    await receive("PENDING_DISCONNECT");
+
+    await server.run();
+    await server.runAll();
+
+    expect(await bank()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+    });
+  });
+
+  it("CONSENT_UPDATED does not end the warning that followed it", async () => {
+    const server = buildServer();
+    await receive("CONSENT_UPDATED");
     await server.runInOutage();
     await receive("PENDING_DISCONNECT");
 
@@ -415,6 +431,40 @@ describe("a repair that the user makes in Plaid's window", () => {
     await server.reconcile();
     await server.runAll();
     expect(await bank()).toMatchObject(HEALTHY);
+  });
+});
+
+describe("a change of the consent that still waits when the user reconnects", () => {
+  const soon = JSON.stringify({
+    consent_expiration_time: new Date(Date.now() + 2 * DAY).toISOString(),
+  });
+
+  it("is over, as the window renewed the access", async () => {
+    const server = buildServer();
+    await receive("CONSENT_UPDATED", { rawBody: soon });
+    await server.runInOutage();
+    await server.refresh();
+    await server.reconcile();
+
+    await server.runAll();
+
+    expect(await bank()).toMatchObject(HEALTHY);
+  });
+
+  it("counts when it comes in later", async () => {
+    const server = buildServer();
+    await server.refresh();
+    server.state.whileAsked = () =>
+      receive("CONSENT_UPDATED", { rawBody: soon });
+    await server.reconcile();
+    server.state.whileAsked = undefined;
+
+    await server.runAll();
+
+    expect(await bank()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+    });
   });
 });
 
