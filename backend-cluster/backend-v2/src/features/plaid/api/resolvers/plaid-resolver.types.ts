@@ -1,5 +1,6 @@
 import { ObjectType, Field, InputType, Float } from "type-graphql";
 import { GraphQLJSONObject } from "graphql-scalars";
+import { ALLOW_DUPLICATE_DESCRIPTION } from "@/features/plaid/utils/assert-bank-account";
 
 // Link Token Response
 @ObjectType()
@@ -400,4 +401,10 @@ export class PlaidTransactionSubmitInput {
       "Overrides the source account normally derived from the Plaid account's mapping. camelCase only here; the MCP bank tool also accepts source_account.",
   })
   sourceAccount?: string;
+
+  @Field(() => Boolean, {
+    nullable: true,
+    description: ALLOW_DUPLICATE_DESCRIPTION,
+  })
+  allowDuplicate?: boolean;
 }

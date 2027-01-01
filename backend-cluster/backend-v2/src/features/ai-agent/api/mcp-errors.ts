@@ -52,6 +52,12 @@ export interface McpErrorEnvelope {
    * attempt's result once it finishes (w31-routine/391).
    */
   readonly requestInProgress?: boolean;
+  /**
+   * The staged bank rows that look like an entry that the ledger has, each with that
+   * entry, as REST `error.metadata` and GraphQL extensions carry them
+   * (w31-routine/779).
+   */
+  readonly possibleDuplicates?: unknown[];
 }
 
 /**
@@ -382,6 +388,7 @@ export function splitToolFailure(
     limitOwner,
     reasonCode,
     requestInProgress,
+    possibleDuplicates,
     ...rest
   } = result as {
     ok?: unknown;
@@ -393,6 +400,7 @@ export function splitToolFailure(
     limitOwner?: unknown;
     reasonCode?: unknown;
     requestInProgress?: unknown;
+    possibleDuplicates?: unknown;
   } & Record<string, unknown>;
   const raw = boundEchoes(
     typeof error === "string" ? error : "The tool failed.",
@@ -410,6 +418,7 @@ export function splitToolFailure(
     limitOwner,
     reasonCode,
     requestInProgress,
+    possibleDuplicates,
   });
   const knownCategory = Object.prototype.hasOwnProperty.call(
     CATEGORY_HINTS,

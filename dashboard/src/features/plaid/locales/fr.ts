@@ -1219,6 +1219,51 @@ const frPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
+  "plaid.transactionReview.duplicates.title": {
+    message:
+      "{count} transactions sélectionnées sont peut-être déjà dans votre livre de comptes",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - base key for pluralization",
+  },
+  "plaid.transactionReview.duplicates.title_one": {
+    message:
+      "{count} transaction sélectionnée est peut-être déjà dans votre livre de comptes",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - singular form",
+  },
+  "plaid.transactionReview.duplicates.title_many": {
+    message:
+      "{count} transactions sélectionnées sont peut-être déjà dans votre livre de comptes",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - many form",
+  },
+  "plaid.transactionReview.duplicates.title_other": {
+    message:
+      "{count} transactions sélectionnées sont peut-être déjà dans votre livre de comptes",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - plural form",
+  },
+  "plaid.transactionReview.duplicates.description": {
+    message:
+      "La liste indique à quelle transaction chacune ressemble. Si c'est la même, supprimez-la de cette liste : la soumettre compterait l'argent deux fois. Quand vous déconnectez une banque puis la reconnectez, elle renvoie ses transactions précédentes.",
+    description:
+      "What to do about the selected bank rows that look like transactions in the ledger. The list marks each row with plaid.transactionReview.duplicates.like, and the buttons plaid.transactionReview.duplicates.submitOthers and plaid.transactionReview.duplicates.submitAnyway follow",
+  },
+  "plaid.transactionReview.duplicates.submitOthers": {
+    message: "Soumettre seulement les autres",
+    description:
+      "Button that submits the selected bank rows except those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.submitAnyway": {
+    message: "Soumettre quand même",
+    description:
+      "Button that submits all selected bank rows, also those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.like": {
+    message: "Ressemble à {transaction} dans votre livre de comptes",
+    description:
+      "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
+  },
   "plaid.institutionNotFound": {
     message: "Établissement introuvable",
     description: "Empty state when a Plaid institution is unavailable",

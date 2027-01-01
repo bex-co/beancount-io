@@ -1222,6 +1222,51 @@ const caPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
+  "plaid.transactionReview.duplicates.title": {
+    message:
+      "Potser {count} transaccions seleccionades ja són al vostre llibre major",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - base key for pluralization",
+  },
+  "plaid.transactionReview.duplicates.title_one": {
+    message:
+      "Potser {count} transacció seleccionada ja és al vostre llibre major",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - singular form",
+  },
+  "plaid.transactionReview.duplicates.title_many": {
+    message:
+      "Potser {count} transaccions seleccionades ja són al vostre llibre major",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - many form",
+  },
+  "plaid.transactionReview.duplicates.title_other": {
+    message:
+      "Potser {count} transaccions seleccionades ja són al vostre llibre major",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - plural form",
+  },
+  "plaid.transactionReview.duplicates.description": {
+    message:
+      "La llista mostra a quina transacció s'assembla cadascuna. Si és la mateixa, suprimiu-la d'aquesta llista: si l'envieu, els diners es comptaran dues vegades. Quan desconnecteu un banc i el torneu a connectar, envia una altra vegada les transaccions anteriors.",
+    description:
+      "What to do about the selected bank rows that look like transactions in the ledger. The list marks each row with plaid.transactionReview.duplicates.like, and the buttons plaid.transactionReview.duplicates.submitOthers and plaid.transactionReview.duplicates.submitAnyway follow",
+  },
+  "plaid.transactionReview.duplicates.submitOthers": {
+    message: "Envia només les altres",
+    description:
+      "Button that submits the selected bank rows except those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.submitAnyway": {
+    message: "Envia igualment",
+    description:
+      "Button that submits all selected bank rows, also those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.like": {
+    message: "S'assembla a {transaction} al vostre llibre major",
+    description:
+      "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
+  },
   "plaid.institutionNotFound": {
     message: "No s'ha trobat la institució",
     description: "Empty state when a Plaid institution is unavailable",

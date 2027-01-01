@@ -65,6 +65,10 @@ const toolErrorSchema = z.object({
   reasonCode: z.string().optional(),
   /** A repeat of a `requestId` whose first attempt is still running. */
   requestInProgress: z.boolean().optional(),
+  /** Each staged bank row that looks like an entry, with that entry. */
+  possibleDuplicates: z
+    .array(z.record(z.string(), z.string().nullable()))
+    .optional(),
 });
 export type ToolError = z.infer<typeof toolErrorSchema>;
 

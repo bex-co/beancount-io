@@ -9,6 +9,7 @@ import {
   DRY_RUN_NAMES,
   resolveFlagAlias,
 } from "@/features/ledger/utils/flag-alias";
+import { ALLOW_DUPLICATE_DESCRIPTION } from "@/features/plaid/utils/assert-bank-account";
 import type { Identity } from "@/server/api/identity";
 import {
   PENDING_ROW_NOTE,
@@ -320,6 +321,10 @@ export const BANK_ROUTES = [
                   description:
                     "Overrides the source account normally derived from the mapping. camelCase only here; the MCP bank tool also accepts `source_account`.",
                 }),
+                allowDuplicate: z
+                  .boolean()
+                  .optional()
+                  .openapi({ description: ALLOW_DUPLICATE_DESCRIPTION }),
               })
               .strict(),
           )

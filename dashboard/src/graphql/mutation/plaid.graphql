@@ -123,6 +123,7 @@ input PlaidTransactionSubmitInput {
   transactionId: String!
   targetAccount: String!
   sourceAccount: String
+  allowDuplicate: Boolean
 }
 
 mutation SubmitPlaidTransactionsToLedger(

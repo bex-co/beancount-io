@@ -65,7 +65,8 @@ export async function runToolSafely<T>({
  * it reaches the client. An allowlist, because the rest of a domain error's
  * metadata, such as a plan's tier, stays off MCP (ADR 019). `reasonCode` and
  * `requestInProgress` tell one CONFLICT from another, as REST and GraphQL
- * already could (w31-routine/391).
+ * already could (w31-routine/391). `possibleDuplicates` names the entries that
+ * staged bank rows look like (w31-routine/779).
  */
 export function carrierFields(source: Record<string, unknown> | undefined) {
   const {
@@ -74,6 +75,7 @@ export function carrierFields(source: Record<string, unknown> | undefined) {
     limitOwner,
     reasonCode,
     requestInProgress,
+    possibleDuplicates,
   } = source ?? {};
   return {
     ...(typeof retryAfter === "number" && { retryAfter }),
@@ -81,6 +83,7 @@ export function carrierFields(source: Record<string, unknown> | undefined) {
     ...(typeof limitOwner === "string" && { limitOwner }),
     ...(typeof reasonCode === "string" && { reasonCode }),
     ...(typeof requestInProgress === "boolean" && { requestInProgress }),
+    ...(Array.isArray(possibleDuplicates) && { possibleDuplicates }),
   };
 }
 

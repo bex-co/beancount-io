@@ -952,6 +952,37 @@ const zhPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
+  "plaid.transactionReview.duplicates.title": {
+    message: "选中的 {count} 笔交易可能已在你的账本中",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - base key for pluralization",
+  },
+  "plaid.transactionReview.duplicates.title_other": {
+    message: "选中的 {count} 笔交易可能已在你的账本中",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - plural form",
+  },
+  "plaid.transactionReview.duplicates.description": {
+    message:
+      "列表标明了每笔交易与哪笔交易相似。如果是同一笔，请将其从此列表中删除：提交会使这笔钱重复计算。断开银行连接后再重新连接时，银行会再次发送以往的交易。",
+    description:
+      "What to do about the selected bank rows that look like transactions in the ledger. The list marks each row with plaid.transactionReview.duplicates.like, and the buttons plaid.transactionReview.duplicates.submitOthers and plaid.transactionReview.duplicates.submitAnyway follow",
+  },
+  "plaid.transactionReview.duplicates.submitOthers": {
+    message: "仅提交其他交易",
+    description:
+      "Button that submits the selected bank rows except those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.submitAnyway": {
+    message: "仍然提交",
+    description:
+      "Button that submits all selected bank rows, also those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.like": {
+    message: "与账本中的 {transaction} 相似",
+    description:
+      "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
+  },
   "plaid.institutionNotFound": {
     message: "未找到机构",
     description: "Empty state when a Plaid institution is unavailable",

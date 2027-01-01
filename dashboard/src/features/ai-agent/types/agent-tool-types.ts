@@ -90,6 +90,7 @@ export type AgentToolOutputs = {
     limitOwner?: string;
     reasonCode?: string;
     requestInProgress?: boolean;
+    possibleDuplicates?: Record<string, never>[];
   };
   readLedgerFiles: | {
     ok: true;
@@ -115,6 +116,7 @@ export type AgentToolOutputs = {
     limitOwner?: string;
     reasonCode?: string;
     requestInProgress?: boolean;
+    possibleDuplicates?: Record<string, never>[];
   };
   listLedgerFiles: | {
     ok: true;
@@ -144,6 +146,7 @@ export type AgentToolOutputs = {
     limitOwner?: string;
     reasonCode?: string;
     requestInProgress?: boolean;
+    possibleDuplicates?: Record<string, never>[];
   };
   parseReceipt: | {
     ok: true;
@@ -169,6 +172,7 @@ export type AgentToolOutputs = {
     limitOwner?: string;
     reasonCode?: string;
     requestInProgress?: boolean;
+    possibleDuplicates?: Record<string, never>[];
   };
   editLedgerFiles: | {
     ok: true;
@@ -223,6 +227,7 @@ export type AgentToolOutputs = {
     limitOwner?: string;
     reasonCode?: string;
     requestInProgress?: boolean;
+    possibleDuplicates?: Record<string, never>[];
   };
   insertReceiptTransaction: | {
     ok: true;
@@ -240,6 +245,7 @@ export type AgentToolOutputs = {
     limitOwner?: string;
     reasonCode?: string;
     requestInProgress?: boolean;
+    possibleDuplicates?: Record<string, never>[];
   };
 };
 

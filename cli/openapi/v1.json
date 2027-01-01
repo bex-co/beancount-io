@@ -1478,6 +1478,10 @@
                 "sourceAccount": {
                   "type": "string",
                   "description": "Overrides the source account normally derived from the mapping. camelCase only here; the MCP bank tool also accepts `source_account`."
+                },
+                "allowDuplicate": {
+                  "type": "boolean",
+                  "description": "Import the row although it looks like an entry that the ledger has. A row that does is refused, in the preview too, with the entry in the error's `possibleDuplicates`. Send it only once the user has compared the two."
                 }
               },
               "required": [

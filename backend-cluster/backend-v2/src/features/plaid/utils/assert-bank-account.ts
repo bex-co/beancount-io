@@ -6,11 +6,21 @@ import { assertSafeRepoPath } from "@/features/ledger/utils/safe-repo-path";
 import { BadUserInputError } from "@/shared/errors";
 import { assertBankIds } from "./assert-bank-id";
 
-interface BankTransactionSubmissionInput {
+/** One staged row to import, as every surface sends it. */
+export interface BankTransactionSubmissionInput {
   transactionId: string;
   targetAccount: string;
   sourceAccount?: string;
+  /**
+   * The user has compared the row with the entry that it looks like, and wants it
+   * imported all the same (w31-routine/779).
+   */
+  allowDuplicate?: boolean;
 }
+
+/** What `allowDuplicate` does, as REST and GraphQL describe it. */
+export const ALLOW_DUPLICATE_DESCRIPTION =
+  "Import the row although it looks like an entry that the ledger has. A row that does is refused, in the preview too, with the entry in the error's `possibleDuplicates`. Send it only once the user has compared the two.";
 
 const TARGET_ACCOUNT_HINT =
   'Pass a colon-separated Beancount account name such as "Expenses:Food:Groceries".';

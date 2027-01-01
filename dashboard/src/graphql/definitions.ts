@@ -2410,6 +2410,8 @@ export type PlaidSyncResult = {
 };
 
 export type PlaidTransactionSubmitInput = {
+  /** Import the row although it looks like an entry that the ledger has. A row that does is refused, in the preview too, with the entry in the error's `possibleDuplicates`. Send it only once the user has compared the two. */
+  allowDuplicate?: InputMaybe<Scalars['Boolean']['input']>;
   /** Overrides the source account normally derived from the Plaid account's mapping. camelCase only here; the MCP bank tool also accepts source_account. */
   sourceAccount?: InputMaybe<Scalars['String']['input']>;
   /** The ledger account to book this against. camelCase only here; the MCP bank tool also accepts target_account. */

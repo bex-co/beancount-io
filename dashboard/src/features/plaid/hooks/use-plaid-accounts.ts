@@ -386,6 +386,10 @@ export function useSubmitPlaidTransactions() {
         transactionId: string;
         targetAccount: string;
         sourceAccount?: string;
+        /** Only in answer to a refusal that names the row in
+         * `possibleDuplicates`: an API that predates the field refuses the
+         * request whole, and never asks (w31-routine/779). */
+        allowDuplicate?: true;
       }>,
       /** Existing ledger file to write to; omit to let the backend use main.bean. */
       filename?: string,

@@ -194,7 +194,10 @@ describe("shared lookup hints name each surface's own read (w31-routine/409)", (
     [
       "MAY_BE_IMPORTED_HINT",
       MAY_BE_IMPORTED_HINT,
-      ["Mutation.bulkEntries", "Mutation.deletePlaidTransactions"],
+      [
+        "Mutation.submitPlaidTransactionsToLedger",
+        "Mutation.deletePlaidTransactions",
+      ],
     ],
   ])("%s", (_name, hint, verbs) => {
     for (const verb of verbs) {

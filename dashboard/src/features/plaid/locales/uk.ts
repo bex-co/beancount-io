@@ -1318,6 +1318,52 @@ const ukPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
+  "plaid.transactionReview.duplicates.title": {
+    message: "{count} вибраної транзакції, можливо, вже є у вашій книзі",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - base key for pluralization",
+  },
+  "plaid.transactionReview.duplicates.title_one": {
+    message: "{count} вибрана транзакція, можливо, вже є у вашій книзі",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - singular form",
+  },
+  "plaid.transactionReview.duplicates.title_few": {
+    message: "{count} вибрані транзакції, можливо, вже є у вашій книзі",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - few form",
+  },
+  "plaid.transactionReview.duplicates.title_many": {
+    message: "{count} вибраних транзакцій, можливо, вже є у вашій книзі",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - many form",
+  },
+  "plaid.transactionReview.duplicates.title_other": {
+    message: "{count} вибраної транзакції, можливо, вже є у вашій книзі",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - plural form",
+  },
+  "plaid.transactionReview.duplicates.description": {
+    message:
+      "У списку показано, на яку транзакцію схожа кожна з них. Якщо це та сама транзакція, видаліть її з цього списку: якщо її надіслати, гроші буде враховано двічі. Коли ви відключаєте банк і підключаєте його знову, він ще раз надсилає свої попередні транзакції.",
+    description:
+      "What to do about the selected bank rows that look like transactions in the ledger. The list marks each row with plaid.transactionReview.duplicates.like, and the buttons plaid.transactionReview.duplicates.submitOthers and plaid.transactionReview.duplicates.submitAnyway follow",
+  },
+  "plaid.transactionReview.duplicates.submitOthers": {
+    message: "Надіслати лише решту",
+    description:
+      "Button that submits the selected bank rows except those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.submitAnyway": {
+    message: "Усе одно надіслати",
+    description:
+      "Button that submits all selected bank rows, also those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.like": {
+    message: "Схожа на {transaction} у вашій книзі",
+    description:
+      "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
+  },
   "plaid.institutionNotFound": {
     message: "Заклад не знайдено",
     description: "Empty state when a Plaid institution is unavailable",

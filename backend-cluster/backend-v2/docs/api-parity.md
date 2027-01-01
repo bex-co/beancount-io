@@ -1256,9 +1256,20 @@ Plaid does not say how to know a transaction again that comes under such an
 account's new id. One that Plaid sends with the day, amount and name of a booked one
 that it has removed is booked already, and is not staged. Any other with the day and
 amount of an earlier one is staged, and its import is refused with `BAD_USER_INPUT`
-while the earlier one is in the ledger or in the same import: the caller shows the
-user both, discards the row if they are the same, and adds it as an entry of its own
-if not.
+while the earlier one is in the ledger or in the same import.
+
+A bank that was disconnected and connected again sends its history under new ids. On
+all three surfaces, and in the preview as in the commit, an import is refused with
+`BAD_USER_INPUT` while a row looks like an entry that the ledger has
+(`lookalike-entries.ts`, w31-routine/779): the same ledger account, amount and
+currency, at most three days apart, one for one, and not an entry that the present
+connection sent as another transaction. This refusal and the one above name each such
+row with its entry in `possibleDuplicates`: REST in `error.metadata`, GraphQL in the
+extensions, MCP in its error envelope. The caller shows the user both, discards the
+rows that are the same, and sends the others again with `allowDuplicate: true` on
+each, which MCP also takes as `allow_duplicate`. The answer is per row, so that no row
+passes which nobody was asked about. Pinned by
+`bank-connected-anew-parity.integration.test.ts`.
 
 A sync passes over no transaction because it does not know the account
 (w31-routine/778). When Plaid sends one of an account that is not stored, as when the

@@ -178,6 +178,7 @@ const TRANSACTION_ITEM_NAMES = {
     legacy: "source_account",
     what: "source accounts",
   },
+  allowDuplicate: { primary: "allowDuplicate", legacy: "allow_duplicate" },
 } as const;
 const LEDGER_ACCOUNT_NAMES = {
   primary: "ledgerAccount",
@@ -216,6 +217,16 @@ const submitInput = z.object({
           .string()
           .optional()
           .describe("Alias of sourceAccount."),
+        allowDuplicate: z
+          .boolean()
+          .optional()
+          .describe(
+            "Import it although it looks like an entry the ledger has: only once the user has compared the two.",
+          ),
+        allow_duplicate: z
+          .boolean()
+          .optional()
+          .describe("Alias of allowDuplicate."),
       }),
     )
     .min(1)
@@ -393,6 +404,10 @@ async function submitTransactions(
     DRY_RUN_NAMES,
   );
   const resolvedTransactions = transactions.map((t) => ({
+    ...(resolveFlagAlias(
+      { primary: t.allowDuplicate, legacy: t.allow_duplicate },
+      TRANSACTION_ITEM_NAMES.allowDuplicate,
+    ) && { allowDuplicate: true }),
     transactionId: resolveBankIdAlias(
       { primary: t.transactionId, legacy: t.transaction_id },
       TRANSACTION_ITEM_NAMES.id,

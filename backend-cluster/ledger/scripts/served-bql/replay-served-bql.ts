@@ -19,7 +19,8 @@
  * The rest of the list is not served: backend-v2 asks it itself, and its unit
  * tests mock the answers. `bankImportLookup` is what a hosted bank import asks
  * before it writes, and it has to find the entry an earlier import wrote
- * (w2/146). `holdings` and `accountEntryCounts` are what the hosted holdings and
+ * (w2/146). `bankImportLookalikes` is how it finds the entries that a staged row looks
+ * like (w31-routine/779). `holdings` and `accountEntryCounts` are what the hosted holdings and
  * account list are built from.
  */
 import { deepStrictEqual } from "node:assert";
@@ -34,6 +35,7 @@ type Claims = {
   forms: string[];
   queries: string[];
   bankImportLookup: string;
+  bankImportLookalikes: string;
   holdings: { lots: string; prices: string; priceCurrencies: string };
   accountEntryCounts: string;
 };
@@ -124,6 +126,35 @@ const BANK_IMPORT_LEDGER = `2026-01-01 open Assets:Bank:Checking USD
   import-id: "plaid:other"
   Assets:Bank:Checking   -3.10 USD
   Expenses:Food           3.10 USD
+`;
+
+/** What a hosted bank import compares its rows with, and an entry on each side of the days. */
+const BANK_LOOKALIKES_LEDGER = `2026-01-01 open Assets:Bank:Checking USD
+2026-01-01 open Assets:银行 USD
+2026-01-01 open Expenses:Food USD
+
+2026-06-03 * "The day before"
+  Assets:Bank:Checking  -1.00 USD
+  Expenses:Food
+
+2026-06-04 * "By hand"
+  Expenses:Food  3.1 USD
+  Assets:Bank:Checking
+
+2026-06-05 * "Split" ""
+  Assets:Bank:Checking  -5.00 USD
+  Assets:Bank:Checking  -5.00 USD
+  Expenses:Food  10.00 USD
+
+2026-06-06 * "Transfer" ""
+  import-id: "plaid:out"
+  import-id-2: "plaid:in"
+  Assets:Bank:Checking  -7,000.00 USD
+  Assets:银行  7,000.00 USD
+
+2026-06-07 * "The day after"
+  Assets:Bank:Checking  -1.00 USD
+  Expenses:Food
 `;
 
 /**
@@ -380,6 +411,30 @@ export async function verifyServedBql(): Promise<void> {
   const bankImports = shellOver(BANK_IMPORT_LEDGER);
   const imported = await run(claims.bankImportLookup, bankImports);
   deepStrictEqual(imported.rows, [["plaid:held"]]);
+
+  // Each posting on the accounts from one day to the other, both included: one line
+  // for each of an entry, an omitted amount filled in, and the ids wherever they stand.
+  const lookalikes = await run(
+    claims.bankImportLookalikes,
+    shellOver(BANK_LOOKALIKES_LEDGER),
+  );
+  deepStrictEqual(
+    lookalikes.types.map(({ name }) => name),
+    ["id", "date", "payee", "narration", "account", "number", "currency", "entry_meta('import-id')", "entry_meta('import-id-2')"],
+  );
+  deepStrictEqual(
+    lookalikes.rows.map(([, ...row]) => row),
+    [
+      ["2026-06-04", null, "By hand", "Assets:Bank:Checking", "-3.1", "USD", null, null],
+      ["2026-06-05", "Split", "", "Assets:Bank:Checking", "-5.00", "USD", null, null],
+      ["2026-06-05", "Split", "", "Assets:Bank:Checking", "-5.00", "USD", null, null],
+      ["2026-06-06", "Transfer", "", "Assets:Bank:Checking", "-7000.00", "USD", "plaid:out", "plaid:in"],
+      ["2026-06-06", "Transfer", "", "Assets:银行", "7000.00", "USD", "plaid:out", "plaid:in"],
+    ],
+  );
+  const entryIds = lookalikes.rows.map(([id]) => id);
+  deepStrictEqual(new Set(entryIds).size, 3);
+  deepStrictEqual(entryIds[1], entryIds[2]);
 
   // The categorize playbook's query tells the pending import from the posted one.
   const dedup = await run(

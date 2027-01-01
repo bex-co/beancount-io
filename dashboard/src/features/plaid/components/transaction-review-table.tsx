@@ -57,6 +57,7 @@ import {
   Loader2,
   Upload,
   AlertCircle,
+  CopyCheck,
   Sparkles,
   Search,
   Trash2,
@@ -83,6 +84,7 @@ import { BulkTargetPopover } from "./bulk-target-popover";
 import {
   readBankWriteRefusal,
   rowsGoneReason,
+  type PossibleDuplicate,
   type RefusalNames,
 } from "../utils/bank-write-refusal";
 
@@ -205,6 +207,12 @@ export function TransactionReviewTable({
   /** The Delete confirmation stays open, busy, until its request settles. */
   const [deleteOpen, setDeleteOpen] = useState(false);
   const [deleteFailure, setDeleteFailure] = useState<string | null>(null);
+  /** The rows that the server has asked about, by `transactionId`, each with the
+   * entry it looks like (w31-routine/779). Nothing is asked again of a row that
+   * the reader sends all the same. */
+  const [lookalikes, setLookalikes] = useState<
+    ReadonlyMap<string, PossibleDuplicate>
+  >(new Map());
   const cardRef = useRef<HTMLDivElement>(null);
   const deleteTriggerRef = useRef<HTMLButtonElement>(null);
 
@@ -277,11 +285,11 @@ export function TransactionReviewTable({
     return () => onDraftChange?.(null);
   }, [draft, onDraftChange]);
 
-  /** After a write took the selected rows. The accounts of the others stay. */
-  const clearWrittenRows = () => {
+  /** After a write took these rows. The others stay as they are, also selected. */
+  const clearWrittenRows = (written: ReadonlySet<string>) => {
     const withoutWritten = (accounts: Map<string, string>) =>
-      new Map([...accounts].filter(([id]) => !selectedIds.has(id)));
-    setSelectedIds(new Set());
+      new Map([...accounts].filter(([id]) => !written.has(id)));
+    setSelectedIds(new Set([...selectedIds].filter((id) => !written.has(id))));
     setTargetAccounts(withoutWritten);
     setSourceAccountOverrides(withoutWritten);
   };
@@ -329,9 +337,10 @@ export function TransactionReviewTable({
       return {
         message: mayHaveBeenWritten(err) ? `${reason}\n${t(open)}` : reason,
         selectionGone: false,
+        possibleDuplicates: [],
       };
     }
-    const { reasons } = refusal;
+    const { reasons, possibleDuplicates = [] } = refusal;
     let selectionGone = false;
     if (refusal.listOutdated) {
       const listed = await refetch()
@@ -356,8 +365,9 @@ export function TransactionReviewTable({
       message:
         reasons.map(({ key, values }) => t(key, values)).join("\n") ||
         // The list could not be read, which the next try does again.
-        t(fallback),
+        (possibleDuplicates.length > 0 ? "" : t(fallback)),
       selectionGone,
+      possibleDuplicates,
     };
   };
 
@@ -493,7 +503,12 @@ export function TransactionReviewTable({
     }
   };
 
-  const handleSubmit = () => {
+  /** Submits the selected rows, or `only` some of them. `allowDuplicates`: also
+   * those that look like an entry, as far as the reader has been shown which. */
+  const handleSubmit = ({
+    only = selectedIds,
+    allowDuplicates = false,
+  }: { only?: ReadonlySet<string>; allowDuplicates?: boolean } = {}) => {
     if (selectedIds.size === 0) {
       toast({
         title: t("plaid.transactionReview.toast.noTransactionsSelected"),
@@ -508,16 +523,20 @@ export function TransactionReviewTable({
     // Validate selected transactions have both a source and a target account.
     // Filters only hide rows — everything selected is submitted, visible or not.
     const selectedTransactions = transactions
-      .filter((tx) => selectedIds.has(tx.id))
+      .filter((tx) => only.has(tx.id))
       .map((transaction) => ({
         transactionId: transaction.transactionId,
         targetAccount: targetAccounts.get(transaction.id) || "",
         sourceAccount: getSourceAccount(transaction),
+        ...(allowDuplicates &&
+          lookalikes.has(transaction.transactionId) && {
+            allowDuplicate: true as const,
+          }),
       }))
       .filter((tx) => tx.targetAccount !== "" && tx.sourceAccount !== "");
 
     // Check for missing accounts
-    const missingCount = selectedIds.size - selectedTransactions.length;
+    const missingCount = only.size - selectedTransactions.length;
     if (missingCount > 0) {
       toast({
         title: t("plaid.transactionReview.toast.missingTargetAccounts"),
@@ -546,7 +565,7 @@ export function TransactionReviewTable({
           ),
         });
 
-        clearWrittenRows();
+        clearWrittenRows(only);
         setTargetFile("");
         void refetch();
         return true;
@@ -556,16 +575,40 @@ export function TransactionReviewTable({
           onSignInAsked?.(cardRef.current);
           return false;
         }
-        const { message } = await explainWriteFailure(err, SUBMIT_FAILURE);
+        const { message, possibleDuplicates } = await explainWriteFailure(
+          err,
+          SUBMIT_FAILURE,
+        );
         if (onScreen.current) {
           // Every selection and account stays as it was, so the reader fixes
           // the rows the refusal names and submits again.
-          setSubmitFailure(message);
+          setSubmitFailure(message || null);
+          const sent = new Set(
+            selectedTransactions.map(({ transactionId }) => transactionId),
+          );
+          setLookalikes(
+            (earlier) =>
+              new Map([
+                ...[...earlier].filter(([id]) => !sent.has(id)),
+                ...possibleDuplicates.map(
+                  (one) => [one.transactionId, one] as const,
+                ),
+              ]),
+          );
         } else {
           // The Journal, where the message sends the reader, may be on screen
           // from before the write.
           if (mayHaveBeenWritten(err)) refreshLedger();
-          reportAfterLeaving(SUBMIT_FAILURE.title, message);
+          const question = possibleDuplicates.length > 0 && [
+            t("plaid.transactionReview.duplicates.title", {
+              count: possibleDuplicates.length,
+            }),
+            t("plaid.transactionReview.duplicates.description"),
+          ];
+          reportAfterLeaving(
+            SUBMIT_FAILURE.title,
+            [message, question || []].flat().filter(Boolean).join("\n"),
+          );
         }
         return false;
       }
@@ -594,7 +637,7 @@ export function TransactionReviewTable({
           ),
         });
 
-        clearWrittenRows();
+        clearWrittenRows(selectedIds);
         void refetch();
         return true;
       } catch (err) {
@@ -748,6 +791,18 @@ export function TransactionReviewTable({
     selectedIds.has(tx.id),
   ).length;
   const hiddenSelectedCount = selectedIds.size - visibleSelectedCount;
+
+  /** The selected rows that look like an entry, and the others. */
+  const selectedLookalikes = transactions.filter(
+    (tx) => selectedIds.has(tx.id) && lookalikes.has(tx.transactionId),
+  );
+  const selectedOthers = new Set(
+    transactions.flatMap((tx) =>
+      selectedIds.has(tx.id) && !lookalikes.has(tx.transactionId)
+        ? [tx.id]
+        : [],
+    ),
+  );
 
   // Count selected transactions missing a source and/or target account
   const missingTargetAccountsCount = transactions.filter(
@@ -1001,7 +1056,7 @@ export function TransactionReviewTable({
               </AlertDialogContent>
             </AlertDialog>
             <Button
-              onClick={handleSubmit}
+              onClick={() => handleSubmit()}
               disabled={selectedIds.size === 0 || writing}
             >
               {submitting ? (
@@ -1107,6 +1162,43 @@ export function TransactionReviewTable({
         </p>
 
         {submitFailureAlert}
+
+        {/* Stays as long as such a row is selected, so that Delete, which acts
+            on the selection, is the next step for the rows that are the same. */}
+        {selectedLookalikes.length > 0 && (
+          <Alert className="mb-4">
+            <CopyCheck className="h-4 w-4" />
+            <AlertTitle className="line-clamp-none">
+              {t("plaid.transactionReview.duplicates.title", {
+                count: selectedLookalikes.length,
+              })}
+            </AlertTitle>
+            <AlertDescription>
+              <p>{t("plaid.transactionReview.duplicates.description")}</p>
+              <div className="mt-2 flex flex-wrap gap-2">
+                {selectedOthers.size > 0 && (
+                  <Button
+                    size="sm"
+                    onClick={() => handleSubmit({ only: selectedOthers })}
+                    disabled={writing}
+                  >
+                    {t("plaid.transactionReview.duplicates.submitOthers", {
+                      count: selectedOthers.size,
+                    })}
+                  </Button>
+                )}
+                <Button
+                  size="sm"
+                  variant="outline"
+                  onClick={() => handleSubmit({ allowDuplicates: true })}
+                  disabled={writing}
+                >
+                  {t("plaid.transactionReview.duplicates.submitAnyway")}
+                </Button>
+              </div>
+            </AlertDescription>
+          </Alert>
+        )}
 
         {/* Validation alert */}
         {selectedIds.size > 0 && missingTargetAccountsCount > 0 && (
@@ -1229,6 +1321,7 @@ export function TransactionReviewTable({
                 const targetAccount = targetAccounts.get(transaction.id) || "";
                 const sourceAccount = getSourceAccount(transaction);
                 const merchant = transaction.merchantName || transaction.name;
+                const lookalike = lookalikes.get(transaction.transactionId);
                 const isMissingAccount =
                   isSelected && (!targetAccount || !sourceAccount);
 
@@ -1281,6 +1374,13 @@ export function TransactionReviewTable({
                           className="line-clamp-2 w-fit max-w-full text-xs text-muted-foreground"
                         >
                           {transaction.name}
+                        </div>
+                      )}
+                      {lookalike && (
+                        <div className="text-xs text-amber-700 dark:text-amber-400">
+                          {t("plaid.transactionReview.duplicates.like", {
+                            transaction: `${lookalike.name ?? merchant} (${formatDate(lookalike.date)})`,
+                          })}
                         </div>
                       )}
                     </TableCell>

@@ -49,3 +49,19 @@ export function importedTransactionsQuery(transactionIds: string[]): string {
   const ids = transactionIds.map((id) => `'${plaidImportId(id)}'`).join(", ");
   return `SELECT DISTINCT entry_meta('import-id') WHERE entry_meta('import-id') IN (${ids})`;
 }
+
+/**
+ * Asks a ledger what it holds on these accounts from one day to another, for
+ * `readBookedPosting` (w31-routine/779). `id` is the same for each posting of an
+ * entry. `yarn verify:rustledger` runs it too.
+ *
+ * The accounts go into string literals as given: pass only quote-free ones.
+ */
+export function bankPostingsQuery(
+  accounts: string[],
+  from: string,
+  to: string,
+): string {
+  const names = accounts.map((account) => `'${account}'`).join(", ");
+  return `SELECT id, date, payee, narration, account, number, currency, entry_meta('import-id'), entry_meta('import-id-2') WHERE account IN (${names}) AND date >= ${from} AND date <= ${to}`;
+}

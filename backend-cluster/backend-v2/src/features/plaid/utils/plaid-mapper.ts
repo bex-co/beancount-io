@@ -18,6 +18,17 @@ export function mapToCategorizationFormat(
 }
 
 /**
+ * What a staged row posts to its bank account. Plaid's amounts are positive for
+ * money out.
+ */
+export function bankPostingNumber({
+  amount,
+}: Pick<PlaidTransaction, "amount">): string {
+  const value = parseFloat(amount);
+  return value > 0 ? `-${value.toFixed(2)}` : Math.abs(value).toFixed(2);
+}
+
+/**
  * Builds Beancount transaction format from Plaid transaction and AI categorization
  */
 
@@ -42,7 +53,7 @@ export function buildBeancountTransaction(
       // Source account (bank account) - money going out/in
       {
         units: {
-          number: isExpense ? `-${amount.toFixed(2)}` : amount.toFixed(2),
+          number: bankPostingNumber(plaidTx),
           currency,
         },
         account: sourceAccount,

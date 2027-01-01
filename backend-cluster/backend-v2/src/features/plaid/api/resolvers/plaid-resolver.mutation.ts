@@ -274,6 +274,7 @@ export class PlaidMutationResolver {
         ? {
             transactionId: transaction.transactionId,
             targetAccount: transaction.targetAccount,
+            allowDuplicate: transaction.allowDuplicate,
           }
         : transaction,
     );

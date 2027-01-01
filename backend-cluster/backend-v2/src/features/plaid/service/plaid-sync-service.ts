@@ -44,6 +44,7 @@ import {
   buildBeancountTransaction,
 } from "../utils/plaid-mapper";
 import { stagedRowCurrency } from "../utils/bank-currency";
+import { isoDay, lookalikesInLedger } from "../utils/lookalike-entries";
 import { resumeWarnedBank } from "../utils/bank-warning";
 import { syncAccounts } from "../utils/sync-accounts";
 import {
@@ -69,6 +70,7 @@ import {
 import {
   assertBankLedgerAccount,
   assertValidBankTransactionSubmission,
+  type BankTransactionSubmissionInput,
 } from "../utils/assert-bank-account";
 import {
   importedTransactionsQuery,
@@ -161,11 +163,7 @@ export interface IPlaidSyncService {
     identity: Identity,
     ledgerOwner: string,
     ledgerName: string,
-    transactionInputs: Array<{
-      transactionId: string;
-      targetAccount: string;
-      sourceAccount?: string;
-    }>,
+    transactionInputs: BankTransactionSubmissionInput[],
     filename?: string,
     dryRun?: boolean,
   ): Promise<PlaidSubmitResult>;
@@ -951,7 +949,10 @@ export class PlaidSyncService implements IPlaidSyncService {
     }
   }
 
-  /** A row that is in the ledger comes under a new id, and stays booked. */
+  /**
+   * A row that is in the ledger comes under a new id, and stays booked. It keeps the
+   * id that its entry has, by which `lookalikesInLedger` knows the entry as its own.
+   */
   private async replaceBookedRow(
     earlier: PlaidTransaction,
     input: CreatePlaidTransactionInput,
@@ -959,6 +960,7 @@ export class PlaidSyncService implements IPlaidSyncService {
     await this.db.transaction(async (tx) => {
       await this.models.plaidTransaction.create(tx, {
         ...input,
+        mayRepeatTransactionId: earlier.transactionId,
         syncedToLedger: true,
         ledgerEntryHash: earlier.ledgerEntryHash,
       });
@@ -1014,11 +1016,7 @@ export class PlaidSyncService implements IPlaidSyncService {
     identity: Identity,
     ledgerOwner: string,
     ledgerName: string,
-    transactionInputs: Array<{
-      transactionId: string;
-      targetAccount: string;
-      sourceAccount?: string;
-    }>,
+    transactionInputs: BankTransactionSubmissionInput[],
     filename?: string,
     dryRun = false,
   ): Promise<PlaidSubmitResult> {
@@ -1042,11 +1040,7 @@ export class PlaidSyncService implements IPlaidSyncService {
     identity: Identity,
     ledgerOwner: string,
     ledgerName: string,
-    transactionInputs: Array<{
-      transactionId: string;
-      targetAccount: string;
-      sourceAccount?: string;
-    }>,
+    transactionInputs: BankTransactionSubmissionInput[],
     filename: string | undefined,
     dryRun: boolean,
   ): Promise<PlaidSubmitResult> {
@@ -1070,6 +1064,9 @@ export class PlaidSyncService implements IPlaidSyncService {
       ledgerId,
       userId,
     );
+    const inputs = new Map(
+      transactionInputs.map((input) => [input.transactionId, input]),
+    );
 
     // Refused before the preview, so a dry run says what the write would, and
     // before the checks a booked row need not pass, such as its mapping.
@@ -1078,13 +1075,13 @@ export class PlaidSyncService implements IPlaidSyncService {
       ledgerOwner,
       ledgerName,
       transactions,
+      inputs,
+      accounts,
     );
 
     const beancountTransactions: BeancountTransaction[] = [];
     for (const tx of transactions) {
-      const input = transactionInputs.find(
-        (inp) => inp.transactionId === tx.transactionId,
-      );
+      const input = inputs.get(tx.transactionId);
       if (!input) {
         throw new BadUserInputError(
           `Target account not provided for transaction ${tx.transactionId}`,
@@ -1249,7 +1246,10 @@ export class PlaidSyncService implements IPlaidSyncService {
    * Nor is a row that may repeat one from before its account's id changed at Plaid
    * (`findRepeatedTransactions`), while that one is in the ledger or in the batch.
    * Nothing tells the two apart, so the caller is asked to compare them
-   * (w31-routine/777).
+   * (w31-routine/777). The same goes for a row that looks like an entry that is there
+   * (`findLookalikes`), as each one does after a bank was connected anew, when Plaid
+   * sends the history again under new ids (w31-routine/779). The answer to both is
+   * `allowDuplicate` on the row, or to discard it.
    *
    * A lookup that fails does not block a row without such a link: the staging
    * row's `syncedToLedger` flag stays the primary guard (w5/941). A row with
@@ -1260,28 +1260,35 @@ export class PlaidSyncService implements IPlaidSyncService {
     client: Awaited<ReturnType<IFavaClientFactory["getPublicApiClient"]>>,
     owner: string,
     repo: string,
-    transactions: Pick<
-      PlaidTransaction,
-      | "transactionId"
-      | "pendingTransactionId"
-      | "mayRepeatTransactionId"
-      | "syncedToLedger"
-      | "createdAt"
-    >[],
+    transactions: PlaidTransaction[],
+    inputs: ReadonlyMap<string, BankTransactionSubmissionInput>,
+    accounts: ReadonlyMap<string, PlaidAccount>,
   ): Promise<void> {
     const synced = transactions.filter((tx) => tx.syncedToLedger);
     const unsynced = transactions.filter((tx) => !tx.syncedToLedger);
-    const held = await this.importIdsInLedger(
-      client,
-      owner,
-      repo,
-      unsynced.flatMap((tx) => [
-        tx.transactionId,
-        ...(tx.pendingTransactionId ? [tx.pendingTransactionId] : []),
-        ...(tx.mayRepeatTransactionId ? [tx.mayRepeatTransactionId] : []),
-      ]),
+    const isAsked = (tx: PlaidTransaction) =>
+      !inputs.get(tx.transactionId)?.allowDuplicate;
+    const [held, lookalikes] = await Promise.all([
+      this.importIdsInLedger(
+        client,
+        owner,
+        repo,
+        unsynced.flatMap((tx) => [
+          tx.transactionId,
+          ...(tx.pendingTransactionId ? [tx.pendingTransactionId] : []),
+          ...(tx.mayRepeatTransactionId ? [tx.mayRepeatTransactionId] : []),
+        ]),
+      ),
+      lookalikesInLedger(
+        { models: this.models, db: this.db, client, owner, repo },
+        unsynced.filter(isAsked),
+        inputs,
+        accounts,
+      ),
+    ]);
+    const mayRepeat = unsynced.filter(
+      (tx) => tx.mayRepeatTransactionId && isAsked(tx),
     );
-    const mayRepeat = unsynced.filter((tx) => tx.mayRepeatTransactionId);
     if (
       held === null &&
       synced.length === 0 &&
@@ -1313,6 +1320,14 @@ export class PlaidSyncService implements IPlaidSyncService {
           (other && other.createdAt > tx.createdAt))
       );
     });
+    const alike = unsynced.filter(
+      (tx) =>
+        isAsked(tx) &&
+        lookalikes.has(tx.transactionId) &&
+        !isHeld(tx.transactionId) &&
+        !isHeld(tx.pendingTransactionId) &&
+        !maybeBooked.includes(tx),
+    );
 
     // The dashboard recognizes each sentence by its words, and tells them
     // apart by the ". " between them (`bank-write-refusal.ts`).
@@ -1350,15 +1365,51 @@ export class PlaidSyncService implements IPlaidSyncService {
             : `may be the same as ones that the bank sent under other ids, which are in the ledger or in this import (import-ids, in this order: ${importIds}); compare each pair, and delete the staged rows that are the same`),
       );
     }
+    if (alike.length > 0) {
+      // In the words above as far as a dashboard from before `possibleDuplicates`
+      // reads them, which then says to compare the two.
+      refusals.push(
+        `${nameBookedRows(alike)} ` +
+          (alike.length === 1
+            ? "may be the same as one that the bank sent under another id, or that was entered by other means, which is in the ledger; compare the two, and delete the staged row if they are the same"
+            : "may be the same as ones that the bank sent under other ids, or that were entered by other means, which are in the ledger; compare each pair, and delete the staged rows that are the same"),
+      );
+    }
     if (refusals.length === 0) return;
+    const possibleDuplicates = [
+      ...maybeBooked.map((tx) => {
+        const earlier = inBatch.get(tx.mayRepeatTransactionId!);
+        return {
+          transactionId: tx.transactionId,
+          importId: plaidImportId(tx.mayRepeatTransactionId!),
+          // The pair has the same day, by `findRepeatedTransactions`.
+          date: isoDay(tx.date),
+          payee: earlier?.merchantName ?? null,
+          narration: earlier?.name ?? null,
+        };
+      }),
+      ...alike.map((tx) => {
+        const { importIds, date, payee, narration } = lookalikes.get(
+          tx.transactionId,
+        )!;
+        return {
+          transactionId: tx.transactionId,
+          importId: importIds[0] ?? null,
+          date,
+          payee,
+          narration,
+        };
+      }),
+    ];
     throw new BadUserInputError(
       refusals.join(". "),
       undefined,
       [
         ...(synced.length + inLedger.length > 0 ? [ALREADY_IMPORTED_HINT] : []),
         ...(pendingInLedger.length > 0 ? [PENDING_ALREADY_IMPORTED_HINT] : []),
-        ...(maybeBooked.length > 0 ? [MAY_BE_IMPORTED_HINT] : []),
+        ...(possibleDuplicates.length > 0 ? [MAY_BE_IMPORTED_HINT] : []),
       ].join(" "),
+      possibleDuplicates.length > 0 ? { possibleDuplicates } : undefined,
     );
   }
 

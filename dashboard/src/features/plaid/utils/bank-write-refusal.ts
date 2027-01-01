@@ -36,15 +36,18 @@ const ROW_REFUSALS = [
     several: "plaid.transactionReview.refusal.pendingInLedgerRows",
     left: false,
   },
-  // Only the reader can tell whether it is the same one (w31-routine/777).
+  // Only the reader can tell whether it is the same one (w31-routine/777). A
+  // server that takes an answer names these rows in `possibleDuplicates` too.
   {
+    asks: true,
     says: `${ROWS} may be the same as ones? that the bank sent under (?:another id|other ids)\\b`,
     one: "plaid.transactionReview.refusal.mayBeInLedger",
     several: "plaid.transactionReview.refusal.mayBeInLedgerRows",
     left: false,
   },
-].map(({ says, ...keys }) => ({
+].map(({ says, asks = false, ...keys }) => ({
   ...keys,
+  asks,
   pattern: new RegExp(`^Transactions? ${says}`),
 }));
 /** Rows booked in different ways are refused together, a sentence for each. */
@@ -73,6 +76,14 @@ interface Reason {
   values: Record<string, string>;
 }
 
+/** A staged row that may be in the ledger, and the entry it looks like. */
+export interface PossibleDuplicate {
+  transactionId: string;
+  date: string;
+  /** The entry's payee, else its narration. */
+  name?: string;
+}
+
 interface BankWriteRefusal {
   /** Empty when rows are gone: `rowsGoneReason` says which, once the list is
    * read again. */
@@ -80,6 +91,33 @@ interface BankWriteRefusal {
   /** The server no longer lists some of the rows, so the same request can only
    * fail again until the list is read again. */
   listOutdated: boolean;
+  /** The rows that the server imports once the reader has compared each with the
+   * entry it looks like (w31-routine/779). No reason is given for them. */
+  possibleDuplicates?: PossibleDuplicate[];
+}
+
+/** What a server that takes an answer says of the rows that it asks about. */
+function readPossibleDuplicates(
+  value: unknown,
+  names: RefusalNames,
+): PossibleDuplicate[] {
+  if (!Array.isArray(value)) return [];
+  return value.flatMap((one: Record<string, unknown> | null) => {
+    const { transactionId, date, payee, narration } = one ?? {};
+    return typeof transactionId === "string" &&
+      typeof date === "string" &&
+      names.row(transactionId)
+      ? [
+          {
+            transactionId,
+            date,
+            name: [payee, narration].find(
+              (text): text is string => typeof text === "string" && text !== "",
+            ),
+          },
+        ]
+      : [];
+  });
 }
 
 function rowsReason(
@@ -106,14 +144,15 @@ export const rowsGoneReason = (rows: string[], names: RefusalNames): Reason =>
 
 function readBookedRows(
   message: string,
+  possibleDuplicates: PossibleDuplicate[],
   names: RefusalNames,
 ): BankWriteRefusal | null {
   const reasons: Reason[] = [];
   let listOutdated = false;
   for (const sentence of message.split(NEXT_SENTENCE)) {
-    for (const { pattern, ...refusal } of ROW_REFUSALS) {
+    for (const { pattern, asks, ...refusal } of ROW_REFUSALS) {
       const named = pattern.exec(sentence)?.[1];
-      if (!named) continue;
+      if (!named || (asks && possibleDuplicates.length > 0)) continue;
       const ids = named.startsWith('"')
         ? [...named.matchAll(/"([^"]+)"/g)].map(([, id]) => id)
         : [named];
@@ -123,6 +162,8 @@ function readBookedRows(
       listOutdated ||= refusal.left;
     }
   }
+  if (possibleDuplicates.length > 0)
+    return { reasons, listOutdated, possibleDuplicates };
   return reasons.length > 0 ? { reasons, listOutdated } : null;
 }
 
@@ -144,7 +185,11 @@ export function readBankWriteRefusal(
   for (const { message, extensions } of error.errors) {
     if (extensions?.code !== "BAD_USER_INPUT") continue;
     if (ROWS_GONE.test(message)) return { reasons: [], listOutdated: true };
-    const booked = readBookedRows(message, names);
+    const booked = readBookedRows(
+      message,
+      readPossibleDuplicates(extensions.possibleDuplicates, names),
+      names,
+    );
     if (booked) return booked;
     const file = FILE_NOT_FOUND.exec(message)?.[1];
     if (file)

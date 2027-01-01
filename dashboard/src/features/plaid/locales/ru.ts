@@ -1313,6 +1313,52 @@ const ruPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
+  "plaid.transactionReview.duplicates.title": {
+    message: "{count} выбранной транзакции, возможно, уже есть в вашей книге",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - base key for pluralization",
+  },
+  "plaid.transactionReview.duplicates.title_one": {
+    message: "{count} выбранная транзакция, возможно, уже есть в вашей книге",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - singular form",
+  },
+  "plaid.transactionReview.duplicates.title_few": {
+    message: "{count} выбранные транзакции, возможно, уже есть в вашей книге",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - few form",
+  },
+  "plaid.transactionReview.duplicates.title_many": {
+    message: "{count} выбранных транзакций, возможно, уже есть в вашей книге",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - many form",
+  },
+  "plaid.transactionReview.duplicates.title_other": {
+    message: "{count} выбранной транзакции, возможно, уже есть в вашей книге",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - plural form",
+  },
+  "plaid.transactionReview.duplicates.description": {
+    message:
+      "В списке показано, на какую транзакцию похожа каждая из них. Если это та же транзакция, удалите её из этого списка: если её отправить, деньги будут учтены дважды. Когда вы отключаете банк и подключаете его снова, он ещё раз присылает свои прошлые транзакции.",
+    description:
+      "What to do about the selected bank rows that look like transactions in the ledger. The list marks each row with plaid.transactionReview.duplicates.like, and the buttons plaid.transactionReview.duplicates.submitOthers and plaid.transactionReview.duplicates.submitAnyway follow",
+  },
+  "plaid.transactionReview.duplicates.submitOthers": {
+    message: "Отправить только остальные",
+    description:
+      "Button that submits the selected bank rows except those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.submitAnyway": {
+    message: "Всё равно отправить",
+    description:
+      "Button that submits all selected bank rows, also those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.like": {
+    message: "Похожа на {transaction} в вашей книге",
+    description:
+      "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
+  },
   "plaid.institutionNotFound": {
     message: "Учреждение не найдено",
     description: "Empty state when a Plaid institution is unavailable",

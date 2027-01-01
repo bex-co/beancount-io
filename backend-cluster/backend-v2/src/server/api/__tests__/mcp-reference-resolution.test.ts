@@ -85,6 +85,10 @@ const ALLOWED_HINT_SOURCES: Record<string, string> = {
     "the GraphQL mutation, named beside MCP `discardStagedBankTransactions` and REST `DELETE .../bank-transactions` in the hint for a pending charge already imported (w31-routine/675, pending-charge-posts-parity.test.ts)",
   pendingTransactionId:
     "a key of the staged rows on every surface, which no tool schema publishes, named in the hint of an import whose duplicate check got no answer (w31-routine/675, pending-charge-posts-parity.test.ts)",
+  submitPlaidTransactionsToLedger:
+    "the GraphQL mutation, named beside MCP `importStagedBankTransactions` and REST `POST .../bank-transactions/submit` in the hint for a staged row that looks like an entry (w31-routine/779, bank-connected-anew-parity.integration.test.ts)",
+  possibleDuplicates:
+    "a key of the refusal that carries that hint, on every surface, which no tool schema publishes (w31-routine/779, bank-connected-anew-parity.integration.test.ts)",
   editLedgerFiles:
     "the in-product agent's file tool, which MCP does not publish, named in the agent's own wording of shared hints that only its tools send (w31-routine/484, agent-tool-names.test.ts)",
   receipt_base_folder:

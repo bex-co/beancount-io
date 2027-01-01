@@ -1102,6 +1102,45 @@ const dePlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
+  "plaid.transactionReview.duplicates.title": {
+    message:
+      "{count} ausgewählte Transaktionen sind vielleicht schon in Ihrem Hauptbuch",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - base key for pluralization",
+  },
+  "plaid.transactionReview.duplicates.title_one": {
+    message:
+      "{count} ausgewählte Transaktion ist vielleicht schon in Ihrem Hauptbuch",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - singular form",
+  },
+  "plaid.transactionReview.duplicates.title_other": {
+    message:
+      "{count} ausgewählte Transaktionen sind vielleicht schon in Ihrem Hauptbuch",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - plural form",
+  },
+  "plaid.transactionReview.duplicates.description": {
+    message:
+      "Die Liste zeigt, welcher Transaktion jede davon gleicht. Ist es dieselbe, löschen Sie sie aus dieser Liste: Wenn Sie sie übermitteln, zählt das Geld doppelt. Wenn Sie eine Bank trennen und wieder verbinden, sendet sie ihre früheren Transaktionen noch einmal.",
+    description:
+      "What to do about the selected bank rows that look like transactions in the ledger. The list marks each row with plaid.transactionReview.duplicates.like, and the buttons plaid.transactionReview.duplicates.submitOthers and plaid.transactionReview.duplicates.submitAnyway follow",
+  },
+  "plaid.transactionReview.duplicates.submitOthers": {
+    message: "Nur die anderen übermitteln",
+    description:
+      "Button that submits the selected bank rows except those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.submitAnyway": {
+    message: "Trotzdem übermitteln",
+    description:
+      "Button that submits all selected bank rows, also those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.like": {
+    message: "Gleicht {transaction} in Ihrem Hauptbuch",
+    description:
+      "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
+  },
   "plaid.institutionNotFound": {
     message: "Institution nicht gefunden",
     description: "Empty state when a Plaid institution is unavailable",

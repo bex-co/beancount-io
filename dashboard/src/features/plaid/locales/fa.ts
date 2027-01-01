@@ -1083,6 +1083,42 @@ const faPlaid: Record<string, TranslationEntry> = {
     description:
       "Shown beside Submit when a bank account has no ledger account mapped and a row of it has no source account - interpolation: {account} is the bank account's name",
   },
+  "plaid.transactionReview.duplicates.title": {
+    message: "{count} تراکنش انتخاب‌شده شاید از پیش در دفتر کل شما باشد",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - base key for pluralization",
+  },
+  "plaid.transactionReview.duplicates.title_one": {
+    message: "{count} تراکنش انتخاب‌شده شاید از پیش در دفتر کل شما باشد",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - singular form",
+  },
+  "plaid.transactionReview.duplicates.title_other": {
+    message: "{count} تراکنش انتخاب‌شده شاید از پیش در دفتر کل شما باشد",
+    description:
+      "Title of the question beside Submit about selected bank rows that look like transactions the ledger has already, as after a bank was disconnected and connected again - interpolation: {count} is how many - plural form",
+  },
+  "plaid.transactionReview.duplicates.description": {
+    message:
+      "فهرست نشان می‌دهد هر کدام به کدام تراکنش شبیه است. اگر همان تراکنش است، آن را از این فهرست حذف کنید: اگر آن را ارسال کنید، پول دو بار حساب می‌شود. وقتی اتصال بانکی را قطع و دوباره برقرار می‌کنید، تراکنش‌های پیشین خود را بار دیگر می‌فرستد.",
+    description:
+      "What to do about the selected bank rows that look like transactions in the ledger. The list marks each row with plaid.transactionReview.duplicates.like, and the buttons plaid.transactionReview.duplicates.submitOthers and plaid.transactionReview.duplicates.submitAnyway follow",
+  },
+  "plaid.transactionReview.duplicates.submitOthers": {
+    message: "ارسال فقط بقیه",
+    description:
+      "Button that submits the selected bank rows except those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.submitAnyway": {
+    message: "ارسال در هر صورت",
+    description:
+      "Button that submits all selected bank rows, also those that look like transactions in the ledger",
+  },
+  "plaid.transactionReview.duplicates.like": {
+    message: "شبیه {transaction} در دفتر کل شما",
+    description:
+      "Mark on a bank row that may be in the ledger already - interpolation: {transaction} is the ledger's transaction, its payee then its date in parentheses",
+  },
   "plaid.institutionNotFound": {
     message: "موسسه یافت نشد",
     description: "Empty state when a Plaid institution is unavailable",

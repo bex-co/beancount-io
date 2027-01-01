@@ -6,7 +6,10 @@ import {
   HOLDINGS_PRICES_QUERY,
   holdingsDetailQuery,
 } from "@/features/ledger/utils/holdings";
-import { importedTransactionsQuery } from "@/features/plaid/utils/plaid-constants";
+import {
+  bankPostingsQuery,
+  importedTransactionsQuery,
+} from "@/features/plaid/utils/plaid-constants";
 import type { Identity } from "@/server/api/identity";
 import { MCP_PROMPTS } from "../mcp-prompts";
 import { MCP_TOOLS } from "../mcp-tools";
@@ -104,6 +107,11 @@ describe("the BQL claims in the served text", () => {
   const claims = {
     ...extractClaims(servedBqlText()),
     bankImportLookup: importedTransactionsQuery(["held", "new"]),
+    bankImportLookalikes: bankPostingsQuery(
+      ["Assets:Bank:Checking", "Assets:银行"],
+      "2026-06-04",
+      "2026-06-06",
+    ),
     holdings: {
       lots: holdingsDetailQuery(),
       prices: HOLDINGS_PRICES_QUERY,
