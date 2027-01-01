@@ -1,6 +1,6 @@
 import "@testing-library/jest-dom/vitest";
 import { afterAll, beforeEach, vi } from "vitest";
-import { settleDeferredUnmount } from "./settle-deferred-unmount";
+import { noteToaster, settleDeferredUnmount } from "./settle-deferred-unmount";
 // All of English, as the server has it: a component renders here without the
 // page module that registers its feature's English in the browser (w1/m51).
 import "@/i18n/english-everywhere";
@@ -23,6 +23,12 @@ vi.mock("@apollo/client/testing/react", async (importOriginal) => {
   return importOriginal();
 });
 
+// The real sonner, for a file that does not mock it: settleDeferredUnmount()
+// waits for the last toast where a Toaster was shown.
+vi.mock("sonner", async (importOriginal) =>
+  noteToaster(await importOriginal<typeof import("sonner")>()),
+);
+
 // Components that load their code on demand render at once in tests, as they
 // do once their chunk has arrived (w1/m51).
 beforeEach(async () => {
@@ -32,8 +38,9 @@ beforeEach(async () => {
 
 // Mock DOM-specific globals only in DOM environments
 if (typeof window !== "undefined") {
-  // Radix queues a timer when a dialog or popover unmounts; let it fire before
-  // the last test file's jsdom goes away, not after (see the helper).
+  // Radix queues a timer when a dialog or popover unmounts, and sonner when a
+  // toast closes; let them fire before the file's jsdom goes away, not after
+  // (see the helper).
   afterAll(settleDeferredUnmount);
 
   // Mock localStorage with proper typing

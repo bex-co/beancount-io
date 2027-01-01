@@ -1,11 +1,13 @@
 import * as Dialog from "@radix-ui/react-dialog";
-import { render, screen } from "@testing-library/react";
+import { render, screen, waitFor } from "@testing-library/react";
+import { toast, Toaster } from "sonner";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { settleDeferredUnmount } from "./settle-deferred-unmount";
 
 /**
- * Radix returns focus from a timer queued by unmount, so a test file that ends
- * with a dialog open leaves that timer pending when Vitest tears jsdom down
+ * Radix returns focus from a timer queued by unmount, and sonner removes a
+ * closed toast from one that unmounting does not clear, so a test file that
+ * ends then leaves the timer pending when Vitest tears jsdom down
  * (see `settle-deferred-unmount.ts`). These cases stage that ordering by hand
  * instead of racing the real teardown.
  */
@@ -27,6 +29,20 @@ afterEach(() => {
   vi.unstubAllGlobals();
 });
 
+/** What `end` throws from a timer that fires once the file has ended. */
+async function uncaughtAfter(end: () => Promise<void>, ms: number) {
+  const uncaught: unknown[] = [];
+  const record = (error: unknown) => uncaught.push(error);
+  process.on("uncaughtException", record);
+  try {
+    await end();
+    await new Promise((resolve) => setTimeout(resolve, ms));
+  } finally {
+    process.off("uncaughtException", record);
+  }
+  return uncaught;
+}
+
 describe("settleDeferredUnmount", () => {
   it("waits for Radix to hand focus back to the trigger after the dialog closes", async () => {
     const view = render(<ArchiveDialog open />);
@@ -43,20 +59,32 @@ describe("settleDeferredUnmount", () => {
   });
 
   it("leaves nothing pending to run once jsdom's CustomEvent is gone", async () => {
-    const uncaught: unknown[] = [];
-    const record = (error: unknown) => uncaught.push(error);
-    process.on("uncaughtException", record);
-    try {
+    const uncaught = await uncaughtAfter(async () => {
       render(<ArchiveDialog open />).unmount();
       await settleDeferredUnmount();
 
       // What Vitest's jsdom teardown does: Node's CustomEvent is not a jsdom
       // Event, so dispatching it on a jsdom element throws.
       vi.stubGlobal("CustomEvent", class NotAJsdomEvent {});
-      await new Promise((resolve) => setTimeout(resolve, 20));
-    } finally {
-      process.off("uncaughtException", record);
-    }
+    }, 20);
+
+    expect(uncaught).toEqual([]);
+  });
+
+  it("leaves no toast to remove once jsdom's window is gone", async () => {
+    const { unmount } = render(<Toaster />);
+    toast("Saved", { duration: Infinity });
+    const saved = await screen.findByText("Saved");
+    toast.dismiss();
+    await waitFor(() =>
+      expect(saved.closest("[data-removed=true]")).not.toBeNull(),
+    );
+
+    const uncaught = await uncaughtAfter(async () => {
+      unmount();
+      await settleDeferredUnmount();
+      vi.stubGlobal("window", undefined);
+    }, 250);
 
     expect(uncaught).toEqual([]);
   });
