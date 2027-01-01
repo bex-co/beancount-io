@@ -162,7 +162,9 @@ class JsSelectionTest(unittest.TestCase):
     def test_the_schema_snapshot_only_codegen_reads_runs_no_extra_tests(self) -> None:
         self.assertEqual(self.select("dashboard/api-gateway.graphql"), {"dashboard/src/test/scan.test.ts"})
         readers = changed.git("grep", "-l", "api-gateway[.]graphql", "--", "dashboard/*.ts", "dashboard/*.tsx").split()
-        self.assertEqual(readers, ["dashboard/codegen.ts"])
+        # A test that reads it with readFile is in the file-reading set, which every change runs.
+        seen = {p for p in readers if changed.JS_TEST.search(p) and changed.UNSEEN_INPUT.search((changed.ROOT / p).read_text())}
+        self.assertEqual(sorted(set(readers) - seen), ["dashboard/codegen.ts"])
 
     def test_config_and_deleted_sources_run_everything(self) -> None:
         for path in ("dashboard/package.json", "dashboard/yarn.lock", "dashboard/vitest.config.ts", "dashboard/src/gone.ts"):

@@ -240,7 +240,7 @@ def select_js(home: str, changed: list[str], unseen: set[str]) -> tuple[set[str]
         if PROSE.search(path) or inside.startswith("docs/"):
             continue
         if inside == "api-gateway.graphql":
-            continue  # only codegen reads it, and what that writes is in src/
+            continue  # only codegen and file-reading tests read it, and what codegen writes is in src/
         if not inside.startswith(("src/", "scripts/")):
             return None, f"{path} is outside the import graph"
         if path.endswith(".css"):
