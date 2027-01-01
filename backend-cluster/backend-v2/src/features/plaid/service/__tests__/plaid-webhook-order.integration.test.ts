@@ -1,0 +1,500 @@
+import "reflect-metadata";
+import { join } from "node:path";
+import {
+  PostgreSqlContainer,
+  type StartedPostgreSqlContainer,
+} from "@testcontainers/postgresql";
+import { eq, sql } from "drizzle-orm";
+import { drizzle } from "drizzle-orm/node-postgres";
+import { migrate } from "drizzle-orm/node-postgres/migrator";
+import { Pool } from "pg";
+import { config } from "@/config/config";
+import { closePool } from "@/drizzle/__tests__/close-pool";
+import type { DbExecutor } from "@/drizzle/drizzle";
+import { PlaidAccountPostgresModel } from "@/features/plaid/data/plaid-account-model";
+import { plaidAccounts } from "@/features/plaid/data/plaid-account-model/schema";
+import { PlaidItemPostgresModel } from "@/features/plaid/data/plaid-item-model";
+import { plaidItems } from "@/features/plaid/data/plaid-item-model/schema";
+import { PlaidSyncLogPostgresModel } from "@/features/plaid/data/plaid-sync-log-model";
+import { PlaidTransactionPostgresModel } from "@/features/plaid/data/plaid-transaction-model";
+import { PlaidWebhookEventPostgresModel } from "@/features/plaid/data/plaid-webhook-event-model";
+import { plaidWebhookEvents } from "@/features/plaid/data/plaid-webhook-event-model/schema";
+import { buildServiceLayer, type AppLayers } from "@/foundation/composition";
+import { createPlaidWebhookProcessorJob } from "@/scheduler/jobs/plaid-webhook-processor-job";
+import { systemIdentity } from "@/server/api/identity";
+
+/**
+ * In which order Plaid's notifications about one bank count (w31-routine/754),
+ * against PostgreSQL. The services are the shipped ones, as is the job that
+ * works on the notifications; Plaid, the ledger and the authorization decision
+ * are not.
+ */
+
+jest.mock("@/features/plaid/utils/encryption", () => ({
+  decryptToken: (token: string) => token,
+}));
+
+const MIGRATIONS = join(process.cwd(), "src/drizzle/migrations");
+const LEDGER_ID = "o/l";
+const LEDGER_REPO_ID = 42;
+const LEDGER = {
+  data: { success: true, data: { id: LEDGER_REPO_ID, full_name: LEDGER_ID } },
+};
+const BANK = "bank";
+const MINUTE = 60_000;
+const DAY = 24 * 60 * MINUTE;
+const me = systemIdentity("user_fixture");
+
+let container: StartedPostgreSqlContainer;
+let pool: Pool;
+let db: DbExecutor;
+
+beforeAll(async () => {
+  container = await new PostgreSqlContainer("postgres:17-alpine").start();
+  pool = new Pool({ connectionString: container.getConnectionUri() });
+  db = drizzle(pool);
+  await migrate(db, { migrationsFolder: MIGRATIONS });
+}, 120_000);
+
+afterAll(async () => {
+  await closePool(pool);
+  await container?.stop();
+}, 60_000);
+
+beforeEach(async () => {
+  await db.execute(sql`truncate ${plaidItems} cascade`);
+  await db.execute(sql`truncate ${plaidWebhookEvents}`);
+  await db.insert(plaidItems).values({
+    id: BANK,
+    userId: me.userId,
+    ledgerRepoId: LEDGER_REPO_ID,
+    itemId: `item-${BANK}`,
+    accessToken: BANK,
+    institutionId: "ins_fixture",
+    institutionName: "Example Bank",
+    transactionsCursor: "0",
+  });
+  for (const accountId of ["checking", "savings"])
+    await new PlaidAccountPostgresModel().create(db, {
+      plaidItemId: BANK,
+      accountId,
+      accountName: accountId,
+      accountType: "depository",
+    });
+});
+
+/** The server over a ledger service that can be down, and a Plaid that answers. */
+function buildServer() {
+  const state = {
+    ledgerDown: false,
+    syncs: 0,
+    /** Runs while Plaid answers a sync. */
+    during: undefined as (() => unknown) | undefined,
+    /** Runs while Plaid answers how the bank is, or which accounts it has. */
+    whileAsked: undefined as (() => unknown) | undefined,
+  };
+  const plaidClient = {
+    getItem: async () => {
+      await state.whileAsked?.();
+      return { institutionId: "ins_fixture", error: null };
+    },
+    getAccounts: async () => {
+      await state.whileAsked?.();
+      return ["checking", "savings"].map((accountId) => ({
+        accountId,
+        name: accountId,
+        type: "depository",
+        subtype: null,
+        mask: null,
+        currency: "USD",
+      }));
+    },
+    transactionsSync: async () => {
+      state.syncs += 1;
+      await state.during?.();
+      return {
+        added: [],
+        modified: [],
+        removed: [],
+        nextCursor: "1",
+        hasMore: false,
+      };
+    },
+  };
+  const ledger = async () => {
+    if (state.ledgerDown) throw new Error("connect ECONNREFUSED");
+    return LEDGER;
+  };
+  const layers = {
+    database: {
+      db,
+      models: {
+        plaidItem: new PlaidItemPostgresModel(),
+        plaidAccount: new PlaidAccountPostgresModel(),
+        plaidTransaction: new PlaidTransactionPostgresModel(),
+        plaidSyncLog: new PlaidSyncLogPostgresModel(),
+      },
+    },
+    clients: {
+      plaidClient,
+      favaClientFactory: {
+        getAdminClient: () => ({
+          ledgers: { getLedger: ledger },
+          admin: { getLedgerByRepoId: ledger },
+        }),
+      },
+    },
+  } as unknown as AppLayers;
+  layers.services = buildServiceLayer({
+    ...layers,
+    config: {
+      ...config,
+      tempAssetS3: { ...config.tempAssetS3, region: "us-east-1" },
+    },
+  });
+  jest
+    .spyOn(layers.services.authorization, "authorizeOrThrow")
+    .mockResolvedValue({} as never);
+  const { plaidItem, plaidSync } = layers.services;
+  const { task } = createPlaidWebhookProcessorJob(layers, config);
+
+  return {
+    state,
+    /** One run of the job that works on the stored notifications. */
+    run: task,
+    /** Runs of it with the ledger service down. */
+    async runInOutage(runs = 1) {
+      state.ledgerDown = true;
+      for (let i = 0; i < runs; i += 1) {
+        await passWaits();
+        await task();
+      }
+      state.ledgerDown = false;
+    },
+    /** Runs of it until nothing waits any more, however long that takes. */
+    async runAll() {
+      for (let i = 0; i < 6; i += 1) {
+        await passWaits();
+        await task();
+      }
+    },
+    sync: () =>
+      plaidSync.syncItemTransactions(me, BANK, "manual", LEDGER_ID, false),
+    refresh: () => plaidItem.refreshItemStatus(me, BANK, LEDGER_ID),
+    /** What the dashboard asks for when the user is through Plaid's window. */
+    reconcile: () => plaidItem.reconcileItemAccounts(me, BANK, LEDGER_ID),
+  };
+}
+
+const LOGIN_REQUIRED = {
+  error: { error_code: "ITEM_LOGIN_REQUIRED", error_message: "fixture" },
+};
+const PAYLOADS: Record<string, object> = {
+  ERROR: LOGIN_REQUIRED,
+  PENDING_DISCONNECT: { disconnect_time: "2027-01-07T13:25:17.766Z" },
+  USER_ACCOUNT_REVOKED: { account_id: "savings" },
+};
+type EventFields = Partial<typeof plaidWebhookEvents.$inferInsert>;
+
+/** A notification of Plaid's as the receiver stores it, by default just now. */
+const receive = (code: string, fields: EventFields = {}) =>
+  db.insert(plaidWebhookEvents).values({
+    id: `event-${code}`,
+    webhookType: "ITEM",
+    webhookCode: code,
+    itemId: `item-${BANK}`,
+    rawBody: JSON.stringify(PAYLOADS[code] ?? {}),
+    ...fields,
+  });
+
+/** Lets the wait before every next attempt pass. */
+const passWaits = () =>
+  db
+    .update(plaidWebhookEvents)
+    .set({ nextRetryAt: new Date(Date.now() - 1000) })
+    .where(sql`${plaidWebhookEvents.nextRetryAt} is not null`);
+
+const ago = (ms: number) => new Date(Date.now() - ms);
+
+const event = async (code: string) => {
+  const [row] = await db
+    .select()
+    .from(plaidWebhookEvents)
+    .where(eq(plaidWebhookEvents.id, `event-${code}`));
+  return row;
+};
+const bank = async () => (await db.select().from(plaidItems))[0];
+const accounts = async () =>
+  (await db.select().from(plaidAccounts)).map(({ accountId }) => accountId);
+
+const HEALTHY = { status: "active", errorCode: null, errorMessage: null };
+const NEEDS_SIGN_IN = {
+  status: "requires_reauth",
+  errorCode: "ITEM_LOGIN_REQUIRED",
+} as const;
+
+describe("a notification that is tried again after a later one came in", () => {
+  it.each(["ERROR", "ITEM_LOGIN_REQUIRED"])(
+    "%s does not undo the repair",
+    async (code) => {
+      const server = buildServer();
+      await receive(code);
+      await server.runInOutage();
+      await receive("LOGIN_REPAIRED");
+
+      await server.run();
+      await server.runAll();
+
+      expect(await bank()).toMatchObject(HEALTHY);
+      await expect(server.sync()).resolves.toMatchObject({ success: true });
+    },
+  );
+
+  it("LOGIN_REPAIRED does not hide the error that followed it", async () => {
+    const server = buildServer();
+    await receive("LOGIN_REPAIRED");
+    await server.runInOutage();
+    await receive("ERROR");
+
+    await server.run();
+    await server.runAll();
+
+    expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
+  });
+
+  it("LOGIN_REPAIRED does not cost the warning that followed it", async () => {
+    const server = buildServer();
+    await db.update(plaidItems).set(NEEDS_SIGN_IN);
+    await receive("LOGIN_REPAIRED");
+    await server.runInOutage();
+    await receive("PENDING_DISCONNECT");
+
+    await server.run();
+    await server.runAll();
+
+    expect(await bank()).toMatchObject({
+      status: "active",
+      errorCode: "PENDING_DISCONNECT",
+    });
+  });
+
+  it("holds the later one up only until it is given up", async () => {
+    const server = buildServer();
+    await db.update(plaidItems).set(NEEDS_SIGN_IN);
+    await receive("ERROR");
+    await server.runInOutage(4);
+    await receive("LOGIN_REPAIRED");
+
+    await server.run();
+    expect(await event("LOGIN_REPAIRED")).toMatchObject({ status: "pending" });
+
+    await server.runInOutage();
+    expect(await event("ERROR")).toMatchObject({
+      status: "failed",
+      attempts: 5,
+    });
+    await server.run();
+    expect(await event("LOGIN_REPAIRED")).toMatchObject({
+      status: "completed",
+    });
+    expect(await bank()).toMatchObject(HEALTHY);
+  });
+
+  it("keeps its place when a restart cut it off, for a day", async () => {
+    const server = buildServer();
+    const cutOff = (ms: number) => ({
+      status: "processing",
+      createdAt: ago(ms),
+      updatedAt: ago(ms),
+    });
+    await receive("ERROR", cutOff(10 * MINUTE));
+    await receive("LOGIN_REPAIRED");
+
+    await server.run();
+    expect(await event("LOGIN_REPAIRED")).toMatchObject({ status: "pending" });
+    // No processor can be working on it any more, and none takes it up.
+    await db
+      .update(plaidWebhookEvents)
+      .set(cutOff(DAY + MINUTE))
+      .where(eq(plaidWebhookEvents.id, "event-ERROR"));
+    await server.run();
+
+    expect(await event("ERROR")).toMatchObject({ status: "failed" });
+    expect(await event("LOGIN_REPAIRED")).toMatchObject({
+      status: "completed",
+    });
+    expect(await bank()).toMatchObject(HEALTHY);
+  });
+
+  it("is not overtaken by another processor either", async () => {
+    await receive("ERROR");
+    await receive("LOGIN_REPAIRED");
+    const events = new PlaidWebhookEventPostgresModel();
+
+    expect(await events.markAsProcessing(db, "event-LOGIN_REPAIRED")).toBe(
+      false,
+    );
+    expect(await events.markAsProcessing(db, "event-ERROR")).toBe(true);
+    expect(await events.markAsProcessing(db, "event-LOGIN_REPAIRED")).toBe(
+      false,
+    );
+    await events.markAsCompleted(db, "event-ERROR");
+    expect(await events.markAsProcessing(db, "event-LOGIN_REPAIRED")).toBe(
+      true,
+    );
+  });
+});
+
+// Plaid sends LOGIN_REPAIRED only for a sign-in outside this app's window.
+describe("a repair that the user makes in Plaid's window", () => {
+  const WAYS = [
+    ["Reconnect", ["refresh", "reconcile"]],
+    ["a status refresh", ["refresh"]],
+    ["Manage accounts", ["reconcile"]],
+  ] as const;
+
+  it.each(WAYS)(
+    "%s is not undone by an error from before it",
+    async (_way, steps) => {
+      const server = buildServer();
+      await receive("ERROR");
+      await receive("ITEM_LOGIN_REQUIRED", { status: "failed", attempts: 2 });
+
+      for (const step of steps) await server[step]();
+      await server.runAll();
+
+      expect(await bank()).toMatchObject(HEALTHY);
+    },
+  );
+
+  it("is not undone by an error that was being worked on, and failed", async () => {
+    const server = buildServer();
+    await receive("ERROR");
+    const events = new PlaidWebhookEventPostgresModel();
+    await events.markAsProcessing(db, "event-ERROR");
+
+    await server.refresh();
+    await events.markAsFailed(db, "event-ERROR", new Error("fixture"));
+    await server.runAll();
+
+    expect(await bank()).toMatchObject(HEALTHY);
+  });
+
+  it.each(WAYS)("%s leaves an error from after it", async (_way, steps) => {
+    const server = buildServer();
+    for (const step of steps) await server[step]();
+    await receive("ERROR");
+    await server.runAll();
+
+    expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
+  });
+
+  it.each(["refresh", "reconcile"] as const)(
+    "leaves an error that comes in while Plaid answers the %s",
+    async (step) => {
+      const server = buildServer();
+      server.state.whileAsked = () => receive("ERROR");
+
+      await server[step]();
+      server.state.whileAsked = undefined;
+      await server.runAll();
+
+      expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
+    },
+  );
+
+  it("ends a warning from before it, which a status refresh alone does not", async () => {
+    const server = buildServer();
+    await receive("PENDING_DISCONNECT");
+    await server.refresh();
+    await server.runAll();
+    expect(await bank()).toMatchObject({ errorCode: "PENDING_DISCONNECT" });
+
+    await receive("PENDING_DISCONNECT", { id: "event-again" });
+    await server.refresh();
+    await server.reconcile();
+    await server.runAll();
+    expect(await bank()).toMatchObject(HEALTHY);
+  });
+});
+
+it("a sync that is under way when an error comes in does not hide it", async () => {
+  const server = buildServer();
+  await receive("ERROR");
+  server.state.during = () => server.run();
+
+  await server.sync();
+
+  expect(await bank()).toMatchObject({
+    ...NEEDS_SIGN_IN,
+    transactionsCursor: "1",
+  });
+});
+
+describe("a notification that takes access away", () => {
+  it("waits for no other, and holds none up", async () => {
+    const server = buildServer();
+    await receive("ERROR");
+    await server.runInOutage();
+    await receive("USER_ACCOUNT_REVOKED");
+    await server.run();
+    expect(await accounts()).toEqual(["checking"]);
+
+    await db.delete(plaidWebhookEvents);
+    await receive("USER_ACCOUNT_REVOKED");
+    await server.runInOutage();
+    await receive("ERROR");
+    await server.run();
+    expect(await bank()).toMatchObject(NEEDS_SIGN_IN);
+  });
+
+  it("is applied however much later, whatever came in since", async () => {
+    const server = buildServer();
+    await receive("USER_ACCOUNT_REVOKED");
+    await server.runInOutage();
+    await receive("LOGIN_REPAIRED");
+    await server.run();
+    await server.refresh();
+    await server.reconcile();
+
+    await server.runAll();
+
+    expect(await accounts()).toEqual(["checking"]);
+  });
+
+  it("is never given up, and is tried at least once a day", async () => {
+    const server = buildServer();
+    await receive("USER_PERMISSION_REVOKED");
+    await server.runInOutage(14);
+
+    const waiting = await event("USER_PERMISSION_REVOKED");
+    expect(waiting).toMatchObject({ status: "failed", attempts: 14 });
+    const wait = waiting.nextRetryAt!.getTime() - Date.now();
+    expect(wait).toBeGreaterThan(DAY - MINUTE);
+    expect(wait).toBeLessThanOrEqual(DAY);
+
+    await passWaits();
+    await server.run();
+    expect(await bank()).toBeUndefined();
+    expect(await accounts()).toEqual([]);
+  });
+
+  it.each([
+    ["a restart cut off days ago", { status: "processing", attempts: 4 }],
+    [
+      "an earlier version gave up",
+      { status: "failed", attempts: 5, nextRetryAt: null },
+    ],
+  ])("one that %s is taken up", async (_how, fields) => {
+    const server = buildServer();
+    await receive("USER_PERMISSION_REVOKED", {
+      ...fields,
+      createdAt: ago(3 * DAY),
+      updatedAt: ago(3 * DAY),
+    });
+
+    await server.run();
+
+    expect(await bank()).toBeUndefined();
+  });
+});

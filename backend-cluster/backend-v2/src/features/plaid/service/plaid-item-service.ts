@@ -31,7 +31,10 @@ import { PlaidWebhookService } from "./plaid-webhook-service";
 import { encryptToken } from "../utils/encryption";
 import { BankLinkUnreadableError } from "../utils/plaid-error";
 import { clearBankWarning } from "../utils/bank-warning";
-import { markBankRepaired } from "../utils/mark-bank-repaired";
+import {
+  markBankRepaired,
+  supersedeOlderNews,
+} from "../utils/mark-bank-repaired";
 import { readBankToken } from "../utils/read-bank-token";
 import { mapToCategorizationFormat } from "../utils/plaid-mapper";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
@@ -951,6 +954,7 @@ export class PlaidItemService implements IPlaidItemService {
     }
 
     const accessToken = this.bankToken(item);
+    const askedAt = new Date();
 
     let result;
     try {
@@ -1000,6 +1004,7 @@ export class PlaidItemService implements IPlaidItemService {
     // The dashboard's Reconnect ends with this call and then reads the bank
     // again. With the accounts stored, what the bank missed can come in first.
     if (!dryRun) {
+      await supersedeOlderNews(this.db, item, { askedAt, renewed: true });
       await clearBankWarning({ models: this.models, db: this.db }, item);
       await this.syncRepairedBank(item);
     }
@@ -1320,7 +1325,10 @@ export class PlaidItemService implements IPlaidItemService {
       throw new BadUserInputError("Unauthorized access to Item");
     }
     const accessToken = this.bankToken(item);
+    const askedAt = new Date();
     const itemDetails = await this.plaidClient.getItem(accessToken);
+    if (!itemDetails.error)
+      await supersedeOlderNews(this.db, item, { askedAt, renewed: false });
 
     const updateData: {
       status: "active" | "requires_reauth" | "disabled";

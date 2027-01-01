@@ -1,10 +1,13 @@
 import { logger } from "@/shared/logger";
 import type { JobFactory } from "../types";
 import { PlaidWebhookEventPostgresModel } from "@/features/plaid/data/plaid-webhook-event-model";
+import { GIVEN_UP_RETENTION_DAYS } from "@/features/plaid/data/plaid-webhook-event-model/types";
 
 const jobLogger = logger.child({ module: "PlaidWebhookCleanupJob" });
 
-// Delete completed webhook events older than 3 days
+// Completed webhook events are deleted after 3 days. Those given up, which
+// somebody may want to look into, are deleted after GIVEN_UP_RETENTION_DAYS (14).
+// An event that takes access away is never given up, so it stays until it is done.
 const RETENTION_DAYS = 3; // 3 days
 
 export const createPlaidWebhookCleanupJob: JobFactory = (layers, _config) => {
@@ -19,10 +22,11 @@ export const createPlaidWebhookCleanupJob: JobFactory = (layers, _config) => {
 
       jobLogger.debug("Starting webhook cleanup", {
         retentionDays: RETENTION_DAYS,
+        givenUpRetentionDays: GIVEN_UP_RETENTION_DAYS,
         cutoffDate,
       });
 
-      // Delete old completed webhook events
+      // Delete old webhook events, completed or given up
       const deletedCount = await webhookEventModel.deleteCompletedEvents(
         layers.database.db,
         cutoffDate,

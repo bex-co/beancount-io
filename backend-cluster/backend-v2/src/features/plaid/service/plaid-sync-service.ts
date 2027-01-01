@@ -725,13 +725,9 @@ export class PlaidSyncService implements IPlaidSyncService {
         this.db,
         itemId,
         { userId, ledgerRepoId },
-        {
-          transactionsCursor: cursor ?? null,
-          status: "active",
-          errorCode: null,
-          errorMessage: null,
-          keepWarning: true,
-        },
+        // Not its status: it was `active` when the sync began, and an error or a
+        // warning that Plaid has reported meanwhile stays (w31-routine/754).
+        { transactionsCursor: cursor ?? null },
       );
       if (!itemUpdated) {
         throw new BadUserInputError("Unauthorized access to Plaid Item");

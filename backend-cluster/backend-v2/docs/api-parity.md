@@ -1180,6 +1180,12 @@ warning in `errorCode` and a sentence with the day in `errorMessage`; no other
 `active` bank has either. A sync and a status refresh leave the warning, and a
 reconcile of the bank's accounts, which follows Plaid Link, removes it.
 
+Plaid's notifications about one bank are applied in the order in which they came
+in (w31-routine/754). A status refresh that finds no error, and a reconcile, also
+settle the errors that came in before them and still wait to be applied; the
+reconcile settles such warnings too. A sync changes neither the status nor the
+error fields, so what Plaid reports while it runs stays.
+
 ## A bank whose stored connection the server cannot read
 
 A bank's Plaid token is encrypted with a key derived from `AUTH_SECRET`. When the

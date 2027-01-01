@@ -29,6 +29,25 @@ export const BANK_REPAIRED = {
   webhookCode: "BANK_REPAIRED",
 } as const;
 
+/**
+ * Plaid's word that a user has taken access away, so data of theirs must go. Such
+ * an event is never old news: it waits for no other, and it is tried until it has
+ * been applied. A bank that is removed although its user has given access again
+ * can be connected again; data that stays is seen by nobody.
+ */
+export const ACCESS_REVOKED = [
+  "USER_PERMISSION_REVOKED",
+  "USER_ACCOUNT_REVOKED",
+] as const;
+
+/**
+ * How long an event that was given up is kept to look into, Plaid's raw message
+ * included: as long as Plaid's own dashboard shows what it has sent.
+ *
+ * @see https://plaid.com/docs/account/activity/
+ */
+export const GIVEN_UP_RETENTION_DAYS = 14;
+
 export interface IPlaidWebhookEventModel {
   create(
     db: DbExecutor,
@@ -44,6 +63,12 @@ export interface IPlaidWebhookEventModel {
     db: DbExecutor,
     itemId: string,
   ): Promise<PlaidWebhookEvent[]>;
+  supersede(
+    db: DbExecutor,
+    itemId: string,
+    webhookCodes: readonly string[],
+    before: Date,
+  ): Promise<void>;
   markAsCompleted(db: DbExecutor, id: string): Promise<void>;
   markAsFailed(db: DbExecutor, id: string, error: Error): Promise<void>;
   getByItemId(

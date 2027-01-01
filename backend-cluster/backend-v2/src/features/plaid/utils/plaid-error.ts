@@ -30,8 +30,8 @@ export function plaidErrorOf(error: unknown): PlaidError | undefined {
  * What an Item records when Plaid reports an error on it, through its ITEM
  * `ERROR` webhook or by refusing a sync with `ITEM_LOGIN_REQUIRED`: the user
  * must sign in to the bank again through Link's update mode, and the bank list
- * shows Plaid's code and message until then. A sync that succeeds, the
- * `LOGIN_REPAIRED` webhook or a status refresh after reconnecting clears it.
+ * shows Plaid's code and message until then. The `LOGIN_REPAIRED` webhook or a
+ * status refresh after reconnecting clears it.
  */
 export function itemErrorUpdate(error: PlaidError) {
   return {

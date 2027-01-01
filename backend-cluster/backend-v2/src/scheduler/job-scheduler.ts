@@ -157,7 +157,7 @@ export class JobScheduler {
         name: "plaid-webhook-cleanup",
         schedule: plaidWebhookCleanup.schedule,
         task: plaidWebhookCleanup.task,
-        enabled: true, // Clean up old completed webhook events daily at 2 AM
+        enabled: true, // Clean up old webhook events daily at 2 AM
       },
       {
         name: "llm-probe",
