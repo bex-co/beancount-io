@@ -244,18 +244,17 @@ describe("PlaidWebhookService", () => {
       expect(mockPlaidAccountModel.deleteForItem).not.toHaveBeenCalled();
     });
 
-    it("should update item to requires_reauth for PENDING_EXPIRATION", async () => {
+    it("records PENDING_EXPIRATION and leaves the item's status", async () => {
       await webhookService.handleEvent({
         webhook_type: "ITEM",
         webhook_code: "PENDING_EXPIRATION",
         item_id: "plaid-item-ext-id",
       });
 
-      expect(mockPlaidItemModel.update).toHaveBeenCalledWith(
-        mockDb,
-        "pitm_1",
-        expect.objectContaining({ status: "requires_reauth" }),
-      );
+      expect(mockPlaidItemModel.update).toHaveBeenCalledWith(mockDb, "pitm_1", {
+        errorCode: "PENDING_EXPIRATION",
+        errorMessage: expect.stringContaining("still syncs"),
+      });
     });
 
     it("should update item to active for LOGIN_REPAIRED", async () => {

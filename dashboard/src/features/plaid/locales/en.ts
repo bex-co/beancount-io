@@ -274,6 +274,12 @@ const enPlaid: Record<string, TranslationEntry> = {
     message: "Failed",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "This bank still syncs, but its access ends soon. Reconnect it now to keep new transactions coming in.",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "Reconnecting...",
     description: "Button text while reconnecting",

@@ -1,6 +1,7 @@
-import { and, asc, eq, gt, ne } from "drizzle-orm";
+import { and, asc, eq, gt, inArray, ne, sql } from "drizzle-orm";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import {
+  PLAID_WARNINGS,
   PlaidItem,
   CreatePlaidItemInput,
   UpdatePlaidItemInput,
@@ -144,11 +145,21 @@ export class PlaidItemPostgresModel implements IPlaidItemModel {
     db: DbExecutor,
     id: string,
     binding: PlaidItemUpdateBinding,
-    input: UpdatePlaidItemInput,
+    { keepWarning, ...input }: UpdatePlaidItemInput,
   ): Promise<boolean> {
+    // Decided by the row as it is now: a warning can come during a sync.
+    const warned = inArray(plaidItems.errorCode, [...PLAID_WARNINGS]);
+    const { errorCode = null, errorMessage = null } = input;
     const rows = await db
       .update(plaidItems)
-      .set({ ...input, updatedAt: new Date() })
+      .set({
+        ...input,
+        ...(keepWarning && {
+          errorCode: sql`case when ${warned} then ${plaidItems.errorCode} else ${errorCode} end`,
+          errorMessage: sql`case when ${warned} then ${plaidItems.errorMessage} else ${errorMessage} end`,
+        }),
+        updatedAt: new Date(),
+      })
       .where(
         and(
           eq(plaidItems.id, id),

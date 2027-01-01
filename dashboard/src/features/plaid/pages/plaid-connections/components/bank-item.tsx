@@ -34,6 +34,7 @@ import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useToast } from "@/common/hooks/use-toast";
 import { useTranslations } from "@/common/hooks/use-translations";
+import { cn } from "@/common/lib/utils/utils";
 import {
   useFormatRelativeTime,
   useHydratedTime,
@@ -95,8 +96,13 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
     ledgerId,
     askToSignIn,
     onSuccess: () => {
-      // Reconnect goes away with the new status, and the focus with it.
-      if (document.activeElement?.contains(card.current))
+      // Reconnect goes away with the new status, and the focus with it. After a
+      // warning that is later, when the list has been read.
+      const focused = document.activeElement;
+      if (
+        focused === reconnectButton.current ||
+        focused?.contains(card.current)
+      )
         name.current?.focus({ preventScroll: true });
       // Refresh items to get updated status
       return refreshBankLists();
@@ -117,6 +123,10 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
   // The link token is created fine on a broken item, but the /accounts/get that
   // follows would fail. Reconnect sits right next to this button.
   const canManageAccounts = item.status === "active";
+
+  // An active bank has a message only when Plaid has warned that its access
+  // will end. Until then it syncs (w31-routine/755).
+  const accessEndsSoon = item.status === "active" && Boolean(item.errorMessage);
 
   const handleUnlink = async () => {
     try {
@@ -231,7 +241,7 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
             </div>
 
             <div className="flex flex-wrap items-center gap-2">
-              {item.status === "requires_reauth" && (
+              {(item.status === "requires_reauth" || accessEndsSoon) && (
                 <Button
                   ref={reconnectButton}
                   size="sm"
@@ -354,9 +364,20 @@ export function BankItem({ item, ledgerId, onDraftChange }: BankItemProps) {
           </div>
 
           {item.errorMessage && (
-            <div className="flex items-start gap-2 text-sm text-destructive">
+            <div
+              className={cn(
+                "flex items-start gap-2 text-sm",
+                accessEndsSoon
+                  ? "text-amber-700 dark:text-amber-400"
+                  : "text-destructive",
+              )}
+            >
               <AlertCircle className="h-4 w-4 mt-0.5 shrink-0" />
-              <span>{item.errorMessage}</span>
+              <span>
+                {accessEndsSoon
+                  ? t("plaid.institutionDetail.accessEndsSoon")
+                  : item.errorMessage}
+              </span>
             </div>
           )}
         </div>

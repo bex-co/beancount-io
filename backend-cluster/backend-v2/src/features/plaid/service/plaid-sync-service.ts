@@ -43,6 +43,7 @@ import {
   buildBeancountTransaction,
 } from "../utils/plaid-mapper";
 import { stagedRowCurrency } from "../utils/bank-currency";
+import { resumeWarnedBank } from "../utils/bank-warning";
 import { reconcileAccounts } from "../utils/reconcile-accounts";
 import {
   BankLoginRequiredError,
@@ -422,6 +423,7 @@ export class PlaidSyncService implements IPlaidSyncService {
       ledgerId,
       itemId,
     );
+    await resumeWarnedBank({ models: this.models, db: this.db }, locatedItem);
     const syncType =
       principal.provenance === "plaid_webhook" ? "webhook" : "scheduled";
     const lockKey = LOCK_KEYS.PLAID.syncTransactions(itemId);
@@ -728,6 +730,7 @@ export class PlaidSyncService implements IPlaidSyncService {
           status: "active",
           errorCode: null,
           errorMessage: null,
+          keepWarning: true,
         },
       );
       if (!itemUpdated) {

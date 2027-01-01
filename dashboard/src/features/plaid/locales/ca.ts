@@ -298,6 +298,12 @@ const caPlaid: Record<string, TranslationEntry> = {
     message: "Ha fallat",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "Aquest banc encara se sincronitza, però l'accés s'acaba aviat. Torneu a connectar-lo ara per continuar rebent transaccions noves.",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "S'està tornant a connectar...",
     description: "Button text while reconnecting",

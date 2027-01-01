@@ -274,6 +274,12 @@ const faPlaid: Record<string, TranslationEntry> = {
     message: "ناموفق",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "این بانک هنوز همگام‌سازی می‌شود، اما دسترسی به آن به‌زودی پایان می‌یابد. برای ادامه دریافت تراکنش‌های جدید، همین حالا دوباره آن را متصل کنید.",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "در حال اتصال مجدد...",
     description: "Button text while reconnecting",

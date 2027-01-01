@@ -277,6 +277,12 @@ const bgPlaid: Record<string, TranslationEntry> = {
     message: "Неуспешно",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "Тази банка все още се синхронизира, но достъпът скоро изтича. Свържете я отново сега, за да продължите да получавате нови транзакции.",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "Повторно свързване...",
     description: "Button text while reconnecting",

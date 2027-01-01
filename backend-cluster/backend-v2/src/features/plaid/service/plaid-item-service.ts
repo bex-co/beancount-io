@@ -30,6 +30,7 @@ import { PlaidSyncService } from "./plaid-sync-service";
 import { PlaidWebhookService } from "./plaid-webhook-service";
 import { encryptToken } from "../utils/encryption";
 import { BankLinkUnreadableError } from "../utils/plaid-error";
+import { clearBankWarning } from "../utils/bank-warning";
 import { markBankRepaired } from "../utils/mark-bank-repaired";
 import { readBankToken } from "../utils/read-bank-token";
 import { mapToCategorizationFormat } from "../utils/plaid-mapper";
@@ -998,7 +999,10 @@ export class PlaidItemService implements IPlaidItemService {
 
     // The dashboard's Reconnect ends with this call and then reads the bank
     // again. With the accounts stored, what the bank missed can come in first.
-    if (!dryRun) await this.syncRepairedBank(item);
+    if (!dryRun) {
+      await clearBankWarning({ models: this.models, db: this.db }, item);
+      await this.syncRepairedBank(item);
+    }
 
     return {
       success: true,
@@ -1334,7 +1338,8 @@ export class PlaidItemService implements IPlaidItemService {
         this.db,
         itemId,
         { userId: identity.userId, ledgerRepoId },
-        updateData,
+        // Plaid names no error for a bank whose access is about to end.
+        { ...updateData, keepWarning: updateData.status === "active" },
       );
       if (!updated) throw new BadUserInputError("Unauthorized access to Item");
     }

@@ -250,6 +250,12 @@ const koPlaid: Record<string, TranslationEntry> = {
     message: "실패",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "이 은행은 아직 동기화되고 있지만 곧 접근이 종료됩니다. 새 거래를 계속 받으려면 지금 다시 연결하세요.",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "재연결 중...",
     description: "Button text while reconnecting",

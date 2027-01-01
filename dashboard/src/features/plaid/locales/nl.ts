@@ -276,6 +276,12 @@ const nlPlaid: Record<string, TranslationEntry> = {
     message: "Mislukt",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "Deze bank wordt nog gesynchroniseerd, maar de toegang eindigt binnenkort. Verbind de bank nu opnieuw om nieuwe transacties te blijven ontvangen.",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "Opnieuw verbinden...",
     description: "Button text while reconnecting",

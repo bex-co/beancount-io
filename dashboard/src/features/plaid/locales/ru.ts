@@ -315,6 +315,12 @@ const ruPlaid: Record<string, TranslationEntry> = {
     message: "Ошибка",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "Этот банк пока синхронизируется, но доступ скоро закончится. Переподключите его сейчас, чтобы и дальше получать новые транзакции.",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "Повторное подключение...",
     description: "Button text while reconnecting",

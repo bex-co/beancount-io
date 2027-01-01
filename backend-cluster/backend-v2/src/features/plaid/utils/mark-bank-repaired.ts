@@ -3,6 +3,7 @@ import type { IModels } from "@/foundation/models";
 import type { PlaidItem } from "../data/plaid-item-model/types";
 import { PlaidWebhookEventPostgresModel } from "../data/plaid-webhook-event-model";
 import { BANK_REPAIRED } from "../data/plaid-webhook-event-model/types";
+import { clearBankWarning } from "./bank-warning";
 
 /**
  * How long the sync leaves the dashboard's Reconnect to store the accounts that
@@ -24,7 +25,7 @@ export async function markBankRepaired(
   deps: { models: Pick<IModels, "plaidItem">; db: DbExecutor },
   item: PlaidItem,
 ): Promise<void> {
-  if (item.status === "active") return;
+  if (item.status === "active") return clearBankWarning(deps, item);
   const { models, db } = deps;
   const events = new PlaidWebhookEventPostgresModel();
   const sync = await events.create(db, {

@@ -21,6 +21,7 @@ import type { IFavaClientFactory } from "@/foundation/clients/fava-client-factor
 import { unwrapFavaResponse } from "@/foundation/fava";
 import { ServiceUnavailableError } from "@/shared/errors";
 import type { PlaidItem } from "../data/plaid-item-model/types";
+import { itemWarningUpdate } from "../utils/bank-warning";
 import { markBankRepaired } from "../utils/mark-bank-repaired";
 import { processWebhookEvent } from "./process-webhook-event";
 import {
@@ -283,15 +284,35 @@ export class PlaidWebhookService implements IPlaidWebhookService {
         break;
       }
 
-      case "ITEM_LOGIN_REQUIRED":
-      case "PENDING_DISCONNECT":
-      case "PENDING_EXPIRATION": {
-        webhookLogger.warn("Item pending expiration", { item_id });
+      case "ITEM_LOGIN_REQUIRED": {
+        webhookLogger.warn("Item login required", { item_id });
         await this.models.plaidItem.updateForBinding(
           this.db,
           itemDbId,
           { userId: item.userId, ledgerRepoId: item.ledgerRepoId },
-          { status: "requires_reauth" },
+          // The code tells it from a warning of old (`resumeWarnedBank`).
+          { status: "requires_reauth", errorCode: webhook_code },
+        );
+        break;
+      }
+
+      // Plaid answers for seven more days: the bank goes on syncing, and a
+      // sync that is refused then marks it (w31-routine/755).
+      case "PENDING_DISCONNECT":
+      case "PENDING_EXPIRATION": {
+        webhookLogger.warn("Item access will end", { item_id, webhook_code });
+        const endsAt =
+          readStringField(event.rawBody, "disconnect_time") ??
+          readStringField(event.rawBody, "consent_expiration_time");
+        await this.models.plaidItem.updateForBinding(
+          this.db,
+          itemDbId,
+          {
+            userId: item.userId,
+            ledgerRepoId: item.ledgerRepoId,
+            statusNot: "requires_reauth",
+          },
+          itemWarningUpdate(webhook_code, endsAt),
         );
         break;
       }

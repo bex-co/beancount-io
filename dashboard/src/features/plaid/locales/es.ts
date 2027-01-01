@@ -297,6 +297,12 @@ const esPlaid: Record<string, TranslationEntry> = {
     message: "Falló",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "Este banco aún se sincroniza, pero el acceso termina pronto. Reconéctalo ahora para seguir recibiendo transacciones nuevas.",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "Reconectando...",
     description: "Button text while reconnecting",

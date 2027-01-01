@@ -1173,6 +1173,13 @@ dashboard's Reconnect ends, runs the queued sync at once and waits up to 15
 seconds for it, so the `lastSync` read next says what it brought. A sync without
 changes is recorded only when the bank's last recorded one failed.
 
+A bank that Plaid only warns about, seven days before its access ends
+(`PENDING_DISCONNECT`, in Europe `PENDING_EXPIRATION`), goes on syncing until
+Plaid refuses it (w31-routine/755). Every read gives it as `active` with the
+warning in `errorCode` and a sentence with the day in `errorMessage`; no other
+`active` bank has either. A sync and a status refresh leave the warning, and a
+reconcile of the bank's accounts, which follows Plaid Link, removes it.
+
 ## A bank whose stored connection the server cannot read
 
 A bank's Plaid token is encrypted with a key derived from `AUTH_SECRET`. When the

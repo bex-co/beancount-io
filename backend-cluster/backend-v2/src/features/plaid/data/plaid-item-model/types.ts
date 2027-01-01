@@ -1,6 +1,21 @@
 import { type DbExecutor } from "@/drizzle/drizzle";
 import type { PlaidItemStatus } from "../../types";
 
+/**
+ * Plaid's two notices that a bank's access will end in seven days: the first for
+ * the US and Canada, the second for Europe. Plaid answers until then, so the Item
+ * keeps its status and carries the notice as its `errorCode`. That is the only
+ * error of an Item that is `active`.
+ *
+ * @see https://plaid.com/docs/api/items/#pending_disconnect
+ */
+export const PLAID_WARNINGS = [
+  "PENDING_DISCONNECT",
+  "PENDING_EXPIRATION",
+] as const;
+
+export type PlaidWarning = (typeof PLAID_WARNINGS)[number];
+
 export interface PlaidItem {
   id: string;
   userId: string;
@@ -32,6 +47,8 @@ export interface UpdatePlaidItemInput {
   errorMessage?: string | null;
   transactionsCursor?: string | null;
   accessToken?: string; // Already encrypted
+  /** Leaves the error fields of an Item that carries one of Plaid's warnings. */
+  keepWarning?: boolean;
 }
 
 export interface PlaidItemBinding {

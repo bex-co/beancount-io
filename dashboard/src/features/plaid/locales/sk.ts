@@ -315,6 +315,12 @@ const skPlaid: Record<string, TranslationEntry> = {
     message: "Zlyhalo",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "Táto banka sa ešte synchronizuje, ale prístup sa čoskoro skončí. Pripojte ju teraz znova, aby ste naďalej dostávali nové transakcie.",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "Opätovné pripájanie...",
     description: "Button text while reconnecting",

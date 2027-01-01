@@ -314,6 +314,12 @@ const ukPlaid: Record<string, TranslationEntry> = {
     message: "Помилка",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "Цей банк поки що синхронізується, але доступ скоро закінчиться. Перепідключіть його зараз, щоб і надалі отримувати нові транзакції.",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "Повторне підключення...",
     description: "Button text while reconnecting",

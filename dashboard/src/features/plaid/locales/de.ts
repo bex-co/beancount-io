@@ -279,6 +279,12 @@ const dePlaid: Record<string, TranslationEntry> = {
     message: "Fehlgeschlagen",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "Diese Bank wird noch synchronisiert, aber der Zugriff endet bald. Verbinden Sie sie jetzt neu, damit weiterhin neue Transaktionen eingehen.",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "Verbindung wird wiederhergestellt...",
     description: "Button text while reconnecting",

@@ -253,6 +253,12 @@ const zhPlaid: Record<string, TranslationEntry> = {
     message: "失败",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "这家银行仍在同步，但访问权限即将到期。请现在重新连接，以便继续获取新交易。",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "重新连接中...",
     description: "Button text while reconnecting",

@@ -251,6 +251,12 @@ const jaPlaid: Record<string, TranslationEntry> = {
     message: "失敗",
     description: "Label when sync fails",
   },
+  "plaid.institutionDetail.accessEndsSoon": {
+    message:
+      "この銀行は現在も同期されていますが、まもなくアクセスが終了します。新しい取引を引き続き取り込むには、今すぐ再接続してください。",
+    description:
+      "Shown on the card of an active bank after Plaid has warned that access to it will end within seven days; plaid.institutionDetail.reconnectBank is the button beside it",
+  },
   "plaid.institutionDetail.reconnecting": {
     message: "再接続中...",
     description: "Button text while reconnecting",
