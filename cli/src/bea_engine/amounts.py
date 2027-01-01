@@ -368,8 +368,7 @@ def parse_decimal_number(value: str, *, grouping: bool = True) -> Decimal:
             # that token is the whole amount, never an operand behind a sign.
             index, number = misplaced
             whole = _without_group_separators(text)
-            if text[index] == ",":
-                whole = whole.replace(",", ".")
+            whole = whole.replace(",", ".") if text[index] == "," else decimal_comma_reading(whole) or whole
             if whole == number:
                 raise ValueError(
                     f"Invalid amount {value!r}: it holds {misgrouping_name(text[index])}. "

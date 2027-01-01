@@ -205,8 +205,7 @@ def parse_decimal_number(value: str) -> Decimal:
         # that token is the whole amount, never an operand behind a sign.
         index, number = misplaced
         whole = _without_group_separators(text)
-        if text[index] == ",":
-            whole = whole.replace(",", ".")
+        whole = whole.replace(",", ".") if text[index] == "," else _decimal_comma_reading(whole) or whole
         if whole == number:
             raise UsageError(f"Invalid amount {value!r}: it {_misgrouping(text[index], number)}")
     # `1 250,50` is refused naming 1250.50, never the generic sentence (w1/607).

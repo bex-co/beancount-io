@@ -322,6 +322,26 @@ def test_a_number_behind_a_sign_keeps_both_sides_on_the_same_refusal(typed: str)
     assert "write this number as" not in str(engine.value)
 
 
+@pytest.mark.parametrize(
+    ("typed", "number"),
+    [
+        ("0,250", "0.250"),
+        ("\u22120,250", "-0.250"),
+        ("1\u202f250,50", "1250.50"),
+        ("-1'2,50", "-12.50"),
+        ("1'25", "125"),
+    ],
+)
+def test_a_misgrouped_number_that_is_the_whole_amount_is_still_named(typed: str, number: str) -> None:
+    """`1'2,50` holds both an apostrophe and a decimal comma, and is still told 12.50 (w1/607)."""
+    with pytest.raises(UsageError) as frontend:
+        frontend_parse_decimal_number(typed)
+    with pytest.raises(ValueError) as engine:
+        engine_parse_decimal_number(typed)
+    assert str(frontend.value) == str(engine.value)
+    assert f"write this number as {number}." in str(engine.value)
+
+
 @pytest.mark.parametrize("typed", ["1,5000", "1,00,000.00", "1234,567", "12,34,567", "1.23,50"])
 def test_a_number_either_reading_fits_keeps_the_two_remedies(tmp_path: Path, typed: str) -> None:
     with pytest.raises(UsageError) as frontend:
