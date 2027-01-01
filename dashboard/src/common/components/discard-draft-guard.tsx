@@ -75,8 +75,8 @@ export function useDiscardDraftGuard(
   };
 
   const confirmNavigation = useCallback(() => {
-    // Keep the first pending destination until the reader answers.
-    if (cancelNavigation.current) return true;
+    // One question for the latest destination, as on a page (`useBlocker`).
+    cancelNavigation.current?.();
     return new Promise<boolean>((resolve) => {
       const answer = (blocked: boolean) => {
         cancelNavigation.current = null;

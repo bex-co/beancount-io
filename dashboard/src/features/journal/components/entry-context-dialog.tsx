@@ -1,11 +1,11 @@
 import { useCallback, useId, useRef, useState, type RefObject } from "react";
 import { CloseOnBack } from "@/common/components/close-on-back";
+import { DiscardDraftDialog } from "@/common/components/discard-draft-dialog";
 import { VisuallyHidden } from "@/common/components/ui/visually-hidden";
 import {
   Dialog,
   DialogContent,
   DialogDescription,
-  DialogFooter,
   DialogHeader,
   DialogTitle,
 } from "@/common/components/ui/dialog";
@@ -26,6 +26,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { Link, useBlocker, useRouter } from "@tanstack/react-router";
 import { EntryContextPanel } from "@/features/journal/components/entry-context-panel";
+import { useEntryLeaveQuestion } from "@/features/journal/hooks/use-entry-leave-question";
 import { hasActiveMonacoWidget } from "@/features/journal/components/entry-editor-escape";
 import { LedgerAmount } from "@/common/components/ledger-amount";
 import { useIsMobile } from "@/common/hooks/use-mobile";
@@ -263,6 +264,11 @@ export function EntryContextDialog({
     else leave();
   };
 
+  const answer = (discards: boolean) => {
+    setPendingLeave(null);
+    if (discards) setDirty(false);
+  };
+
   // Router exits (Back, sidebar links) unmount this dialog's owner without
   // reaching requestLeave; EntryHistoryGuard below covers them (w4/1063).
   const router = useRouter({ warn: false });
@@ -380,45 +386,42 @@ export function EntryContextDialog({
             </>
           )}
         />
-        <Dialog
-          open={pendingLeave !== null}
-          onOpenChange={(next) => !next && setPendingLeave(null)}
-        >
-          <DialogContent className="sm:max-w-md">
-            <DialogHeader>
-              <DialogTitle>{t("journal.discardEntryEditTitle")}</DialogTitle>
-              <DialogDescription>
-                {t("journal.discardEntryEditDescription")}
-              </DialogDescription>
-            </DialogHeader>
-            <DialogFooter className="flex-col gap-2 sm:flex-row">
-              <Button variant="outline" onClick={() => setPendingLeave(null)}>
-                {t("journal.keepEditing")}
-              </Button>
-              <Button
-                variant="destructive"
-                onClick={() => {
-                  const leave = pendingLeave;
-                  setPendingLeave(null);
-                  setDirty(false);
-                  leave?.();
-                }}
-              >
-                {t("journal.discardEntryEdit")}
-              </Button>
-            </DialogFooter>
-          </DialogContent>
-        </Dialog>
         {router ? (
           <EntryHistoryGuard
             open={open}
             dirtyRef={dirtyRef}
             writing={writing}
-            onDiscard={() => setDirty(false)}
+            leave={pendingLeave}
+            onAnswer={answer}
           />
-        ) : null}
+        ) : (
+          <EntryLeaveDialog leave={pendingLeave} onAnswer={answer} />
+        )}
       </DialogContent>
     </Dialog>
+  );
+}
+
+interface EntryLeaveProps {
+  /** Where Close, Escape or a link to the source waits to go. */
+  leave: (() => void) | null;
+  /** Called before the exit goes on, or is given up. */
+  onAnswer: (discards: boolean) => void;
+}
+
+/** The one question about a changed source, whatever asked to leave. */
+function EntryLeaveDialog({ leave, onAnswer }: EntryLeaveProps) {
+  const question = useEntryLeaveQuestion();
+  return (
+    <DiscardDraftDialog
+      open={leave !== null}
+      question={question}
+      onKeep={() => onAnswer(false)}
+      onDiscard={() => {
+        onAnswer(true);
+        leave?.();
+      }}
+    />
   );
 }
 
@@ -426,20 +429,20 @@ export function EntryContextDialog({
  * Guards router exits from a dirty Entry Context draft the way the
  * standalone entry page does (w4/1063): a write in flight blocks silently,
  * a dirty draft asks Keep editing / Discard, and Discard completes exactly
- * the blocked navigation. Mounted only inside a router.
+ * the blocked navigation. Back while the panel already asks whether to close
+ * shares that question (w31-routine/747). Mounted only inside a router.
  */
 function EntryHistoryGuard({
   open,
   dirtyRef,
   writing,
-  onDiscard,
-}: {
+  leave,
+  onAnswer,
+}: EntryLeaveProps & {
   open: boolean;
   dirtyRef: RefObject<boolean>;
   writing: boolean;
-  onDiscard: () => void;
 }) {
-  const { t } = useTranslations();
   useBlocker({
     shouldBlockFn: () => open && writing,
     enableBeforeUnload: () => open && writing,
@@ -449,31 +452,14 @@ function EntryHistoryGuard({
     enableBeforeUnload: () => open && dirtyRef.current && !writing,
     withResolver: true,
   });
-  if (blocker.status !== "blocked") return null;
+  const blocked = blocker.status === "blocked";
   return (
-    <Dialog open onOpenChange={(next) => !next && blocker.reset?.()}>
-      <DialogContent className="sm:max-w-md">
-        <DialogHeader>
-          <DialogTitle>{t("journal.discardEntryEditTitle")}</DialogTitle>
-          <DialogDescription>
-            {t("journal.discardEntryEditDescription")}
-          </DialogDescription>
-        </DialogHeader>
-        <DialogFooter className="flex-col gap-2 sm:flex-row">
-          <Button variant="outline" onClick={() => blocker.reset?.()}>
-            {t("journal.keepEditing")}
-          </Button>
-          <Button
-            variant="destructive"
-            onClick={() => {
-              onDiscard();
-              blocker.proceed?.();
-            }}
-          >
-            {t("journal.discardEntryEdit")}
-          </Button>
-        </DialogFooter>
-      </DialogContent>
-    </Dialog>
+    <EntryLeaveDialog
+      leave={blocked ? blocker.proceed : leave}
+      onAnswer={(discards) => {
+        onAnswer(discards);
+        if (blocked && !discards) blocker.reset();
+      }}
+    />
   );
 }

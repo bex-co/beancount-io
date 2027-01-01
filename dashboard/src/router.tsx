@@ -10,7 +10,7 @@ import { ApolloProvider } from "@apollo/client/react";
 import { respectPreHydrationScroll } from "./common/lib/respect-pre-hydration-scroll";
 import { getRequestNonce } from "./common/lib/http/request-nonce";
 import { getScrollRestorationKey } from "./common/lib/navigation/list-scroll-restoration";
-import { listenForSheetBack } from "./common/lib/router/sheet-back";
+import { createAppHistory } from "./common/lib/router/app-history";
 import type { RouterContext } from "./common/types/router-context";
 import {
   parseRouterSearch,
@@ -26,9 +26,9 @@ export function getRouter() {
   const client = getClient();
   const localization = createLocalization();
   const context: RouterContext = { client, localization };
-  listenForSheetBack();
   const router = createTanStackRouter({
     routeTree,
+    history: createAppHistory(),
     parseSearch: parseRouterSearch,
     // Route canonicalization must serialize through URL so encoded < > " { }
     // and backticks cannot become raw characters in a repeating redirect.

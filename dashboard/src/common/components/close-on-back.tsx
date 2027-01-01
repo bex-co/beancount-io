@@ -26,13 +26,12 @@ export function CloseOnBack({
   useEffect(() => {
     if (!history) return;
     const release = closeOnBack({
-      history,
       close: () => close(),
       hasDraft: () => holdsDraft(),
     });
     let entry = history.location.state.__TSR_key;
     const unsubscribe = history.subscribe(({ location, action }) => {
-      // A refused Back reports the entry that is still open.
+      // A change of language reports the entry that is still open.
       const moved = location.state.__TSR_key !== entry;
       entry = location.state.__TSR_key;
       // A filter chosen in the sheet opens a new entry, and the sheet stays.

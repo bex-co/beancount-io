@@ -25,15 +25,20 @@ import { openLeaveQuestion } from "@/common/lib/router/leave-question";
  *
  * Pass `question` where nothing was typed and "Discard what you typed?" would
  * not say what is lost, as while AI reads a file (`AiReadingGuard`).
+ *
+ * Keep editing returns the focus to where it was. Pass `editor` for a page whose
+ * editor should take it when it was nowhere.
  */
 export function PageDraftGuard({
   dirty,
   writing = false,
   question,
+  editor,
 }: {
   dirty: boolean;
   writing?: boolean;
   question?: LeaveQuestion;
+  editor?: () => HTMLElement | null | undefined;
 }) {
   const lastPageFocus = useRef<HTMLElement | null>(null);
   useEffect(() => {
@@ -79,7 +84,7 @@ export function PageDraftGuard({
         lastPageFocus.current?.isConnected &&
         !lastPageFocus.current.matches(":disabled")
           ? lastPageFocus.current
-          : document.getElementById(MAIN_CONTENT_ID)
+          : (editor?.() ?? document.getElementById(MAIN_CONTENT_ID))
       }
       onKeep={() => {
         answer.current?.(false);

@@ -1,26 +1,14 @@
 import { useRef, useState } from "react";
-import {
-  Link,
-  useBlocker,
-  useNavigate,
-  useParams,
-} from "@tanstack/react-router";
+import { Link, useNavigate, useParams } from "@tanstack/react-router";
 import { ArrowLeft } from "lucide-react";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
+import { PageDraftGuard } from "@/common/components/page-draft-guard";
 import { Button } from "@/common/components/ui/button";
-import {
-  Dialog,
-  DialogContent,
-  DialogDescription,
-  DialogFooter,
-  DialogHeader,
-  DialogTitle,
-} from "@/common/components/ui/dialog";
 import { useLedger } from "@/common/providers/ledger-provider";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { createLedgerId } from "@/common/lib/utils/encode";
-import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { EntryContextPanel } from "@/features/journal/components/entry-context-panel";
+import { useEntryLeaveQuestion } from "@/features/journal/hooks/use-entry-leave-question";
 
 /**
  * Canonical destination for native Share/Copy entry URLs
@@ -36,26 +24,15 @@ export default function EntryPage() {
   const ledgerId = createLedgerId(ledgerOwner, ledgerName);
   const { ledgerName: ledgerDisplayName } = useLedger();
 
-  // Unsaved source edits guard every exit from this page — Back to journal,
-  // the source-file action, any other link — as the Journal dialog does
-  // (w4/250). A completed delete leaves without asking.
+  // Unsaved source edits guard every exit from this page, as the panel over
+  // the Journal does (w4/250). A save or delete in flight holds the page without
+  // asking: its own exit (the saved entry's address, or the Journal after a
+  // delete) is the one that leaves, so it never lands on a page or draft opened
+  // after it (w4/m49).
   const [dirty, setDirty] = useState(false);
-  const leavingRef = useRef(false);
-  const editorRegionRef = useRef<HTMLDivElement | null>(null);
-  const keepEditingRef = useRef(false);
-  // A save or delete in flight holds the page without asking: its own exit
-  // (the saved entry's address, or the Journal after a delete) is the one
-  // that leaves, so it never lands on a page or draft opened after it (w4/m49).
   const [writing, setWriting] = useState(false);
-  useBlocker({
-    shouldBlockFn: () => writing && !leavingRef.current,
-    enableBeforeUnload: () => writing,
-  });
-  const blocker = useBlocker({
-    shouldBlockFn: () => dirty && !writing && !leavingRef.current,
-    enableBeforeUnload: () => dirty,
-    withResolver: true,
-  });
+  const question = useEntryLeaveQuestion();
+  const editorRegionRef = useRef<HTMLDivElement | null>(null);
 
   const journalHref = {
     to: "/ledger/$ledgerOwner/$ledgerName/journal" as const,
@@ -98,70 +75,29 @@ export default function EntryPage() {
           // names it. Move there as the save's own exit (w4/251).
           onSaved={async (savedHash) => {
             if (savedHash === entryHash) return;
-            leavingRef.current = true;
-            try {
-              await navigate({
-                to: "/ledger/$ledgerOwner/$ledgerName/entry/$entryHash",
-                params: { ledgerOwner, ledgerName, entryHash: savedHash },
-                replace: true,
-              });
-            } finally {
-              leavingRef.current = false;
-            }
+            await navigate({
+              to: "/ledger/$ledgerOwner/$ledgerName/entry/$entryHash",
+              params: { ledgerOwner, ledgerName, entryHash: savedHash },
+              replace: true,
+              ignoreBlocker: true,
+            });
           }}
-          onDeleted={() => {
-            leavingRef.current = true;
-            void navigate(journalHref);
-          }}
+          onDeleted={() =>
+            void navigate({ ...journalHref, ignoreBlocker: true })
+          }
         />
       </div>
 
-      <Dialog
-        open={blocker.status === "blocked"}
-        onOpenChange={(open) => {
-          if (open) return;
-          keepEditingRef.current = true;
-          blocker.reset?.();
-        }}
-      >
-        <DialogContent
-          className="sm:max-w-md"
-          // Keep editing cancels the departure: return focus to the retained
-          // editor instead of the body/skip link (w4/1079). Discard's
-          // navigation owns the destination's focus.
-          onCloseAutoFocus={(event) => {
-            if (!keepEditingRef.current) return;
-            keepEditingRef.current = false;
-            restoreFocusOnDialogClose(
-              event,
-              editorRegionRef.current?.querySelector<HTMLElement>(
-                "textarea, [role='textbox']",
-              ),
-            );
-          }}
-        >
-          <DialogHeader>
-            <DialogTitle>{t("journal.discardEntryEditTitle")}</DialogTitle>
-            <DialogDescription>
-              {t("journal.discardEntryEditDescription")}
-            </DialogDescription>
-          </DialogHeader>
-          <DialogFooter className="flex-col gap-2 sm:flex-row">
-            <Button
-              variant="outline"
-              onClick={() => {
-                keepEditingRef.current = true;
-                blocker.reset?.();
-              }}
-            >
-              {t("journal.keepEditing")}
-            </Button>
-            <Button variant="destructive" onClick={() => blocker.proceed?.()}>
-              {t("journal.discardEntryEdit")}
-            </Button>
-          </DialogFooter>
-        </DialogContent>
-      </Dialog>
+      <PageDraftGuard
+        dirty={dirty}
+        writing={writing}
+        question={question}
+        editor={() =>
+          editorRegionRef.current?.querySelector<HTMLElement>(
+            "textarea, [role='textbox']",
+          )
+        }
+      />
     </LedgerPage>
   );
 }

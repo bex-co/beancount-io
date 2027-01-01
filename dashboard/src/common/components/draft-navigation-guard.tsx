@@ -67,7 +67,7 @@ export function DraftNavigationGuard({
     let entry = router.history.location.state.__TSR_key;
     return router.history.subscribe(({ location, action }) => {
       const next = location.state.__TSR_key;
-      // A refused Back reports the entry that is still open.
+      // A change of language reports the entry that is still open.
       if (next === entry) return;
       entry = next;
       follow(action.type === "REPLACE");
