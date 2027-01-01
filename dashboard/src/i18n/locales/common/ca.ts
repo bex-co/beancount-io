@@ -1640,6 +1640,285 @@ const caCommon: Record<string, TranslationEntry> = {
     message: "Popular",
     description: "Badge label for the most popular tier",
   },
+  // Named outside their own pages, which load the rest of their keys
+  // (w31-routine/761).
+  "journal.addNewJournalEntry": {
+    message: "Afegir una entrada de diari nova",
+    description: "Aria label for add new journal entry button",
+  },
+  "journal.balance": {
+    message: "Balanç",
+    description: "Balance entry type",
+  },
+  "journal.close": {
+    message: "Tancar",
+    description: "Close account entry type filter",
+  },
+  "journal.custom": {
+    message: "Personalitzat",
+    description: "Custom entry type filter",
+  },
+  "journal.commodity": {
+    message: "Mercaderia",
+    description: "Name of the Commodity directive type",
+  },
+  "journal.event": {
+    message: "Esdeveniment",
+    description: "Name of the Event directive type",
+  },
+  "journal.query": {
+    message: "Consulta",
+    description: "Name of the Query directive type",
+  },
+  "journal.date": {
+    message: "Data",
+    description: "Label for date field",
+  },
+  "journal.document": {
+    message: "Document",
+    description: "Document entry type filter",
+  },
+  "journal.entryNotFound": {
+    message: "No s'ha trobat l'entrada a {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "És possible que s'hagi editat o suprimit l'entrada. Quan s'edita una entrada, en canvia l'enllaç.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
+  "journal.journal": {
+    message: "Diari",
+    description: "Navigation label for journal/transaction history page",
+  },
+  "journal.newEntry": {
+    message: "Entrada nova",
+    description: "Dialog title for creating new journal entry",
+  },
+  "journal.noCurrenciesFound": {
+    message: "No s'han trobat monedes",
+    description: "Message when no currencies match search",
+  },
+  "journal.noJournalEntriesFound": {
+    message: "No s'han trobat entrades de diari per als filtres actuals.",
+    description: "Message when journal has no entries matching filters",
+  },
+  "journal.noNarrationsFound": {
+    message: "No s'han trobat descripcions",
+    description: "Message when no narrations match search",
+  },
+  "journal.noPayeesFound": {
+    message: "No s'han trobat beneficiaris",
+    description: "Message when no payees match search",
+  },
+  "journal.note": {
+    message: "Nota",
+    description: "Note entry type",
+  },
+  "journal.open": {
+    message: "Obrir",
+    description: "Open account entry type filter",
+  },
+  "journal.pad": {
+    message: "Emplenar",
+    description: "Pad entry type filter",
+  },
+  "journal.price": {
+    message: "Preu",
+    description: "Price entry type filter",
+  },
+  "journal.selectAccount": {
+    message: "Seleccionar compte...",
+    description: "Placeholder for account selection combobox",
+  },
+  "journal.selectCurrency": {
+    message: "Seleccionar moneda...",
+    description: "Placeholder for currency selection combobox",
+  },
+  "journal.selectNarration": {
+    message: "Seleccionar descripció...",
+    description: "Placeholder for narration selection combobox",
+  },
+  "journal.selectPayee": {
+    message: "Seleccionar beneficiari...",
+    description: "Placeholder for payee selection combobox",
+  },
+  "journal.transaction": {
+    message: "Transacció",
+    description: "Singular form of transaction",
+  },
+  "journal.accountNotOpen": {
+    message: "{account} no està obert en aquest llibre.",
+    description:
+      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
+  },
+  "journal.alsoOpenAccount": {
+    message: "Obre també {account} el {date}",
+    description:
+      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
+  },
+  "journal.accountClosedBefore": {
+    message: "{account} es va tancar el {date}, abans d'aquest apunt.",
+    description:
+      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
+  },
+  "journal.accountOpensAfter": {
+    message: "{account} s'obre el {date}, després d'aquest apunt.",
+    description:
+      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
+  },
+  "journal.currencyNotAllowed": {
+    message:
+      "{account} està obert només per a {currencies}, així que el llibre rebutjarà {currency}.",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
+  "page.accounts.account": {
+    message: "Compte",
+    description: "Table column header for account name",
+  },
+  "page.accounts.accountNeedsChild": {
+    message: "Afegiu un nom després de {root}, com ara {example}.",
+    description:
+      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
+  },
+  "page.accounts.accountMustStartWith": {
+    message: "El compte ha de començar amb un d'aquests: {prefixes}",
+    description: "Validation error when account prefix is invalid",
+  },
+  "page.accounts.accountAlreadyOpen": {
+    message: "{account} ja està obert (des del {date}).",
+    description:
+      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
+  },
+  "page.accounts.accountAlreadyClosed": {
+    message:
+      "{account} es va tancar el {date}; Beancount no permet tornar-lo a obrir.",
+    description:
+      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
+  },
+  "page.accounts.accountClosesLater": {
+    message: "{account} ja està obert en aquest llibre i es tanca el {date}.",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
+  "page.accounts.accountNameRequired": {
+    message: "El nom del compte és obligatori",
+    description: "Validation error when account name field is empty",
+  },
+  "page.accounts.accountNameInvalid": {
+    message:
+      "Utilitzeu components de compte separats per dos punts, sense espais ni parts buides",
+    description:
+      "Validation error when the account name is not a complete Beancount account token",
+  },
+  "page.accounts.accountNameWhitespace": {
+    message: "Els noms de compte no poden contenir espais.",
+    description: "Validation error when the account name contains whitespace",
+  },
+  "page.accounts.accountNameEmptyComponent": {
+    message:
+      "Elimineu la part buida: sense «::» ni «:» al principi o al final.",
+    description:
+      "Validation error when the account name has an empty colon-separated part",
+  },
+  "page.accounts.accountNameComponentStart": {
+    message:
+      "Cada part ha de començar amb una lletra majúscula o un dígit del 0 al 9; «{component}» no ho fa (per exemple Assets:Bank).",
+    description:
+      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
+  },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "La part just després de {root} ha de començar amb una lletra majúscula o un dígit del 0 al 9; «{component}» no ho fa. Una part de més avall pot començar amb una lletra com 食, per exemple Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "«{component}» no pot començar un nom de compte: feu servir una lletra majúscula seguida de lletres, dígits o guions, com ara Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
+  "page.accounts.accountNameInvalidCharacter": {
+    message: "«{component}» només pot contenir lletres, dígits i guions.",
+    description:
+      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
+  },
+  "page.accounts.accounts": {
+    message: "Comptes",
+    description: "Page title for the accounts list page",
+  },
+  "page.accounts.allTypes": {
+    message: "Tots els tipus",
+    description: "Filter option to show all event types",
+  },
+  "page.accounts.closed": {
+    message: "Tancada",
+    description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "Es tanca el",
+    description: "Badge before an account's future close date",
+  },
+  "page.accounts.noAccountsFound": {
+    message: "No s'han trobat comptes",
+    description: "Empty state title when no accounts exist or match filters",
+  },
+  "page.accounts.searchAccounts": {
+    message: "Cerca comptes...",
+    description: "Placeholder text for accounts search input",
+  },
+  "page.accounts.type": {
+    message: "Tipus",
+    description: "Table column header for type",
+  },
+  "page.commodities.commodities": {
+    message: "Productes",
+    description: "Commodities/currencies view in ledger",
+  },
+  "page.documents.documents": {
+    message: "Documents",
+    description: "Documents attached to ledger entries",
+  },
+  "page.documents.filename": {
+    message: "Nom del fitxer",
+    description: "Table column header for filename",
+  },
+  "page.errors.errors": {
+    message: "Errors",
+    description: "Errors in ledger file parsing",
+  },
+  "page.errors.line": {
+    message: "Línia",
+    description: "Table column header for line number",
+  },
+  "page.events.events": {
+    message: "Esdeveniments",
+    description: "Events in the ledger",
+  },
+  "page.holdings.holdings": {
+    message: "Participacions",
+    description: "Holdings/investments view in ledger",
+  },
+  "page.statistics.statistics": {
+    message: "Estadístiques",
+    description: "Statistics about the ledger",
+  },
+  "page.settings.makePublicTitle": {
+    message: "Voleu fer públic aquest llibre?",
+    description:
+      "Title of the confirmation before a private ledger becomes public",
+  },
+  "page.settings.makePublicDescription": {
+    message:
+      "Qualsevol persona amb l'enllaç, i els cercadors, podran veure les transaccions, els saldos, els fitxers i l'historial complet de canvis d'aquest llibre, incloent-hi cada versió anterior de cada fitxer i el nom i el correu electrònic de l'autor de cada canvi.",
+    description: "What becomes visible when a private ledger is made public",
+  },
+  "page.settings.makePublic": {
+    message: "Fes-lo públic",
+    description: "Button that confirms making a private ledger public",
+  },
 };
 
 export default caCommon;

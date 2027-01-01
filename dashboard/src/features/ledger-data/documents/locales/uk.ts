@@ -4,14 +4,6 @@ export interface TranslationEntry {
 }
 
 const ukDocuments: Record<string, TranslationEntry> = {
-  "page.documents.documents": {
-    message: "Документи",
-    description: "Documents attached to ledger entries",
-  },
-  "page.documents.filename": {
-    message: "Назва файлу",
-    description: "Table column header for filename",
-  },
   "page.documents.links": {
     message: "Посилання",
     description: "Table column header for links",

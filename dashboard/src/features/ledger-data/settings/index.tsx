@@ -1,3 +1,4 @@
+import "./english";
 import { useHydrated, useParams } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
 import {

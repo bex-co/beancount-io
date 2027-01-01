@@ -12,17 +12,9 @@ const skErrors: Record<string, TranslationEntry> = {
     message: "Chybová správa",
     description: "Table column header for error message",
   },
-  "page.errors.errors": {
-    message: "Chyby",
-    description: "Errors in ledger file parsing",
-  },
   "page.errors.failedToLoadErrors": {
     message: "Nepodarilo sa načítať chyby",
     description: "Error title when errors fail to load",
-  },
-  "page.errors.line": {
-    message: "Riadok",
-    description: "Table column header for line number",
   },
   "page.errors.noErrorsFound": {
     message: "Nenašli sa žiadne chyby",

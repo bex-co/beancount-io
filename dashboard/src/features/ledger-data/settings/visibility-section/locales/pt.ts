@@ -4,20 +4,6 @@ export interface TranslationEntry {
 }
 
 const ptVisibilitySection: Record<string, TranslationEntry> = {
-  "page.settings.makePublicTitle": {
-    message: "Tornar este livro público?",
-    description:
-      "Title of the confirmation before a private ledger becomes public",
-  },
-  "page.settings.makePublicDescription": {
-    message:
-      "Qualquer pessoa com o link, e os mecanismos de busca, poderá ver as transações, os saldos, os arquivos e o histórico completo de alterações deste livro, incluindo cada versão anterior de cada arquivo e o nome e o e-mail do autor de cada alteração.",
-    description: "What becomes visible when a private ledger is made public",
-  },
-  "page.settings.makePublic": {
-    message: "Tornar público",
-    description: "Button that confirms making a private ledger public",
-  },
   "page.settings.publicLedger": {
     message: "Livro-razão público",
     description: "Label when ledger is public",

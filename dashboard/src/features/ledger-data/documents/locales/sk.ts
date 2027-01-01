@@ -4,14 +4,6 @@ export interface TranslationEntry {
 }
 
 const skDocuments: Record<string, TranslationEntry> = {
-  "page.documents.documents": {
-    message: "Dokumenty",
-    description: "Documents attached to ledger entries",
-  },
-  "page.documents.filename": {
-    message: "Názov súboru",
-    description: "Table column header for filename",
-  },
   "page.documents.links": {
     message: "Odkazy",
     description: "Table column header for links",

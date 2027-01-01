@@ -84,10 +84,6 @@ const ukStatistics: Record<string, TranslationEntry> = {
     message: "Проводки на рахунок",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "Статистика",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default ukStatistics;

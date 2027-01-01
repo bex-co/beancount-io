@@ -195,9 +195,9 @@ async function gzipBytesOf(fileList) {
 const gzipBytes = await gzipBytesOf(initialFiles);
 // Baseline: 951,559 bytes. The first locale split measured ~334 KB gzip; the
 // entry grew to 368,426 by 2026-12-11 and w1/m51 cut it to 295,920. It was
-// 300,305 before w31-routine/760 and 295,484 after it; the budget is that plus
-// about 5.5 KB, as for the pages below.
-const maxGzipBytes = 301_000;
+// 300,305 before w31-routine/760 and 289,817 after w31-routine/761; the budget
+// is that plus about 10 KB, as for the pages below.
+const maxGzipBytes = 300_000;
 if (gzipBytes > maxGzipBytes)
   failures.push(`Initial JS gzip ${gzipBytes} exceeds ${maxGzipBytes} bytes`);
 
@@ -218,8 +218,8 @@ const routeBudgets = [
       "src/routes/ledger.$ledgerOwner.$ledgerName.index.tsx",
     ],
     // 668,366 before w1/m51 and 468,701 after it; 479,477 before
-    // w31-routine/760 and 472,795 after it, plus about 5 KB.
-    maxGzipBytes: 478_000,
+    // w31-routine/760 and 466,730 after w31-routine/761, plus about 10 KB.
+    maxGzipBytes: 477_000,
   },
   {
     page: "ledger files",
@@ -228,8 +228,8 @@ const routeBudgets = [
       "src/routes/ledger.$ledgerOwner.$ledgerName.files.tree.$branch.$.tsx",
     ],
     // 625,339 before w1/m51 and 432,495 after it; 442,715 before
-    // w31-routine/760 and 436,033 after it, plus about 5 KB.
-    maxGzipBytes: 441_000,
+    // w31-routine/760 and 429,083 after w31-routine/761, plus about 10 KB.
+    maxGzipBytes: 439_500,
   },
 ];
 // Code those pages load on demand, which must not return to what they preload.
@@ -238,6 +238,7 @@ const onDemand = [
   "src/features/journal/components/journal-table.tsx",
   "src/features/ledger-list/components/ledger-form.tsx",
   "src/common/lib/entry-write/entry-write.ts",
+  "src/features/user-settings/hooks/use-stripe-redirect.ts",
   "node_modules/react-hook-form/",
   "node_modules/zod/v4/classic/",
   "node_modules/date-fns/parse.js",

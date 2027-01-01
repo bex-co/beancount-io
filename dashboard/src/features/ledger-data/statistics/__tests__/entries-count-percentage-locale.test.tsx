@@ -13,8 +13,8 @@ import { EntriesCountByType } from "../entries-count-by-type";
 import en from "../locales/en";
 import de from "../locales/de";
 import fa from "../locales/fa";
-import journalEn from "@/features/journal/locales/en";
-import journalDe from "@/features/journal/locales/de";
+import journalEn from "@/i18n/locales/common/en";
+import journalDe from "@/i18n/locales/common/de";
 
 vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");

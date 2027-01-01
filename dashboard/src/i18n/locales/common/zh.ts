@@ -1555,6 +1555,280 @@ const zhCommon: Record<string, TranslationEntry> = {
     message: "热门",
     description: "Badge label for the most popular tier",
   },
+  // Named outside their own pages, which load the rest of their keys
+  // (w31-routine/761).
+  "journal.addNewJournalEntry": {
+    message: "添加新日记账条目",
+    description: "Aria label for add new journal entry button",
+  },
+  "journal.balance": {
+    message: "余额",
+    description: "Balance entry type",
+  },
+  "journal.close": {
+    message: "关闭",
+    description: "Close account entry type filter",
+  },
+  "journal.custom": {
+    message: "自定义",
+    description: "Custom entry type filter",
+  },
+  "journal.commodity": {
+    message: "商品",
+    description: "Name of the Commodity directive type",
+  },
+  "journal.event": {
+    message: "事件",
+    description: "Name of the Event directive type",
+  },
+  "journal.query": {
+    message: "查询",
+    description: "Name of the Query directive type",
+  },
+  "journal.date": {
+    message: "日期",
+    description: "Label for date field",
+  },
+  "journal.document": {
+    message: "文档",
+    description: "Document entry type filter",
+  },
+  "journal.entryNotFound": {
+    message: "在 {ledgerName} 中找不到条目",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message: "该条目可能已被编辑或删除。编辑条目会更改其链接。",
+    description: "Explains why a previously copied entry link may stop working",
+  },
+  "journal.journal": {
+    message: "日记账",
+    description: "Navigation label for journal/transaction history page",
+  },
+  "journal.newEntry": {
+    message: "新建条目",
+    description: "Dialog title for creating new journal entry",
+  },
+  "journal.noCurrenciesFound": {
+    message: "未找到货币",
+    description: "Message when no currencies match search",
+  },
+  "journal.noJournalEntriesFound": {
+    message: "未找到符合当前筛选条件的日记账条目。",
+    description: "Message when journal has no entries matching filters",
+  },
+  "journal.noNarrationsFound": {
+    message: "未找到备注",
+    description: "Message when no narrations match search",
+  },
+  "journal.noPayeesFound": {
+    message: "未找到收款人",
+    description: "Message when no payees match search",
+  },
+  "journal.note": {
+    message: "备注",
+    description: "Note entry type",
+  },
+  "journal.open": {
+    message: "开立",
+    description: "Open account entry type filter",
+  },
+  "journal.pad": {
+    message: "补平",
+    description: "Pad entry type filter",
+  },
+  "journal.price": {
+    message: "价格",
+    description: "Price entry type filter",
+  },
+  "journal.selectAccount": {
+    message: "选择账户...",
+    description: "Placeholder for account selection combobox",
+  },
+  "journal.selectCurrency": {
+    message: "选择货币...",
+    description: "Placeholder for currency selection combobox",
+  },
+  "journal.selectNarration": {
+    message: "选择描述...",
+    description: "Placeholder for narration selection combobox",
+  },
+  "journal.selectPayee": {
+    message: "选择收款人...",
+    description: "Placeholder for payee selection combobox",
+  },
+  "journal.transaction": {
+    message: "交易",
+    description: "Singular form of transaction",
+  },
+  "journal.accountNotOpen": {
+    message: "{account} 在此账本中未开立。",
+    description:
+      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
+  },
+  "journal.alsoOpenAccount": {
+    message: "同时在 {date} 开立 {account}",
+    description:
+      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
+  },
+  "journal.accountClosedBefore": {
+    message: "{account} 已于 {date} 关闭，早于此分录。",
+    description:
+      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
+  },
+  "journal.accountOpensAfter": {
+    message: "{account} 于 {date} 开立，晚于此分录。",
+    description:
+      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
+  },
+  "journal.currencyNotAllowed": {
+    message: "{account} 仅为 {currencies} 开立，账本将拒绝 {currency}。",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
+  "page.accounts.account": {
+    message: "账户",
+    description: "Table column header for account name",
+  },
+  "page.accounts.accountNeedsChild": {
+    message: "在 {root} 后添加名称，例如 {example}。",
+    description:
+      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
+  },
+  "page.accounts.accountMustStartWith": {
+    message: "账户必须以以下之一开头：{prefixes}",
+    description: "Validation error when account prefix is invalid",
+  },
+  "page.accounts.accountAlreadyOpen": {
+    message: "{account} 已开立（自 {date} 起）。",
+    description:
+      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
+  },
+  "page.accounts.accountAlreadyClosed": {
+    message: "{account} 已于 {date} 关闭，Beancount 不允许重新开立。",
+    description:
+      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
+  },
+  "page.accounts.accountClosesLater": {
+    message: "{account} 已在此账本中开设，将于 {date} 关闭。",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
+  "page.accounts.accountNameRequired": {
+    message: "账户名称为必填项",
+    description: "Validation error when account name field is empty",
+  },
+  "page.accounts.accountNameInvalid": {
+    message: "请使用冒号分隔的账户组件，不要包含空格或空段",
+    description:
+      "Validation error when the account name is not a complete Beancount account token",
+  },
+  "page.accounts.accountNameWhitespace": {
+    message: "账户名称不能包含空格。",
+    description: "Validation error when the account name contains whitespace",
+  },
+  "page.accounts.accountNameEmptyComponent": {
+    message: "请删除空的部分：不能有“::”，开头或结尾也不能有“:”。",
+    description:
+      "Validation error when the account name has an empty colon-separated part",
+  },
+  "page.accounts.accountNameComponentStart": {
+    message:
+      "每一部分都必须以大写字母或数字 0–9 开头，“{component}”不符合（例如 Assets:Bank）。",
+    description:
+      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
+  },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "紧跟在 {root} 后面的那一部分必须以大写字母或数字 0–9 开头，“{component}”不符合。再下一级的部分可以用“食”这样的字开头，例如 Expenses:Food:食物。",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "“{component}”不能作为账户名称的开头：请使用大写字母，后面接字母、数字或连字符，例如 Assets。",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
+  "page.accounts.accountNameInvalidCharacter": {
+    message: "“{component}”只能包含字母、数字和连字符。",
+    description:
+      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
+  },
+  "page.accounts.accounts": {
+    message: "账户",
+    description: "Page title for the accounts list page",
+  },
+  "page.accounts.allTypes": {
+    message: "所有类型",
+    description: "Filter option to show all event types",
+  },
+  "page.accounts.closed": {
+    message: "已关闭",
+    description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "将关闭",
+    description: "Badge before an account's future close date",
+  },
+  "page.accounts.noAccountsFound": {
+    message: "未找到账户",
+    description: "Empty state title when no accounts exist or match filters",
+  },
+  "page.accounts.searchAccounts": {
+    message: "搜索账户...",
+    description: "Placeholder text for accounts search input",
+  },
+  "page.accounts.type": {
+    message: "类型",
+    description: "Table column header for type",
+  },
+  "page.commodities.commodities": {
+    message: "商品",
+    description: "Commodities/currencies view in ledger",
+  },
+  "page.documents.documents": {
+    message: "文档",
+    description: "Documents attached to ledger entries",
+  },
+  "page.documents.filename": {
+    message: "文件名",
+    description: "Table column header for filename",
+  },
+  "page.errors.errors": {
+    message: "错误",
+    description: "Errors in ledger file parsing",
+  },
+  "page.errors.line": {
+    message: "行",
+    description: "Table column header for line number",
+  },
+  "page.events.events": {
+    message: "事件",
+    description: "Events in the ledger",
+  },
+  "page.holdings.holdings": {
+    message: "持仓",
+    description: "Holdings/investments view in ledger",
+  },
+  "page.statistics.statistics": {
+    message: "统计",
+    description: "Statistics about the ledger",
+  },
+  "page.settings.makePublicTitle": {
+    message: "要公开此账本吗？",
+    description:
+      "Title of the confirmation before a private ledger becomes public",
+  },
+  "page.settings.makePublicDescription": {
+    message:
+      "任何拥有链接的人以及搜索引擎都将能够查看此账本的交易、余额、文件和完整的提交历史，包括每个文件的所有早期版本，以及每次提交的作者姓名和邮箱。",
+    description: "What becomes visible when a private ledger is made public",
+  },
+  "page.settings.makePublic": {
+    message: "公开",
+    description: "Button that confirms making a private ledger public",
+  },
 };
 
 export default zhCommon;

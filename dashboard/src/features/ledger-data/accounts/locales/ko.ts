@@ -19,99 +19,20 @@ const koAccounts: Record<string, TranslationEntry> = {
     description:
       "Accessible name for account row actions; {account} is the full account name",
   },
-  "page.accounts.account": {
-    message: "계정",
-    description: "Table column header for account name",
-  },
-  "page.accounts.accountNeedsChild": {
-    message: "{root} 뒤에 이름을 추가하세요. 예를 들면 {example}입니다.",
-    description:
-      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
-  },
-  "page.accounts.accountMustStartWith": {
-    message: "계정명은 다음 중 하나로 시작해야 합니다: {prefixes}",
-    description: "Validation error when account prefix is invalid",
-  },
   "page.accounts.timeFilterNotApplied": {
     message:
       "여기의 잔액은 현재 잔액입니다. 기간 필터는 이 페이지에 적용되지 않습니다.",
     description:
       "Note on the Accounts directory when a Time filter is in the URL; its balances are always current",
   },
-  "page.accounts.accountAlreadyOpen": {
-    message: "{account} 계정은 이미 열려 있습니다({date}부터).",
-    description:
-      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
-  },
-  "page.accounts.accountAlreadyClosed": {
-    message:
-      "{account} 계정은 {date}에 닫혔으며 Beancount에서는 다시 열 수 없습니다.",
-    description:
-      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
-  },
-  "page.accounts.accountClosesLater": {
-    message:
-      "{account} 계정은 이 원장에 이미 열려 있으며 {date}에 닫힐 예정입니다.",
-    description:
-      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
-  },
   "page.accounts.accountName": {
     message: "계정명",
     description: "Form label for account name input",
-  },
-  "page.accounts.accountNameRequired": {
-    message: "계정명은 필수입니다",
-    description: "Validation error when account name field is empty",
-  },
-  "page.accounts.accountNameInvalid": {
-    message: "공백이나 빈 부분 없이 콜론으로 구분된 계정 구성요소를 사용하세요",
-    description:
-      "Validation error when the account name is not a complete Beancount account token",
-  },
-  "page.accounts.accountNameWhitespace": {
-    message: "계정 이름에는 공백을 사용할 수 없습니다.",
-    description: "Validation error when the account name contains whitespace",
-  },
-  "page.accounts.accountNameEmptyComponent": {
-    message: "빈 부분을 제거하세요. “::”이나 앞뒤의 “:”는 사용할 수 없습니다.",
-    description:
-      "Validation error when the account name has an empty colon-separated part",
-  },
-  "page.accounts.accountNameComponentStart": {
-    message:
-      "각 부분은 대문자나 0~9 숫자로 시작해야 합니다. “{component}”은(는) 그렇지 않습니다(예: Assets:Bank).",
-    description:
-      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
-  },
-  "page.accounts.accountNameFirstComponentStart": {
-    message:
-      "{root} 바로 다음 부분은 대문자나 0~9 숫자로 시작해야 합니다. “{component}”은(는) 그렇지 않습니다. 그 아래 부분은 “食” 같은 글자로 시작할 수 있습니다(예: Expenses:Food:食物).",
-    description:
-      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
-  },
-  "page.accounts.accountNameRoot": {
-    message:
-      "“{component}”(으)로는 계정명을 시작할 수 없습니다. 대문자 뒤에 문자, 숫자 또는 하이픈을 붙이세요(예: Assets).",
-    description:
-      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
-  },
-  "page.accounts.accountNameInvalidCharacter": {
-    message: "“{component}”에는 문자, 숫자, 하이픈만 사용할 수 있습니다.",
-    description:
-      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
   },
   "page.accounts.accountSubAccountPlaceholder": {
     message: "계정:하위계정",
     description:
       "Placeholder text for account name input showing the expected format",
-  },
-  "page.accounts.accounts": {
-    message: "계정",
-    description: "Page title for the accounts list page",
-  },
-  "page.accounts.allTypes": {
-    message: "모든 유형",
-    description: "Filter option to show all event types",
   },
   "page.accounts.balance": {
     message: "잔액",
@@ -156,14 +77,6 @@ const koAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
   },
-  "page.accounts.closed": {
-    message: "폐쇄됨",
-    description: "Badge text showing an account is closed",
-  },
-  "page.accounts.closes": {
-    message: "폐쇄 예정",
-    description: "Badge before an account's future close date",
-  },
   "page.accounts.deleteAccount": {
     message: "계정 삭제",
     description: "Dialog title for deleting an account",
@@ -185,10 +98,6 @@ const koAccounts: Record<string, TranslationEntry> = {
   "page.accounts.loadingEntryContent": {
     message: "항목 내용 불러오는 중...",
     description: "Loading message when fetching entry content in delete dialog",
-  },
-  "page.accounts.noAccountsFound": {
-    message: "계정을 찾을 수 없습니다",
-    description: "Empty state title when no accounts exist or match filters",
   },
   "page.accounts.noAccountsMatchFilters": {
     message: "현재 필터에 맞는 계정이 없습니다.",
@@ -212,14 +121,6 @@ const koAccounts: Record<string, TranslationEntry> = {
   "page.accounts.openDate": {
     message: "개설일",
     description: "Table column header and form label for account open date",
-  },
-  "page.accounts.searchAccounts": {
-    message: "계정 검색...",
-    description: "Placeholder text for accounts search input",
-  },
-  "page.accounts.type": {
-    message: "유형",
-    description: "Table column header for type",
   },
   "page.accounts.accountClosedToast": {
     message: "{account} 계정이 폐쇄되었습니다",

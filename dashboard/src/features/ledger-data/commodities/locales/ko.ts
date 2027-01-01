@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const koCommodities: Record<string, TranslationEntry> = {
-  "page.commodities.commodities": {
-    message: "상품",
-    description: "Commodities/currencies view in ledger",
-  },
   "page.commodities.failedToLoadCommodities": {
     message: "상품 불러오기 실패",
     description: "Error title when commodities fail to load",

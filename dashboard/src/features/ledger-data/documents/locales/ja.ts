@@ -4,14 +4,6 @@ export interface TranslationEntry {
 }
 
 const jaDocuments: Record<string, TranslationEntry> = {
-  "page.documents.documents": {
-    message: "ドキュメント",
-    description: "Documents attached to ledger entries",
-  },
-  "page.documents.filename": {
-    message: "ファイル名",
-    description: "Table column header for filename",
-  },
   "page.documents.links": {
     message: "リンク",
     description: "Table column header for links",

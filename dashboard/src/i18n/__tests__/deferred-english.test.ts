@@ -25,9 +25,7 @@ function sourceFiles(dir: string): string[] {
   return readdirSync(dir).flatMap((name) => {
     const path = join(dir, name);
     if (statSync(path).isDirectory())
-      return name === "__tests__" || name === "locales"
-        ? []
-        : sourceFiles(path);
+      return /^(?:__tests__|locales|test)$/.test(name) ? [] : sourceFiles(path);
     return /\.tsx?$/.test(name) && !/\.test\.tsx?$/.test(name) ? [path] : [];
   });
 }
@@ -55,13 +53,36 @@ const namedKeys = async (feature: string) => [
 const routeComponents = sources
   .filter(({ path }) => path.startsWith("routes/"))
   .flatMap(({ text }) =>
-    [...text.matchAll(/component: (\w+)/g)].flatMap(([, name]) => {
+    [...text.matchAll(/(?:component: |<)(\w+)/g)].flatMap(([, name]) => {
       const imported = new RegExp(
         `import (?:${name}|\\{[^}]*\\b${name}\\b[^}]*\\}) from "@/([^"]+)"`,
       ).exec(text);
       return imported ? [imported[1]] : [];
     }),
   );
+
+const texts = new Map(sources.map(({ path, text }) => [path, text]));
+
+/** The modules a module brings with it, as paths under `src/`. */
+function broughtBy(path: string, { onDemand = false } = {}): string[] {
+  const statics =
+    /^(?:import|export)\s(?!type\b)(?:[^"';]*?\sfrom\s+)?"([^"]+)";/gm;
+  const found = [...texts.get(path)!.matchAll(statics)];
+  if (onDemand)
+    found.push(...texts.get(path)!.matchAll(/\bimport\(\s*"([^"]+)"/g));
+  return found.flatMap(([, specifier]) => {
+    const base = specifier.startsWith("@/")
+      ? specifier.slice(2)
+      : specifier.startsWith(".")
+        ? join(dirname(path), specifier)
+        : null;
+    if (base === null) return [];
+    const file = ["", ".ts", ".tsx", "/index.ts", "/index.tsx"]
+      .map((ending) => base + ending)
+      .find((candidate) => texts.has(candidate));
+    return file ? [file] : [];
+  });
+}
 
 describe("English that loads with its pages", () => {
   it("defers the catalogs it names", () => {
@@ -74,6 +95,15 @@ describe("English that loads with its pages", () => {
       "features/user-settings",
       "features/ai-agent",
       "features/user-profile",
+      "features/journal",
+      "features/ledger-data/settings",
+      "features/ledger-data/accounts",
+      "features/ledger-data/commodities",
+      "features/ledger-data/documents",
+      "features/ledger-data/errors",
+      "features/ledger-data/events",
+      "features/ledger-data/holdings",
+      "features/ledger-data/statistics",
     ]);
   });
 
@@ -134,6 +164,38 @@ describe("English that loads with its pages", () => {
           join(SRC, feature, "english"),
         );
       }
+    },
+  );
+
+  // A page shows parts of another feature, such as the Journal's table on the
+  // Overview, and the shell does too. Each must bring the English it speaks,
+  // or the reader sees a key (w31-routine/761).
+  it.each(DEFERRED)(
+    "registers %s English with every part of it that other code shows",
+    async (feature) => {
+      const keys = await namedKeys(feature);
+      const inside = (path: string) => path.startsWith(`${feature}/`);
+      const shownElsewhere = new Set(
+        [...texts.keys()]
+          // The server's own entry registers all of English.
+          .filter((path) => !inside(path) && !path.endsWith("-everywhere.ts"))
+          .flatMap((path) => broughtBy(path, { onDemand: true }))
+          .filter(inside),
+      );
+      expect(shownElsewhere.size).toBeGreaterThan(0);
+      const silent = [...shownElsewhere].flatMap((entry) => {
+        const brought = new Set([entry]);
+        for (const path of brought)
+          for (const next of broughtBy(path)) brought.add(next);
+        if (brought.has(`${feature}/english.ts`)) return [];
+        return [...brought].filter(inside).flatMap((path) => {
+          const named = keys.filter((key) =>
+            texts.get(path)!.includes(`"${key}"`),
+          );
+          return named.map((key) => `${entry} brings ${path}: ${key}`);
+        });
+      });
+      expect(silent).toEqual([]);
     },
   );
 });

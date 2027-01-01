@@ -162,10 +162,6 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Rekening is vereist",
     description: "Validation error when account is missing",
   },
-  "journal.addNewJournalEntry": {
-    message: "Nieuwe journaalpost toevoegen",
-    description: "Aria label for add new journal entry button",
-  },
   "journal.amountMustBeNumber": {
     message: "Bedrag moet een geldig getal zijn",
     description: "Validation error when amount is not numeric",
@@ -195,10 +191,6 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Er zijn minstens twee boekingen vereist",
     description: "Validation error when less than two postings exist",
   },
-  "journal.balance": {
-    message: "Saldo",
-    description: "Balance entry type",
-  },
   "journal.balanceHeader": {
     message: "Saldo",
     description: "Table header for balance column",
@@ -226,10 +218,6 @@ const nlJournal: Record<string, TranslationEntry> = {
   "journal.clearedTransactions": {
     message: "Bevestigde transacties",
     description: "Filter tooltip for cleared transactions",
-  },
-  "journal.close": {
-    message: "Sluiten",
-    description: "Close account entry type filter",
   },
   "journal.createNewJournalEntry": {
     message: "Maak een nieuwe journaalpost voor dit grootboek",
@@ -271,26 +259,6 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Valuta is verplicht",
     description: "Validation error when currency is missing",
   },
-  "journal.custom": {
-    message: "Aangepast",
-    description: "Custom entry type filter",
-  },
-  "journal.commodity": {
-    message: "Goed",
-    description: "Name of the Commodity directive type",
-  },
-  "journal.event": {
-    message: "Gebeurtenis",
-    description: "Name of the Event directive type",
-  },
-  "journal.query": {
-    message: "Zoekopdracht",
-    description: "Name of the Query directive type",
-  },
-  "journal.date": {
-    message: "Datum",
-    description: "Label for date field",
-  },
   "journal.discovered": {
     message: "O",
     description: "Label for discovered document subtype filter",
@@ -302,10 +270,6 @@ const nlJournal: Record<string, TranslationEntry> = {
   "journal.copyLink": {
     message: "Link kopiëren",
     description: "Button that copies the URL of this ledger entry's page",
-  },
-  "journal.document": {
-    message: "Document",
-    description: "Document entry type filter",
   },
   "journal.downloadFilteredEntries": {
     message:
@@ -319,15 +283,6 @@ const nlJournal: Record<string, TranslationEntry> = {
   "journal.entryContext": {
     message: "Context van boeking",
     description: "Dialog title for entry context",
-  },
-  "journal.entryNotFound": {
-    message: "Boeking niet gevonden in {ledgerName}",
-    description: "Heading for a missing entry in the named ledger",
-  },
-  "journal.entryLinkChanged": {
-    message:
-      "De boeking is mogelijk gewijzigd of verwijderd. Bij het wijzigen van een boeking verandert de link ernaartoe.",
-    description: "Explains why a previously copied entry link may stop working",
   },
   "journal.entryContextDescription": {
     message: "Bron en bestandslocatie voor {entry}.",
@@ -414,10 +369,6 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Journaal",
     description: "Accessible name for the ledger journal table",
   },
-  "journal.journal": {
-    message: "Journaal",
-    description: "Navigation label for journal/transaction history page",
-  },
   "journal.journalExportedSuccess": {
     message: "Journaal succesvol geëxporteerd",
     description: "Success message after exporting journal",
@@ -447,33 +398,9 @@ const nlJournal: Record<string, TranslationEntry> = {
       "Voeg tags ({tagExample}) of links ({linkExample}) toe aan het einde.",
     description: "Hint for adding tags and links after transaction narration",
   },
-  "journal.newEntry": {
-    message: "Nieuwe boeking",
-    description: "Dialog title for creating new journal entry",
-  },
-  "journal.noCurrenciesFound": {
-    message: "Geen valuta's gevonden",
-    description: "Message when no currencies match search",
-  },
-  "journal.noJournalEntriesFound": {
-    message: "Geen journaalposten gevonden voor de huidige filters.",
-    description: "Message when journal has no entries matching filters",
-  },
   "journal.noJournalEntriesOfSelectedTypes": {
     message: "Er zijn nog geen journaalposten van de geselecteerde typen.",
     description: "Empty journal message without a scope filter",
-  },
-  "journal.noNarrationsFound": {
-    message: "Geen omschrijvingen gevonden",
-    description: "Message when no narrations match search",
-  },
-  "journal.noPayeesFound": {
-    message: "Geen begunstigden gevonden",
-    description: "Message when no payees match search",
-  },
-  "journal.note": {
-    message: "Notitie",
-    description: "Note entry type",
   },
   "journal.noteContent": {
     message: "Notitie-inhoud",
@@ -483,10 +410,6 @@ const nlJournal: Record<string, TranslationEntry> = {
     message: "Notitie-inhoud is verplicht",
     description: "Validation error when note content is missing",
   },
-  "journal.open": {
-    message: "Openen",
-    description: "Open account entry type filter",
-  },
   "journal.other": {
     message: "x",
     description: "Label for other transaction subtype filter",
@@ -494,10 +417,6 @@ const nlJournal: Record<string, TranslationEntry> = {
   "journal.otherTransactions": {
     message: "Overige transacties",
     description: "Filter tooltip for other transactions",
-  },
-  "journal.pad": {
-    message: "Pad",
-    description: "Pad entry type filter",
   },
   "journal.payeePlaceholder": {
     message: "Begunstigde",
@@ -520,26 +439,6 @@ const nlJournal: Record<string, TranslationEntry> = {
     description:
       "Label for the unit lot cost in expanded journal posting details",
   },
-  "journal.price": {
-    message: "Prijs",
-    description: "Price entry type filter",
-  },
-  "journal.selectAccount": {
-    message: "Selecteer rekening...",
-    description: "Placeholder for account selection combobox",
-  },
-  "journal.selectCurrency": {
-    message: "Selecteer valuta...",
-    description: "Placeholder for currency selection combobox",
-  },
-  "journal.selectNarration": {
-    message: "Selecteer omschrijving...",
-    description: "Placeholder for narration selection combobox",
-  },
-  "journal.selectPayee": {
-    message: "Selecteer begunstigde...",
-    description: "Placeholder for payee selection combobox",
-  },
   "journal.toggleMetadata": {
     message: "Metadata aan/uit",
     description: "Filter tooltip to show/hide metadata",
@@ -547,10 +446,6 @@ const nlJournal: Record<string, TranslationEntry> = {
   "journal.togglePostings": {
     message: "Boekingen aan/uit",
     description: "Filter tooltip to show/hide postings",
-  },
-  "journal.transaction": {
-    message: "Transactie",
-    description: "Singular form of transaction",
   },
   "journal.unitsHeader": {
     message: "Eenheden",
@@ -662,32 +557,6 @@ const nlJournal: Record<string, TranslationEntry> = {
       "De boekingsregels zijn niet in balans: er blijft {residual} over. Pas een bedrag aan of maak er een leeg om het automatisch te laten berekenen.",
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
-  },
-  "journal.accountNotOpen": {
-    message: "{account} is niet geopend in dit grootboek.",
-    description:
-      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
-  },
-  "journal.alsoOpenAccount": {
-    message: "{account} ook openen op {date}",
-    description:
-      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
-  },
-  "journal.accountClosedBefore": {
-    message: "{account} is op {date} gesloten, vóór deze boeking.",
-    description:
-      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
-  },
-  "journal.accountOpensAfter": {
-    message: "{account} wordt pas op {date} geopend, na deze boeking.",
-    description:
-      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
-  },
-  "journal.currencyNotAllowed": {
-    message:
-      "{account} is alleen geopend voor {currencies}, dus het grootboek weigert {currency}.",
-    description:
-      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
   },
   "journal.discardEntryEditTitle": {
     message: "Bewerking verwerpen?",

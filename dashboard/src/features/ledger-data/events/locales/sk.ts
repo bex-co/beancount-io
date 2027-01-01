@@ -8,10 +8,6 @@ const skEvents: Record<string, TranslationEntry> = {
     message: "Popis",
     description: "Table column header for description",
   },
-  "page.events.events": {
-    message: "Udalosti",
-    description: "Events in the ledger",
-  },
   "page.events.eventsCount": {
     message: "Udalosti: {filtered} / {total}",
     description: "Count of filtered events out of total",

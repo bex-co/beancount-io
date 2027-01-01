@@ -1,3 +1,4 @@
+import "../english";
 import { useCallback, useId, useRef, useState, type RefObject } from "react";
 import { CloseOnBack } from "@/common/components/close-on-back";
 import { DiscardDraftDialog } from "@/common/components/discard-draft-dialog";

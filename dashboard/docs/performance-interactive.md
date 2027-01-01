@@ -229,32 +229,35 @@ is when that happens.
 
 `yarn perf:locales` runs in CI after the production build and now fails when:
 
-- the entry chunk exceeds **301,000** gzip bytes;
+- the entry chunk exceeds **300,000** gzip bytes;
 - the JavaScript a ledger page downloads before hydration, the entry plus every
-  chunk its matched routes modulepreload, exceeds **478,000** gzip bytes on the
-  overview or **441,000** on the Files tree; these static sums are within 400
+  chunk its matched routes modulepreload, exceeds **477,000** gzip bytes on the
+  overview or **439,500** on the Files tree; these static sums are within 400
   bytes of what `perf:interactive` measures before the last control can act;
 - either page preloads code it now loads on demand (the Markdown renderer, the
-  Journal table, the Create Ledger form and its write, React Hook Form, `zod`
-  classic, date-fns `parse`, `culori`'s full entry);
+  Journal table, the Create Ledger form and its write, the way to Stripe's
+  portal, React Hook Form, `zod` classic, date-fns `parse`, `culori`'s full
+  entry);
 - English a feature loads with its pages is in the entry; or
 - a note to translators is in the entry.
 
-| Gzip bytes | After w1/m51 | 2027-01-01 | After w31-routine/760 | Budget |
-| --- | ---: | ---: | ---: | ---: |
-| Entry chunk | 296,003 | 300,305 | 295,484 | 301,000 |
-| Overview | 468,485 | 479,477 | 472,795 | 478,000 |
-| Files | 432,284 | 442,715 | 436,033 | 441,000 |
+| Gzip bytes | After w1/m51 | 2027-01-01 | After w31-routine/760 | After w31-routine/761 | Budget |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| Entry chunk | 296,003 | 300,305 | 295,484 | 289,817 | 300,000 |
+| Overview | 468,485 | 479,477 | 472,795 | 466,730 | 477,000 |
+| Files | 432,284 | 442,715 | 436,033 | 429,083 | 439,500 |
 
 The check counts each file with even letters in place of the content hashes in
-the names it spells, and the table counts all three builds so. A change anywhere in the dashboard changes some of those
+the names it spells, and the table counts every build so. A change anywhere in the dashboard changes some of those
 hashes, and so moved the sums by up to 180 bytes for pages it did not touch.
 The same code now gives the same sums, and only a change in what a page loads
 moves them.
 
 To make room, first look for what the browser does not use at all. The English
 of a feature with its own pages can load with them (`src/i18n/english.ts`): the
-keys that other code names go to `src/i18n/locales/common/`.
+keys that other code names go to `src/i18n/locales/common/`, and a component
+that another page shows imports the feature's `english.ts` itself.
+`src/i18n/__tests__/deferred-english.test.ts` checks both.
 
 CI checks bytes rather than time. `perf:interactive` needs a recorded fixture
 (one read of the production API) and an installed Chrome, and a 4× CPU

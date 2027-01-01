@@ -84,10 +84,6 @@ const koStatistics: Record<string, TranslationEntry> = {
     message: "계정당 게시",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "통계",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default koStatistics;

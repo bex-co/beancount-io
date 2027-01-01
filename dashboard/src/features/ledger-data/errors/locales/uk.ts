@@ -12,17 +12,9 @@ const ukErrors: Record<string, TranslationEntry> = {
     message: "Повідомлення про помилку",
     description: "Table column header for error message",
   },
-  "page.errors.errors": {
-    message: "Помилки",
-    description: "Errors in ledger file parsing",
-  },
   "page.errors.failedToLoadErrors": {
     message: "Не вдалося завантажити помилки",
     description: "Error title when errors fail to load",
-  },
-  "page.errors.line": {
-    message: "Рядок",
-    description: "Table column header for line number",
   },
   "page.errors.noErrorsFound": {
     message: "Помилок не знайдено",

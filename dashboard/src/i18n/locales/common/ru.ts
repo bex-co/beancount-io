@@ -1658,6 +1658,284 @@ const ruCommon: Record<string, TranslationEntry> = {
     message: "Популярный",
     description: "Badge label for the most popular tier",
   },
+  // Named outside their own pages, which load the rest of their keys
+  // (w31-routine/761).
+  "journal.addNewJournalEntry": {
+    message: "Добавить новую запись в журнал",
+    description: "Aria label for add new journal entry button",
+  },
+  "journal.balance": {
+    message: "Баланс",
+    description: "Balance entry type",
+  },
+  "journal.close": {
+    message: "Закрыть",
+    description: "Close account entry type filter",
+  },
+  "journal.custom": {
+    message: "Произвольный",
+    description: "Custom entry type filter",
+  },
+  "journal.commodity": {
+    message: "Товар",
+    description: "Name of the Commodity directive type",
+  },
+  "journal.event": {
+    message: "Событие",
+    description: "Name of the Event directive type",
+  },
+  "journal.query": {
+    message: "Запрос",
+    description: "Name of the Query directive type",
+  },
+  "journal.date": {
+    message: "Дата",
+    description: "Label for date field",
+  },
+  "journal.document": {
+    message: "Документ",
+    description: "Document entry type filter",
+  },
+  "journal.entryNotFound": {
+    message: "Запись не найдена в книге {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "Возможно, запись изменили или удалили. При редактировании записи ссылка на неё меняется.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
+  "journal.journal": {
+    message: "Журнал",
+    description: "Navigation label for journal/transaction history page",
+  },
+  "journal.newEntry": {
+    message: "Новая запись",
+    description: "Dialog title for creating new journal entry",
+  },
+  "journal.noCurrenciesFound": {
+    message: "Валюты не найдены",
+    description: "Message when no currencies match search",
+  },
+  "journal.noJournalEntriesFound": {
+    message: "Записи журнала не найдены для текущих фильтров.",
+    description: "Message when journal has no entries matching filters",
+  },
+  "journal.noNarrationsFound": {
+    message: "Описания не найдены",
+    description: "Message when no narrations match search",
+  },
+  "journal.noPayeesFound": {
+    message: "Получатели платежей не найдены",
+    description: "Message when no payees match search",
+  },
+  "journal.note": {
+    message: "Заметка",
+    description: "Note entry type",
+  },
+  "journal.open": {
+    message: "Открыть",
+    description: "Open account entry type filter",
+  },
+  "journal.pad": {
+    message: "Заполнение",
+    description: "Pad entry type filter",
+  },
+  "journal.price": {
+    message: "Цена",
+    description: "Price entry type filter",
+  },
+  "journal.selectAccount": {
+    message: "Выберите счёт...",
+    description: "Placeholder for account selection combobox",
+  },
+  "journal.selectCurrency": {
+    message: "Выберите валюту...",
+    description: "Placeholder for currency selection combobox",
+  },
+  "journal.selectNarration": {
+    message: "Выберите описание...",
+    description: "Placeholder for narration selection combobox",
+  },
+  "journal.selectPayee": {
+    message: "Выберите получателя платежа...",
+    description: "Placeholder for payee selection combobox",
+  },
+  "journal.transaction": {
+    message: "Транзакция",
+    description: "Singular form of transaction",
+  },
+  "journal.accountNotOpen": {
+    message: "Счёт {account} не открыт в этой книге.",
+    description:
+      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
+  },
+  "journal.alsoOpenAccount": {
+    message: "Также открыть {account} {date}",
+    description:
+      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
+  },
+  "journal.accountClosedBefore": {
+    message: "Счёт {account} закрыт {date}, до этой записи.",
+    description:
+      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
+  },
+  "journal.accountOpensAfter": {
+    message: "Счёт {account} открывается {date}, после этой записи.",
+    description:
+      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
+  },
+  "journal.currencyNotAllowed": {
+    message:
+      "Счёт {account} открыт только для {currencies}, поэтому книга отклонит {currency}.",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
+  "page.accounts.account": {
+    message: "Счёт",
+    description: "Table column header for account name",
+  },
+  "page.accounts.accountNeedsChild": {
+    message: "Добавьте имя после {root}, как в {example}.",
+    description:
+      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
+  },
+  "page.accounts.accountMustStartWith": {
+    message: "Счёт должен начинаться с одного из: {prefixes}",
+    description: "Validation error when account prefix is invalid",
+  },
+  "page.accounts.accountAlreadyOpen": {
+    message: "Счёт {account} уже открыт (с {date}).",
+    description:
+      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
+  },
+  "page.accounts.accountAlreadyClosed": {
+    message:
+      "Счёт {account} закрыт {date}; Beancount не позволяет открыть его снова.",
+    description:
+      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
+  },
+  "page.accounts.accountClosesLater": {
+    message: "Счёт {account} уже открыт в этой книге и закроется {date}.",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
+  "page.accounts.accountNameRequired": {
+    message: "Название счёта обязательно",
+    description: "Validation error when account name field is empty",
+  },
+  "page.accounts.accountNameInvalid": {
+    message:
+      "Используйте компоненты счёта через двоеточие без пробелов и пустых частей",
+    description:
+      "Validation error when the account name is not a complete Beancount account token",
+  },
+  "page.accounts.accountNameWhitespace": {
+    message: "Имена счетов не могут содержать пробелы.",
+    description: "Validation error when the account name contains whitespace",
+  },
+  "page.accounts.accountNameEmptyComponent": {
+    message: "Уберите пустую часть: без «::» и без «:» в начале или конце.",
+    description:
+      "Validation error when the account name has an empty colon-separated part",
+  },
+  "page.accounts.accountNameComponentStart": {
+    message:
+      "Каждая часть должна начинаться с заглавной буквы или цифры от 0 до 9 — «{component}» так не начинается (например, Assets:Bank).",
+    description:
+      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
+  },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "Часть сразу после {root} должна начинаться с заглавной буквы или цифры от 0 до 9 — «{component}» так не начинается. Часть ниже может начинаться и с буквы вроде 食, например Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "«{component}» не может начинать имя счёта: используйте заглавную букву, за которой идут буквы, цифры или дефисы, например Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
+  "page.accounts.accountNameInvalidCharacter": {
+    message: "«{component}» может содержать только буквы, цифры и дефисы.",
+    description:
+      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
+  },
+  "page.accounts.accounts": {
+    message: "Счета",
+    description: "Page title for the accounts list page",
+  },
+  "page.accounts.allTypes": {
+    message: "Все типы",
+    description: "Filter option to show all event types",
+  },
+  "page.accounts.closed": {
+    message: "Закрыт",
+    description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "Закроется",
+    description: "Badge before an account's future close date",
+  },
+  "page.accounts.noAccountsFound": {
+    message: "Счета не найдены",
+    description: "Empty state title when no accounts exist or match filters",
+  },
+  "page.accounts.searchAccounts": {
+    message: "Поиск счетов...",
+    description: "Placeholder text for accounts search input",
+  },
+  "page.accounts.type": {
+    message: "Тип",
+    description: "Table column header for type",
+  },
+  "page.commodities.commodities": {
+    message: "Товары",
+    description: "Commodities/currencies view in ledger",
+  },
+  "page.documents.documents": {
+    message: "Документы",
+    description: "Documents attached to ledger entries",
+  },
+  "page.documents.filename": {
+    message: "Имя файла",
+    description: "Table column header for filename",
+  },
+  "page.errors.errors": {
+    message: "Ошибки",
+    description: "Errors in ledger file parsing",
+  },
+  "page.errors.line": {
+    message: "Строка",
+    description: "Table column header for line number",
+  },
+  "page.events.events": {
+    message: "События",
+    description: "Events in the ledger",
+  },
+  "page.holdings.holdings": {
+    message: "Владения",
+    description: "Holdings/investments view in ledger",
+  },
+  "page.statistics.statistics": {
+    message: "Статистика",
+    description: "Statistics about the ledger",
+  },
+  "page.settings.makePublicTitle": {
+    message: "Сделать эту книгу публичной?",
+    description:
+      "Title of the confirmation before a private ledger becomes public",
+  },
+  "page.settings.makePublicDescription": {
+    message:
+      "Любой, у кого есть ссылка, а также поисковые системы смогут видеть транзакции, остатки, файлы и полную историю изменений этой книги, включая каждую прежнюю версию каждого файла, а также имя и адрес электронной почты автора каждого изменения.",
+    description: "What becomes visible when a private ledger is made public",
+  },
+  "page.settings.makePublic": {
+    message: "Сделать публичной",
+    description: "Button that confirms making a private ledger public",
+  },
 };
 
 export default ruCommon;

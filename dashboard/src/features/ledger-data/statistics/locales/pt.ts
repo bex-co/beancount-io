@@ -84,10 +84,6 @@ const ptStatistics: Record<string, TranslationEntry> = {
     message: "Lançamentos por conta",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "Estatísticas",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default ptStatistics;

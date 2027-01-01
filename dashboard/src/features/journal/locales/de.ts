@@ -162,10 +162,6 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Konto ist erforderlich",
     description: "Validation error when account is missing",
   },
-  "journal.addNewJournalEntry": {
-    message: "Neuen Journaleintrag hinzufügen",
-    description: "Aria label for add new journal entry button",
-  },
   "journal.amountMustBeNumber": {
     message: "Betrag muss eine gültige Zahl sein",
     description: "Validation error when amount is not numeric",
@@ -195,10 +191,6 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Mindestens zwei Buchungen sind erforderlich",
     description: "Validation error when less than two postings exist",
   },
-  "journal.balance": {
-    message: "Saldo",
-    description: "Balance entry type",
-  },
   "journal.balanceHeader": {
     message: "Saldo",
     description: "Table header for balance column",
@@ -226,10 +218,6 @@ const deJournal: Record<string, TranslationEntry> = {
   "journal.clearedTransactions": {
     message: "Bestätigte Transaktionen",
     description: "Filter tooltip for cleared transactions",
-  },
-  "journal.close": {
-    message: "Schließen",
-    description: "Close account entry type filter",
   },
   "journal.createNewJournalEntry": {
     message: "Neuen Journaleintrag für dieses Hauptbuch erstellen",
@@ -271,26 +259,6 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Währung ist erforderlich",
     description: "Validation error when currency is missing",
   },
-  "journal.custom": {
-    message: "Benutzerdefiniert",
-    description: "Custom entry type filter",
-  },
-  "journal.commodity": {
-    message: "Ware",
-    description: "Name of the Commodity directive type",
-  },
-  "journal.event": {
-    message: "Ereignis",
-    description: "Name of the Event directive type",
-  },
-  "journal.query": {
-    message: "Abfrage",
-    description: "Name of the Query directive type",
-  },
-  "journal.date": {
-    message: "Datum",
-    description: "Label for date field",
-  },
   "journal.discovered": {
     message: "D",
     description: "Label for discovered document subtype filter",
@@ -302,10 +270,6 @@ const deJournal: Record<string, TranslationEntry> = {
   "journal.copyLink": {
     message: "Link kopieren",
     description: "Button that copies the URL of this ledger entry's page",
-  },
-  "journal.document": {
-    message: "Dokument",
-    description: "Document entry type filter",
   },
   "journal.downloadFilteredEntries": {
     message:
@@ -319,15 +283,6 @@ const deJournal: Record<string, TranslationEntry> = {
   "journal.entryContext": {
     message: "Eintragskontext",
     description: "Dialog title for entry context",
-  },
-  "journal.entryNotFound": {
-    message: "Eintrag in {ledgerName} nicht gefunden",
-    description: "Heading for a missing entry in the named ledger",
-  },
-  "journal.entryLinkChanged": {
-    message:
-      "Der Eintrag wurde möglicherweise bearbeitet oder gelöscht. Beim Bearbeiten ändert sich der Link zum Eintrag.",
-    description: "Explains why a previously copied entry link may stop working",
   },
   "journal.entryContextDescription": {
     message: "Quelle und Dateiposition für {entry}.",
@@ -414,10 +369,6 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Journal",
     description: "Accessible name for the ledger journal table",
   },
-  "journal.journal": {
-    message: "Journal",
-    description: "Navigation label for journal/transaction history page",
-  },
   "journal.journalExportedSuccess": {
     message: "Journal erfolgreich exportiert",
     description: "Success message after exporting journal",
@@ -447,33 +398,9 @@ const deJournal: Record<string, TranslationEntry> = {
       "Fügen Sie am Ende Tags ({tagExample}) oder Links ({linkExample}) hinzu.",
     description: "Hint for adding tags and links after transaction narration",
   },
-  "journal.newEntry": {
-    message: "Neuer Eintrag",
-    description: "Dialog title for creating new journal entry",
-  },
-  "journal.noCurrenciesFound": {
-    message: "Keine Währungen gefunden",
-    description: "Message when no currencies match search",
-  },
-  "journal.noJournalEntriesFound": {
-    message: "Keine Journaleinträge für die aktuellen Filter gefunden.",
-    description: "Message when journal has no entries matching filters",
-  },
   "journal.noJournalEntriesOfSelectedTypes": {
     message: "Für die ausgewählten Typen gibt es noch keine Journaleinträge.",
     description: "Empty journal message without a scope filter",
-  },
-  "journal.noNarrationsFound": {
-    message: "Keine Beschreibungen gefunden",
-    description: "Message when no narrations match search",
-  },
-  "journal.noPayeesFound": {
-    message: "Keine Zahlungsempfänger gefunden",
-    description: "Message when no payees match search",
-  },
-  "journal.note": {
-    message: "Notiz",
-    description: "Note entry type",
   },
   "journal.noteContent": {
     message: "Notizinhalt",
@@ -483,10 +410,6 @@ const deJournal: Record<string, TranslationEntry> = {
     message: "Notizinhalt ist erforderlich",
     description: "Validation error when note content is missing",
   },
-  "journal.open": {
-    message: "Eröffnen",
-    description: "Open account entry type filter",
-  },
   "journal.other": {
     message: "x",
     description: "Label for other transaction subtype filter",
@@ -494,10 +417,6 @@ const deJournal: Record<string, TranslationEntry> = {
   "journal.otherTransactions": {
     message: "Sonstige Transaktionen",
     description: "Filter tooltip for other transactions",
-  },
-  "journal.pad": {
-    message: "Ausgleich",
-    description: "Pad entry type filter",
   },
   "journal.payeePlaceholder": {
     message: "Zahlungsempfänger",
@@ -520,26 +439,6 @@ const deJournal: Record<string, TranslationEntry> = {
     description:
       "Label for the unit lot cost in expanded journal posting details",
   },
-  "journal.price": {
-    message: "Preis",
-    description: "Price entry type filter",
-  },
-  "journal.selectAccount": {
-    message: "Konto auswählen...",
-    description: "Placeholder for account selection combobox",
-  },
-  "journal.selectCurrency": {
-    message: "Währung auswählen...",
-    description: "Placeholder for currency selection combobox",
-  },
-  "journal.selectNarration": {
-    message: "Beschreibung auswählen...",
-    description: "Placeholder for narration selection combobox",
-  },
-  "journal.selectPayee": {
-    message: "Zahlungsempfänger auswählen...",
-    description: "Placeholder for payee selection combobox",
-  },
   "journal.toggleMetadata": {
     message: "Metadaten ein-/ausblenden",
     description: "Filter tooltip to show/hide metadata",
@@ -547,10 +446,6 @@ const deJournal: Record<string, TranslationEntry> = {
   "journal.togglePostings": {
     message: "Buchungen ein-/ausblenden",
     description: "Filter tooltip to show/hide postings",
-  },
-  "journal.transaction": {
-    message: "Transaktion",
-    description: "Singular form of transaction",
   },
   "journal.unitsHeader": {
     message: "Einheiten",
@@ -662,32 +557,6 @@ const deJournal: Record<string, TranslationEntry> = {
       "Die Buchungszeilen sind nicht ausgeglichen: {residual} bleiben übrig. Passen Sie einen Betrag an oder leeren Sie einen, damit er automatisch ausgeglichen wird.",
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
-  },
-  "journal.accountNotOpen": {
-    message: "{account} ist in diesem Hauptbuch nicht eröffnet.",
-    description:
-      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
-  },
-  "journal.alsoOpenAccount": {
-    message: "{account} am {date} ebenfalls eröffnen",
-    description:
-      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
-  },
-  "journal.accountClosedBefore": {
-    message: "{account} wurde am {date} geschlossen, vor dieser Buchung.",
-    description:
-      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
-  },
-  "journal.accountOpensAfter": {
-    message: "{account} wird erst am {date} eröffnet, nach dieser Buchung.",
-    description:
-      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
-  },
-  "journal.currencyNotAllowed": {
-    message:
-      "{account} ist nur für {currencies} eröffnet, daher lehnt das Hauptbuch {currency} ab.",
-    description:
-      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
   },
   "journal.discardEntryEditTitle": {
     message: "Bearbeitung verwerfen?",

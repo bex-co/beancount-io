@@ -84,10 +84,6 @@ const skStatistics: Record<string, TranslationEntry> = {
     message: "Zápisy na účet",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "Štatistiky",
-    description: "Page title for statistics",
-  },
 };
 
 export default skStatistics;

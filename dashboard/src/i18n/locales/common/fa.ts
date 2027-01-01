@@ -1613,6 +1613,285 @@ const faCommon: Record<string, TranslationEntry> = {
     message: "محبوب",
     description: "Badge label for the most popular tier",
   },
+  // Named outside their own pages, which load the rest of their keys
+  // (w31-routine/761).
+  "journal.addNewJournalEntry": {
+    message: "افزودن ثبت روزنامه جدید",
+    description: "Aria label for add new journal entry button",
+  },
+  "journal.balance": {
+    message: "مانده",
+    description: "Balance entry type",
+  },
+  "journal.close": {
+    message: "بستن",
+    description: "Close account entry type filter",
+  },
+  "journal.custom": {
+    message: "سفارشی",
+    description: "Custom entry type filter",
+  },
+  "journal.commodity": {
+    message: "کالا",
+    description: "Name of the Commodity directive type",
+  },
+  "journal.event": {
+    message: "رویداد",
+    description: "Name of the Event directive type",
+  },
+  "journal.query": {
+    message: "پرس‌وجو",
+    description: "Name of the Query directive type",
+  },
+  "journal.date": {
+    message: "تاریخ",
+    description: "Label for date field",
+  },
+  "journal.document": {
+    message: "سند",
+    description: "Document entry type filter",
+  },
+  "journal.entryNotFound": {
+    message: "ثبت در {ledgerName} پیدا نشد",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "ممکن است ثبت ویرایش یا حذف شده باشد. ویرایش ثبت پیوند آن را تغییر می‌دهد.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
+  "journal.journal": {
+    message: "دفتر روزنامه",
+    description: "Navigation label for journal/transaction history page",
+  },
+  "journal.newEntry": {
+    message: "ثبت جدید",
+    description: "Dialog title for creating new journal entry",
+  },
+  "journal.noCurrenciesFound": {
+    message: "ارزی یافت نشد",
+    description: "Message when no currencies match search",
+  },
+  "journal.noJournalEntriesFound": {
+    message: "هیچ ثبت روزنامه‌ای برای فیلترهای فعلی یافت نشد.",
+    description: "Message when journal has no entries matching filters",
+  },
+  "journal.noNarrationsFound": {
+    message: "شرحی یافت نشد",
+    description: "Message when no narrations match search",
+  },
+  "journal.noPayeesFound": {
+    message: "دریافت‌کننده‌ای یافت نشد",
+    description: "Message when no payees match search",
+  },
+  "journal.note": {
+    message: "یادداشت",
+    description: "Note entry type",
+  },
+  "journal.open": {
+    message: "باز کردن",
+    description: "Open account entry type filter",
+  },
+  "journal.pad": {
+    message: "تراز",
+    description: "Pad entry type filter",
+  },
+  "journal.price": {
+    message: "قیمت",
+    description: "Price entry type filter",
+  },
+  "journal.selectAccount": {
+    message: "انتخاب حساب...",
+    description: "Placeholder for account selection combobox",
+  },
+  "journal.selectCurrency": {
+    message: "انتخاب ارز...",
+    description: "Placeholder for currency selection combobox",
+  },
+  "journal.selectNarration": {
+    message: "انتخاب شرح...",
+    description: "Placeholder for narration selection combobox",
+  },
+  "journal.selectPayee": {
+    message: "انتخاب دریافت‌کننده...",
+    description: "Placeholder for payee selection combobox",
+  },
+  "journal.transaction": {
+    message: "تراکنش",
+    description: "Singular form of transaction",
+  },
+  "journal.accountNotOpen": {
+    message: "{account} در این دفتر باز نیست.",
+    description:
+      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
+  },
+  "journal.alsoOpenAccount": {
+    message: "{account} را هم در {date} باز کن",
+    description:
+      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
+  },
+  "journal.accountClosedBefore": {
+    message: "{account} در {date}، پیش از این ثبت، بسته شده است.",
+    description:
+      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
+  },
+  "journal.accountOpensAfter": {
+    message: "{account} در {date}، پس از این ثبت، باز می‌شود.",
+    description:
+      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
+  },
+  "journal.currencyNotAllowed": {
+    message:
+      "{account} فقط برای {currencies} باز است، پس دفتر {currency} را نمی‌پذیرد.",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
+  "page.accounts.account": {
+    message: "حساب",
+    description: "Table column header for account name",
+  },
+  "page.accounts.accountNeedsChild": {
+    message: "بعد از {root} یک نام اضافه کنید، مانند {example}.",
+    description:
+      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
+  },
+  "page.accounts.accountMustStartWith": {
+    message: "حساب باید با یکی از این‌ها شروع شود: {prefixes}",
+    description: "Validation error when account prefix is invalid",
+  },
+  "page.accounts.accountAlreadyOpen": {
+    message: "{account} از قبل باز است (از {date}).",
+    description:
+      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
+  },
+  "page.accounts.accountAlreadyClosed": {
+    message:
+      "{account} در {date} بسته شده است؛ Beancount اجازهٔ بازکردن دوبارهٔ آن را نمی‌دهد.",
+    description:
+      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
+  },
+  "page.accounts.accountClosesLater": {
+    message:
+      "\u200F{account} از قبل در این دفتر باز شده است و در {date} بسته می‌شود.",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
+  "page.accounts.accountNameRequired": {
+    message: "نام حساب الزامی است",
+    description: "Validation error when account name field is empty",
+  },
+  "page.accounts.accountNameInvalid": {
+    message:
+      "از اجزای حساب جداشده با دونقطه بدون فاصله یا بخش خالی استفاده کنید",
+    description:
+      "Validation error when the account name is not a complete Beancount account token",
+  },
+  "page.accounts.accountNameWhitespace": {
+    message: "نام حساب نمی‌تواند فاصله داشته باشد.",
+    description: "Validation error when the account name contains whitespace",
+  },
+  "page.accounts.accountNameEmptyComponent": {
+    message: "بخش خالی را حذف کنید: بدون «::» و بدون «:» در ابتدا یا انتها.",
+    description:
+      "Validation error when the account name has an empty colon-separated part",
+  },
+  "page.accounts.accountNameComponentStart": {
+    message:
+      "هر بخش باید با حرف بزرگ یا رقم 0 تا 9 شروع شود — «{component}» این‌طور نیست (برای نمونه Assets:Bank).",
+    description:
+      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
+  },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "بخشِ درست بعد از {root} باید با حرف بزرگ یا رقم 0 تا 9 شروع شود — «{component}» این‌طور نیست. بخش‌های پایین‌تر می‌توانند با حرفی مانند 食 شروع شوند، برای نمونه Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "«{component}» نمی‌تواند آغاز نام حساب باشد: از یک حرف بزرگ و پس از آن حرف، رقم یا خط تیره استفاده کنید، مانند Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
+  "page.accounts.accountNameInvalidCharacter": {
+    message: "«{component}» فقط می‌تواند حرف، رقم و خط تیره داشته باشد.",
+    description:
+      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
+  },
+  "page.accounts.accounts": {
+    message: "حساب‌ها",
+    description: "Page title for the accounts list page",
+  },
+  "page.accounts.allTypes": {
+    message: "همه انواع",
+    description: "Filter option to show all event types",
+  },
+  "page.accounts.closed": {
+    message: "بسته",
+    description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "بسته‌شدن در",
+    description: "Badge before an account's future close date",
+  },
+  "page.accounts.noAccountsFound": {
+    message: "هیچ حسابی یافت نشد",
+    description: "Empty state title when no accounts exist or match filters",
+  },
+  "page.accounts.searchAccounts": {
+    message: "جستجوی حساب‌ها...",
+    description: "Placeholder text for accounts search input",
+  },
+  "page.accounts.type": {
+    message: "نوع",
+    description: "Table column header for type",
+  },
+  "page.commodities.commodities": {
+    message: "کالاها و ارزها",
+    description: "Commodities/currencies view in ledger",
+  },
+  "page.documents.documents": {
+    message: "اسناد",
+    description: "Documents attached to ledger entries",
+  },
+  "page.documents.filename": {
+    message: "نام فایل",
+    description: "Table column header for filename",
+  },
+  "page.errors.errors": {
+    message: "خطاها",
+    description: "Errors in ledger file parsing",
+  },
+  "page.errors.line": {
+    message: "خط",
+    description: "Table column header for line number",
+  },
+  "page.events.events": {
+    message: "رویدادها",
+    description: "Events in the ledger",
+  },
+  "page.holdings.holdings": {
+    message: "دارایی‌های نگهداری شده",
+    description: "Holdings/investments view in ledger",
+  },
+  "page.statistics.statistics": {
+    message: "آمار",
+    description: "Statistics about the ledger",
+  },
+  "page.settings.makePublicTitle": {
+    message: "این دفتر عمومی شود؟",
+    description:
+      "Title of the confirmation before a private ledger becomes public",
+  },
+  "page.settings.makePublicDescription": {
+    message:
+      "هر کسی که پیوند را داشته باشد، و موتورهای جستجو، می‌توانند تراکنش‌ها، مانده‌ها، فایل‌ها و تاریخچهٔ کامل تغییرات این دفتر را ببینند، از جمله هر نسخهٔ پیشین هر فایل و نام و ایمیل نویسندهٔ هر تغییر.",
+    description: "What becomes visible when a private ledger is made public",
+  },
+  "page.settings.makePublic": {
+    message: "عمومی کن",
+    description: "Button that confirms making a private ledger public",
+  },
 };
 
 export default faCommon;

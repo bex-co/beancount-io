@@ -4,14 +4,6 @@ export interface TranslationEntry {
 }
 
 const faDocuments: Record<string, TranslationEntry> = {
-  "page.documents.documents": {
-    message: "اسناد",
-    description: "Documents attached to ledger entries",
-  },
-  "page.documents.filename": {
-    message: "نام فایل",
-    description: "Table column header for filename",
-  },
   "page.documents.links": {
     message: "پیوندها",
     description: "Table column header for links",

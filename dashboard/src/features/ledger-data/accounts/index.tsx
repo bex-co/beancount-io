@@ -1,3 +1,4 @@
+import "./english";
 import {
   Fragment,
   useState,

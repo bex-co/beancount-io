@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const ukCommodities: Record<string, TranslationEntry> = {
-  "page.commodities.commodities": {
-    message: "Товари",
-    description: "Commodities/currencies view in ledger",
-  },
   "page.commodities.failedToLoadCommodities": {
     message: "Не вдалося завантажити товари",
     description: "Error title when commodities fail to load",

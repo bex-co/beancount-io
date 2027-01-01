@@ -12,17 +12,9 @@ const jaErrors: Record<string, TranslationEntry> = {
     message: "エラーメッセージ",
     description: "Table column header for error message",
   },
-  "page.errors.errors": {
-    message: "エラー",
-    description: "Errors in ledger file parsing",
-  },
   "page.errors.failedToLoadErrors": {
     message: "エラーの読み込みに失敗しました",
     description: "Error title when errors fail to load",
-  },
-  "page.errors.line": {
-    message: "行",
-    description: "Table column header for line number",
   },
   "page.errors.noErrorsFound": {
     message: "エラーが見つかりません",

@@ -8,10 +8,6 @@ const zhEvents: Record<string, TranslationEntry> = {
     message: "描述",
     description: "Table column header for description",
   },
-  "page.events.events": {
-    message: "事件",
-    description: "Events in the ledger",
-  },
   "page.events.eventsCount": {
     message: "事件：{filtered} / {total}",
     description: "Count of filtered events out of total",

@@ -1618,6 +1618,287 @@ const nlCommon: Record<string, TranslationEntry> = {
     message: "Populair",
     description: "Badge label for the most popular tier",
   },
+  // Named outside their own pages, which load the rest of their keys
+  // (w31-routine/761).
+  "journal.addNewJournalEntry": {
+    message: "Nieuwe journaalpost toevoegen",
+    description: "Aria label for add new journal entry button",
+  },
+  "journal.balance": {
+    message: "Saldo",
+    description: "Balance entry type",
+  },
+  "journal.close": {
+    message: "Sluiten",
+    description: "Close account entry type filter",
+  },
+  "journal.custom": {
+    message: "Aangepast",
+    description: "Custom entry type filter",
+  },
+  "journal.commodity": {
+    message: "Goed",
+    description: "Name of the Commodity directive type",
+  },
+  "journal.event": {
+    message: "Gebeurtenis",
+    description: "Name of the Event directive type",
+  },
+  "journal.query": {
+    message: "Zoekopdracht",
+    description: "Name of the Query directive type",
+  },
+  "journal.date": {
+    message: "Datum",
+    description: "Label for date field",
+  },
+  "journal.document": {
+    message: "Document",
+    description: "Document entry type filter",
+  },
+  "journal.entryNotFound": {
+    message: "Boeking niet gevonden in {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "De boeking is mogelijk gewijzigd of verwijderd. Bij het wijzigen van een boeking verandert de link ernaartoe.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
+  "journal.journal": {
+    message: "Journaal",
+    description: "Navigation label for journal/transaction history page",
+  },
+  "journal.newEntry": {
+    message: "Nieuwe boeking",
+    description: "Dialog title for creating new journal entry",
+  },
+  "journal.noCurrenciesFound": {
+    message: "Geen valuta's gevonden",
+    description: "Message when no currencies match search",
+  },
+  "journal.noJournalEntriesFound": {
+    message: "Geen journaalposten gevonden voor de huidige filters.",
+    description: "Message when journal has no entries matching filters",
+  },
+  "journal.noNarrationsFound": {
+    message: "Geen omschrijvingen gevonden",
+    description: "Message when no narrations match search",
+  },
+  "journal.noPayeesFound": {
+    message: "Geen begunstigden gevonden",
+    description: "Message when no payees match search",
+  },
+  "journal.note": {
+    message: "Notitie",
+    description: "Note entry type",
+  },
+  "journal.open": {
+    message: "Openen",
+    description: "Open account entry type filter",
+  },
+  "journal.pad": {
+    message: "Pad",
+    description: "Pad entry type filter",
+  },
+  "journal.price": {
+    message: "Prijs",
+    description: "Price entry type filter",
+  },
+  "journal.selectAccount": {
+    message: "Selecteer rekening...",
+    description: "Placeholder for account selection combobox",
+  },
+  "journal.selectCurrency": {
+    message: "Selecteer valuta...",
+    description: "Placeholder for currency selection combobox",
+  },
+  "journal.selectNarration": {
+    message: "Selecteer omschrijving...",
+    description: "Placeholder for narration selection combobox",
+  },
+  "journal.selectPayee": {
+    message: "Selecteer begunstigde...",
+    description: "Placeholder for payee selection combobox",
+  },
+  "journal.transaction": {
+    message: "Transactie",
+    description: "Singular form of transaction",
+  },
+  "journal.accountNotOpen": {
+    message: "{account} is niet geopend in dit grootboek.",
+    description:
+      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
+  },
+  "journal.alsoOpenAccount": {
+    message: "{account} ook openen op {date}",
+    description:
+      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
+  },
+  "journal.accountClosedBefore": {
+    message: "{account} is op {date} gesloten, vóór deze boeking.",
+    description:
+      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
+  },
+  "journal.accountOpensAfter": {
+    message: "{account} wordt pas op {date} geopend, na deze boeking.",
+    description:
+      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
+  },
+  "journal.currencyNotAllowed": {
+    message:
+      "{account} is alleen geopend voor {currencies}, dus het grootboek weigert {currency}.",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
+  "page.accounts.account": {
+    message: "Rekening",
+    description: "Table column header for account name",
+  },
+  "page.accounts.accountNeedsChild": {
+    message: "Voeg na {root} een naam toe, zoals in {example}.",
+    description:
+      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
+  },
+  "page.accounts.accountMustStartWith": {
+    message: "Rekening moet beginnen met een van: {prefixes}",
+    description: "Validation error when account prefix is invalid",
+  },
+  "page.accounts.accountAlreadyOpen": {
+    message: "{account} is al geopend (sinds {date}).",
+    description:
+      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
+  },
+  "page.accounts.accountAlreadyClosed": {
+    message:
+      "{account} is op {date} gesloten; Beancount staat heropenen niet toe.",
+    description:
+      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
+  },
+  "page.accounts.accountClosesLater": {
+    message:
+      "{account} is al geopend in dit grootboek en wordt gesloten op {date}.",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
+  "page.accounts.accountNameRequired": {
+    message: "Rekeningnaam is verplicht",
+    description: "Validation error when account name field is empty",
+  },
+  "page.accounts.accountNameInvalid": {
+    message:
+      "Gebruik door dubbele punten gescheiden rekeningdelen zonder spaties of lege onderdelen",
+    description:
+      "Validation error when the account name is not a complete Beancount account token",
+  },
+  "page.accounts.accountNameWhitespace": {
+    message: "Rekeningnamen mogen geen spaties bevatten.",
+    description: "Validation error when the account name contains whitespace",
+  },
+  "page.accounts.accountNameEmptyComponent": {
+    message:
+      "Verwijder het lege deel: geen “::” en geen “:” aan het begin of einde.",
+    description:
+      "Validation error when the account name has an empty colon-separated part",
+  },
+  "page.accounts.accountNameComponentStart": {
+    message:
+      "Elk deel moet beginnen met een hoofdletter of een cijfer 0–9 — “{component}” doet dat niet (bijvoorbeeld Assets:Bank).",
+    description:
+      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
+  },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "Het deel direct na {root} moet beginnen met een hoofdletter of een cijfer 0–9 — “{component}” doet dat niet. Een deel daaronder mag beginnen met een letter als 食, zoals in Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "“{component}” kan geen rekeningnaam beginnen: gebruik een hoofdletter gevolgd door letters, cijfers of koppeltekens, zoals in Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
+  "page.accounts.accountNameInvalidCharacter": {
+    message:
+      "“{component}” mag alleen letters, cijfers en koppeltekens bevatten.",
+    description:
+      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
+  },
+  "page.accounts.accounts": {
+    message: "Rekeningen",
+    description: "Page title for the accounts list page",
+  },
+  "page.accounts.allTypes": {
+    message: "Alle typen",
+    description: "Filter option to show all event types",
+  },
+  "page.accounts.closed": {
+    message: "Gesloten",
+    description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "Sluit op",
+    description: "Badge before an account's future close date",
+  },
+  "page.accounts.noAccountsFound": {
+    message: "Geen rekeningen gevonden",
+    description: "Empty state title when no accounts exist or match filters",
+  },
+  "page.accounts.searchAccounts": {
+    message: "Rekeningen zoeken...",
+    description: "Placeholder text for accounts search input",
+  },
+  "page.accounts.type": {
+    message: "Type",
+    description: "Table column header for type",
+  },
+  "page.commodities.commodities": {
+    message: "Goederen",
+    description: "Commodities/currencies view in ledger",
+  },
+  "page.documents.documents": {
+    message: "Documenten",
+    description: "Documents attached to ledger entries",
+  },
+  "page.documents.filename": {
+    message: "Bestandsnaam",
+    description: "Table column header for filename",
+  },
+  "page.errors.errors": {
+    message: "Fouten",
+    description: "Errors in ledger file parsing",
+  },
+  "page.errors.line": {
+    message: "Regel",
+    description: "Table column header for line number",
+  },
+  "page.events.events": {
+    message: "Gebeurtenissen",
+    description: "Events in the ledger",
+  },
+  "page.holdings.holdings": {
+    message: "Bezittingen",
+    description: "Holdings/investments view in ledger",
+  },
+  "page.statistics.statistics": {
+    message: "Statistieken",
+    description: "Statistics about the ledger",
+  },
+  "page.settings.makePublicTitle": {
+    message: "Dit grootboek openbaar maken?",
+    description:
+      "Title of the confirmation before a private ledger becomes public",
+  },
+  "page.settings.makePublicDescription": {
+    message:
+      "Iedereen met de link, en zoekmachines, kan dan de transacties, saldi, bestanden en volledige wijzigingsgeschiedenis van dit grootboek zien, inclusief elke eerdere versie van elk bestand en de naam en het e-mailadres van de auteur van elke wijziging.",
+    description: "What becomes visible when a private ledger is made public",
+  },
+  "page.settings.makePublic": {
+    message: "Openbaar maken",
+    description: "Button that confirms making a private ledger public",
+  },
 };
 
 export default nlCommon;

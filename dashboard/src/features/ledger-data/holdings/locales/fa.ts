@@ -47,10 +47,6 @@ const faHoldings: Record<string, TranslationEntry> = {
     message: "خروجی CSV",
     description: "Button text to export data as CSV",
   },
-  "page.holdings.holdings": {
-    message: "دارایی‌های نگهداری شده",
-    description: "Holdings/investments view in ledger",
-  },
   "page.holdings.holdingsByAccount": {
     message: "دارایی‌ها بر اساس حساب",
     description: "Tab label for holdings grouped by account",

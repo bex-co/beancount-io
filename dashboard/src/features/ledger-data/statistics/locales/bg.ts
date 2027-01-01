@@ -84,10 +84,6 @@ const bgStatistics: Record<string, TranslationEntry> = {
     message: "Проводки на сметка",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "Статистика",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default bgStatistics;

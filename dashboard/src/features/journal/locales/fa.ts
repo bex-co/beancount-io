@@ -164,10 +164,6 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "حساب الزامی است",
     description: "Validation error when account is missing",
   },
-  "journal.addNewJournalEntry": {
-    message: "افزودن ثبت روزنامه جدید",
-    description: "Aria label for add new journal entry button",
-  },
   "journal.amountMustBeNumber": {
     message: "مبلغ باید یک عدد معتبر باشد",
     description: "Validation error when amount is not numeric",
@@ -197,10 +193,6 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "حداقل دو ثبت مورد نیاز است",
     description: "Validation error when less than two postings exist",
   },
-  "journal.balance": {
-    message: "مانده",
-    description: "Balance entry type",
-  },
   "journal.balanceHeader": {
     message: "مانده",
     description: "Table header for balance column",
@@ -228,10 +220,6 @@ const faJournal: Record<string, TranslationEntry> = {
   "journal.clearedTransactions": {
     message: "تراکنش‌های تأییدشده",
     description: "Filter tooltip for cleared transactions",
-  },
-  "journal.close": {
-    message: "بستن",
-    description: "Close account entry type filter",
   },
   "journal.createNewJournalEntry": {
     message: "ایجاد یک ثبت روزنامه جدید برای این دفتر",
@@ -273,26 +261,6 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "ارز الزامی است",
     description: "Validation error when currency is missing",
   },
-  "journal.custom": {
-    message: "سفارشی",
-    description: "Custom entry type filter",
-  },
-  "journal.commodity": {
-    message: "کالا",
-    description: "Name of the Commodity directive type",
-  },
-  "journal.event": {
-    message: "رویداد",
-    description: "Name of the Event directive type",
-  },
-  "journal.query": {
-    message: "پرس‌وجو",
-    description: "Name of the Query directive type",
-  },
-  "journal.date": {
-    message: "تاریخ",
-    description: "Label for date field",
-  },
   "journal.discovered": {
     message: "D",
     description: "Label for discovered document subtype filter",
@@ -304,10 +272,6 @@ const faJournal: Record<string, TranslationEntry> = {
   "journal.copyLink": {
     message: "کپی پیوند",
     description: "Button that copies the URL of this ledger entry's page",
-  },
-  "journal.document": {
-    message: "سند",
-    description: "Document entry type filter",
   },
   "journal.downloadFilteredEntries": {
     message:
@@ -321,15 +285,6 @@ const faJournal: Record<string, TranslationEntry> = {
   "journal.entryContext": {
     message: "متن ثبت",
     description: "Dialog title for entry context",
-  },
-  "journal.entryNotFound": {
-    message: "ثبت در {ledgerName} پیدا نشد",
-    description: "Heading for a missing entry in the named ledger",
-  },
-  "journal.entryLinkChanged": {
-    message:
-      "ممکن است ثبت ویرایش یا حذف شده باشد. ویرایش ثبت پیوند آن را تغییر می‌دهد.",
-    description: "Explains why a previously copied entry link may stop working",
   },
   "journal.entryContextDescription": {
     message: "منبع و محل فایل برای {entry}.",
@@ -416,10 +371,6 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "دفتر روزنامه",
     description: "Accessible name for the ledger journal table",
   },
-  "journal.journal": {
-    message: "دفتر روزنامه",
-    description: "Navigation label for journal/transaction history page",
-  },
   "journal.journalExportedSuccess": {
     message: "دفتر روزنامه با موفقیت صادر شد",
     description: "Success message after exporting journal",
@@ -449,33 +400,9 @@ const faJournal: Record<string, TranslationEntry> = {
       "در پایان، برچسب (⁦{tagExample}⁩) یا پیوند (⁦{linkExample}⁩) اضافه کنید.",
     description: "Hint for adding tags and links after transaction narration",
   },
-  "journal.newEntry": {
-    message: "ثبت جدید",
-    description: "Dialog title for creating new journal entry",
-  },
-  "journal.noCurrenciesFound": {
-    message: "ارزی یافت نشد",
-    description: "Message when no currencies match search",
-  },
-  "journal.noJournalEntriesFound": {
-    message: "هیچ ثبت روزنامه‌ای برای فیلترهای فعلی یافت نشد.",
-    description: "Message when journal has no entries matching filters",
-  },
   "journal.noJournalEntriesOfSelectedTypes": {
     message: "هنوز هیچ ثبت روزنامه‌ای از انواع انتخاب‌شده وجود ندارد.",
     description: "Empty journal message without a scope filter",
-  },
-  "journal.noNarrationsFound": {
-    message: "شرحی یافت نشد",
-    description: "Message when no narrations match search",
-  },
-  "journal.noPayeesFound": {
-    message: "دریافت‌کننده‌ای یافت نشد",
-    description: "Message when no payees match search",
-  },
-  "journal.note": {
-    message: "یادداشت",
-    description: "Note entry type",
   },
   "journal.noteContent": {
     message: "محتوای یادداشت",
@@ -485,10 +412,6 @@ const faJournal: Record<string, TranslationEntry> = {
     message: "محتوای یادداشت الزامی است",
     description: "Validation error when note content is missing",
   },
-  "journal.open": {
-    message: "باز کردن",
-    description: "Open account entry type filter",
-  },
   "journal.other": {
     message: "x",
     description: "Label for other transaction subtype filter",
@@ -496,10 +419,6 @@ const faJournal: Record<string, TranslationEntry> = {
   "journal.otherTransactions": {
     message: "سایر تراکنش‌ها",
     description: "Filter tooltip for other transactions",
-  },
-  "journal.pad": {
-    message: "تراز",
-    description: "Pad entry type filter",
   },
   "journal.payeePlaceholder": {
     message: "دریافت‌کننده",
@@ -522,26 +441,6 @@ const faJournal: Record<string, TranslationEntry> = {
     description:
       "Label for the unit lot cost in expanded journal posting details",
   },
-  "journal.price": {
-    message: "قیمت",
-    description: "Price entry type filter",
-  },
-  "journal.selectAccount": {
-    message: "انتخاب حساب...",
-    description: "Placeholder for account selection combobox",
-  },
-  "journal.selectCurrency": {
-    message: "انتخاب ارز...",
-    description: "Placeholder for currency selection combobox",
-  },
-  "journal.selectNarration": {
-    message: "انتخاب شرح...",
-    description: "Placeholder for narration selection combobox",
-  },
-  "journal.selectPayee": {
-    message: "انتخاب دریافت‌کننده...",
-    description: "Placeholder for payee selection combobox",
-  },
   "journal.toggleMetadata": {
     message: "تغییر وضعیت فراداده",
     description: "Filter tooltip to show/hide metadata",
@@ -549,10 +448,6 @@ const faJournal: Record<string, TranslationEntry> = {
   "journal.togglePostings": {
     message: "تغییر وضعیت ثبت‌ها",
     description: "Filter tooltip to show/hide postings",
-  },
-  "journal.transaction": {
-    message: "تراکنش",
-    description: "Singular form of transaction",
   },
   "journal.unitsHeader": {
     message: "واحدها",
@@ -664,32 +559,6 @@ const faJournal: Record<string, TranslationEntry> = {
       "ردیف‌های سند تراز نیستند: {residual} باقی مانده است. یک مبلغ را اصلاح کنید یا یکی را خالی بگذارید تا خودکار تراز شود.",
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
-  },
-  "journal.accountNotOpen": {
-    message: "{account} در این دفتر باز نیست.",
-    description:
-      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
-  },
-  "journal.alsoOpenAccount": {
-    message: "{account} را هم در {date} باز کن",
-    description:
-      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
-  },
-  "journal.accountClosedBefore": {
-    message: "{account} در {date}، پیش از این ثبت، بسته شده است.",
-    description:
-      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
-  },
-  "journal.accountOpensAfter": {
-    message: "{account} در {date}، پس از این ثبت، باز می‌شود.",
-    description:
-      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
-  },
-  "journal.currencyNotAllowed": {
-    message:
-      "{account} فقط برای {currencies} باز است، پس دفتر {currency} را نمی‌پذیرد.",
-    description:
-      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
   },
   "journal.discardEntryEditTitle": {
     message: "ویرایش کنار گذاشته شود؟",

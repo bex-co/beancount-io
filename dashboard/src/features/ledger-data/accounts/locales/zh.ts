@@ -19,96 +19,19 @@ const zhAccounts: Record<string, TranslationEntry> = {
     description:
       "Accessible name for account row actions; {account} is the full account name",
   },
-  "page.accounts.account": {
-    message: "账户",
-    description: "Table column header for account name",
-  },
-  "page.accounts.accountNeedsChild": {
-    message: "在 {root} 后添加名称，例如 {example}。",
-    description:
-      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
-  },
-  "page.accounts.accountMustStartWith": {
-    message: "账户必须以以下之一开头：{prefixes}",
-    description: "Validation error when account prefix is invalid",
-  },
   "page.accounts.timeFilterNotApplied": {
     message: "此处显示的是当前余额。时间筛选不适用于此页面。",
     description:
       "Note on the Accounts directory when a Time filter is in the URL; its balances are always current",
   },
-  "page.accounts.accountAlreadyOpen": {
-    message: "{account} 已开立（自 {date} 起）。",
-    description:
-      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
-  },
-  "page.accounts.accountAlreadyClosed": {
-    message: "{account} 已于 {date} 关闭，Beancount 不允许重新开立。",
-    description:
-      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
-  },
-  "page.accounts.accountClosesLater": {
-    message: "{account} 已在此账本中开设，将于 {date} 关闭。",
-    description:
-      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
-  },
   "page.accounts.accountName": {
     message: "账户名称",
     description: "Form label for account name input",
-  },
-  "page.accounts.accountNameRequired": {
-    message: "账户名称为必填项",
-    description: "Validation error when account name field is empty",
-  },
-  "page.accounts.accountNameInvalid": {
-    message: "请使用冒号分隔的账户组件，不要包含空格或空段",
-    description:
-      "Validation error when the account name is not a complete Beancount account token",
-  },
-  "page.accounts.accountNameWhitespace": {
-    message: "账户名称不能包含空格。",
-    description: "Validation error when the account name contains whitespace",
-  },
-  "page.accounts.accountNameEmptyComponent": {
-    message: "请删除空的部分：不能有“::”，开头或结尾也不能有“:”。",
-    description:
-      "Validation error when the account name has an empty colon-separated part",
-  },
-  "page.accounts.accountNameComponentStart": {
-    message:
-      "每一部分都必须以大写字母或数字 0–9 开头，“{component}”不符合（例如 Assets:Bank）。",
-    description:
-      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
-  },
-  "page.accounts.accountNameFirstComponentStart": {
-    message:
-      "紧跟在 {root} 后面的那一部分必须以大写字母或数字 0–9 开头，“{component}”不符合。再下一级的部分可以用“食”这样的字开头，例如 Expenses:Food:食物。",
-    description:
-      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
-  },
-  "page.accounts.accountNameRoot": {
-    message:
-      "“{component}”不能作为账户名称的开头：请使用大写字母，后面接字母、数字或连字符，例如 Assets。",
-    description:
-      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
-  },
-  "page.accounts.accountNameInvalidCharacter": {
-    message: "“{component}”只能包含字母、数字和连字符。",
-    description:
-      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
   },
   "page.accounts.accountSubAccountPlaceholder": {
     message: "Account:SubAccount",
     description:
       "Placeholder text for account name input showing the expected format",
-  },
-  "page.accounts.accounts": {
-    message: "账户",
-    description: "Page title for the accounts list page",
-  },
-  "page.accounts.allTypes": {
-    message: "所有类型",
-    description: "Filter option to show all event types",
   },
   "page.accounts.balance": {
     message: "余额",
@@ -152,14 +75,6 @@ const zhAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
   },
-  "page.accounts.closed": {
-    message: "已关闭",
-    description: "Badge text showing an account is closed",
-  },
-  "page.accounts.closes": {
-    message: "将关闭",
-    description: "Badge before an account's future close date",
-  },
   "page.accounts.deleteAccount": {
     message: "删除账户",
     description: "Dialog title for deleting an account",
@@ -181,10 +96,6 @@ const zhAccounts: Record<string, TranslationEntry> = {
   "page.accounts.loadingEntryContent": {
     message: "加载条目内容中...",
     description: "Loading message when fetching entry content in delete dialog",
-  },
-  "page.accounts.noAccountsFound": {
-    message: "未找到账户",
-    description: "Empty state title when no accounts exist or match filters",
   },
   "page.accounts.noAccountsMatchFilters": {
     message: "没有账户符合当前的筛选条件。",
@@ -208,14 +119,6 @@ const zhAccounts: Record<string, TranslationEntry> = {
   "page.accounts.openDate": {
     message: "开启日期",
     description: "Table column header and form label for account open date",
-  },
-  "page.accounts.searchAccounts": {
-    message: "搜索账户...",
-    description: "Placeholder text for accounts search input",
-  },
-  "page.accounts.type": {
-    message: "类型",
-    description: "Table column header for type",
   },
   "page.accounts.accountClosedToast": {
     message: "账户 {account} 已关闭",

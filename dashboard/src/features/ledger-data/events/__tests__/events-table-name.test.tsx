@@ -34,8 +34,13 @@ import type { SupportedLanguage } from "@/i18n/config";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import LedgerEventsPage from "../index";
-import en from "../locales/en";
-import fa from "../locales/fa";
+import enOwn from "../locales/en";
+import enCommon from "@/i18n/locales/common/en";
+import faOwn from "../locales/fa";
+import faCommon from "@/i18n/locales/common/fa";
+
+const en = { ...enCommon, ...enOwn };
+const fa = { ...faCommon, ...faOwn };
 
 vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");

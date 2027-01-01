@@ -40,80 +40,13 @@ const frCollaboration: Record<string, TranslationEntry> = {
     description:
       "Preview of a collaborator's current and requested permissions before saving",
   },
-  "collaboration.collaboratorAddedSuccess_one": {
-    message: "{count} collaborateur ajouté",
-    description: "Number of collaborators successfully added",
-  },
-  "collaboration.collaboratorAddedSuccess_many": {
-    message: "{count} collaborateurs ajoutés",
-    description: "Number of collaborators successfully added",
-  },
-  "collaboration.collaboratorAddedSuccess_other": {
-    message: "{count} collaborateurs ajoutés",
-    description: "Number of collaborators successfully added",
-  },
-  "collaboration.collaboratorUpdatedSuccess_one": {
-    message: "Accès mis à jour pour {count} collaborateur",
-    description: "Number of existing collaborators whose access was updated",
-  },
-  "collaboration.collaboratorUpdatedSuccess_many": {
-    message: "Accès mis à jour pour {count} collaborateurs",
-    description: "Number of existing collaborators whose access was updated",
-  },
-  "collaboration.collaboratorUpdatedSuccess_other": {
-    message: "Accès mis à jour pour {count} collaborateurs",
-    description: "Number of existing collaborators whose access was updated",
-  },
-  "collaboration.collaboratorRemovedSuccess": {
-    message: "Collaborateur supprimé avec succès",
-    description: "Success message when collaborator is removed",
-  },
-  "collaboration.collaborators": {
-    message: "Collaborateurs",
-    description: "People who can access the ledger",
-  },
   "collaboration.errorLoadingCollaborators": {
     message: "Erreur lors du chargement des collaborateurs",
     description: "Error title when collaborators fail to load",
   },
-  "collaboration.ownerPlanLimitReached": {
-    message:
-      "L'abonnement du propriétaire de ce registre n'autorise pas d'autres collaborateurs. Seul le propriétaire peut passer à une offre supérieure pour en ajouter.",
-    description:
-      "Shown when adding a collaborator to someone else's ledger hits the owner's plan limit; only the owner can upgrade.",
-  },
   "collaboration.failedToAddCollaborator": {
     message: "Échec de l'ajout du collaborateur",
     description: "Error message when adding collaborator fails",
-  },
-  "collaboration.failedToRemoveCollaborator": {
-    message: "Échec de la suppression du collaborateur",
-    description: "Error message when removing collaborator fails",
-  },
-  "collaboration.leftLedgerSuccess": {
-    message: "Sortie du dépôt réussie",
-    description: "Success message when user exits the repository",
-  },
-  "collaboration.failedToLeaveLedger": {
-    message: "Échec de la sortie du dépôt",
-    description: "Error message when exiting repository fails",
-  },
-  "collaboration.leaveLedger": {
-    message: "Quitter le registre",
-    description: "Dialog title for leaving a shared ledger",
-  },
-  "collaboration.leaveLedgerConfirmation": {
-    message:
-      "Êtes-vous sûr de vouloir quitter ce registre ? Vous perdrez l'accès et devrez être invité à nouveau pour le retrouver.",
-    description: "Confirmation message for leaving a shared ledger",
-  },
-  "collaboration.leaveLedgerNamed": {
-    message: "Quitter le registre ({ledger})",
-    description: "Accessible name for the button to leave a specific ledger",
-  },
-  "collaboration.confirmLeave": {
-    message: "Quitter le registre",
-    description: "Button text to confirm leaving the ledger",
   },
   "collaboration.inviteCollaborator": {
     message: "Inviter un collaborateur",
@@ -128,18 +61,6 @@ const frCollaboration: Record<string, TranslationEntry> = {
       "Recherchez et sélectionnez des utilisateurs à inviter en tant que collaborateurs de ce grand livre.",
     description: "Dialog description for inviting collaborators",
   },
-  "collaboration.joined": {
-    message: "Inscrit",
-    description: "Table column header for join date",
-  },
-  "collaboration.noCollaborators": {
-    message: "Aucun collaborateur",
-    description: "Empty state title when no collaborators exist",
-  },
-  "collaboration.noCollaboratorsDescription": {
-    message: "Ce grand livre n'a pas encore de collaborateurs.",
-    description: "Empty state description for collaborators",
-  },
   "collaboration.noUsersFound": {
     message:
       "Aucune correspondance exacte. Vérifiez le nom d’utilisateur ou l’adresse e-mail.",
@@ -149,16 +70,6 @@ const frCollaboration: Record<string, TranslationEntry> = {
     message: "Retirer {username}",
     description:
       "Accessible name for removing a user from the invite selection",
-  },
-  "collaboration.removeCollaborator": {
-    message: "Retirer le collaborateur",
-    description: "Dialog title and button text for removing collaborator",
-  },
-  "collaboration.removeCollaboratorConfirmation": {
-    message:
-      "Voulez-vous vraiment retirer « {name} » de ce registre ? Cette action est irréversible.",
-    description:
-      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Retirer {name} du registre",
@@ -192,10 +103,6 @@ const frCollaboration: Record<string, TranslationEntry> = {
   "collaboration.unknownUser": {
     message: "Utilisateur inconnu",
     description: "Label for unknown user",
-  },
-  "collaboration.user": {
-    message: "Utilisateur",
-    description: "Table column header for user",
   },
   "collaboration.userAlreadyIncluded": {
     message: "Cette personne est déjà incluse dans l’invitation.",

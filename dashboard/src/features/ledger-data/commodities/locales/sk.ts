@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const skCommodities: Record<string, TranslationEntry> = {
-  "page.commodities.commodities": {
-    message: "Komodity",
-    description: "Commodities/currencies view in ledger",
-  },
   "page.commodities.failedToLoadCommodities": {
     message: "Nepodarilo sa načítať komodity",
     description: "Error title when commodities fail to load",

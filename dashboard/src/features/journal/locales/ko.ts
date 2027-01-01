@@ -139,10 +139,6 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "계정은 필수입니다",
     description: "Validation error when account is missing",
   },
-  "journal.addNewJournalEntry": {
-    message: "새 분개장 항목 추가",
-    description: "Aria label for add new journal entry button",
-  },
   "journal.amountMustBeNumber": {
     message: "금액은 유효한 숫자여야 합니다",
     description: "Validation error when amount is not numeric",
@@ -171,10 +167,6 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "최소 두 개의 전기가 필요합니다",
     description: "Validation error when less than two postings exist",
   },
-  "journal.balance": {
-    message: "잔액",
-    description: "Balance entry type",
-  },
   "journal.balanceHeader": {
     message: "잔액",
     description: "Table header for balance column",
@@ -202,10 +194,6 @@ const koJournal: Record<string, TranslationEntry> = {
   "journal.clearedTransactions": {
     message: "확정된 거래",
     description: "Filter tooltip for cleared transactions",
-  },
-  "journal.close": {
-    message: "닫기",
-    description: "Close account entry type filter",
   },
   "journal.createNewJournalEntry": {
     message: "이 장부에 새 분개장 항목 만들기",
@@ -247,26 +235,6 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "통화는 필수입니다",
     description: "Validation error when currency is missing",
   },
-  "journal.custom": {
-    message: "사용자 정의",
-    description: "Custom entry type filter",
-  },
-  "journal.commodity": {
-    message: "상품",
-    description: "Name of the Commodity directive type",
-  },
-  "journal.event": {
-    message: "이벤트",
-    description: "Name of the Event directive type",
-  },
-  "journal.query": {
-    message: "쿼리",
-    description: "Name of the Query directive type",
-  },
-  "journal.date": {
-    message: "날짜",
-    description: "Label for date field",
-  },
   "journal.discovered": {
     message: "D",
     description: "Label for discovered document subtype filter",
@@ -278,10 +246,6 @@ const koJournal: Record<string, TranslationEntry> = {
   "journal.copyLink": {
     message: "링크 복사",
     description: "Button that copies the URL of this ledger entry's page",
-  },
-  "journal.document": {
-    message: "문서",
-    description: "Document entry type filter",
   },
   "journal.downloadFilteredEntries": {
     message:
@@ -295,15 +259,6 @@ const koJournal: Record<string, TranslationEntry> = {
   "journal.entryContext": {
     message: "항목 컨텍스트",
     description: "Dialog title for entry context",
-  },
-  "journal.entryNotFound": {
-    message: "{ledgerName}에서 항목을 찾을 수 없습니다",
-    description: "Heading for a missing entry in the named ledger",
-  },
-  "journal.entryLinkChanged": {
-    message:
-      "항목이 수정되거나 삭제되었을 수 있습니다. 항목을 수정하면 링크가 변경됩니다.",
-    description: "Explains why a previously copied entry link may stop working",
   },
   "journal.entryContextDescription": {
     message: "{entry}의 소스와 파일 위치.",
@@ -389,10 +344,6 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "분개장",
     description: "Accessible name for the ledger journal table",
   },
-  "journal.journal": {
-    message: "분개장",
-    description: "Navigation label for journal/transaction history page",
-  },
   "journal.journalExportedSuccess": {
     message: "분개장이 성공적으로 내보내졌습니다",
     description: "Success message after exporting journal",
@@ -421,33 +372,9 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "끝에 태그({tagExample})나 링크({linkExample})를 추가하세요.",
     description: "Hint for adding tags and links after transaction narration",
   },
-  "journal.newEntry": {
-    message: "새 항목",
-    description: "Dialog title for creating new journal entry",
-  },
-  "journal.noCurrenciesFound": {
-    message: "통화를 찾을 수 없습니다",
-    description: "Message when no currencies match search",
-  },
-  "journal.noJournalEntriesFound": {
-    message: "현재 필터에 맞는 분개장 항목이 없습니다.",
-    description: "Message when journal has no entries matching filters",
-  },
   "journal.noJournalEntriesOfSelectedTypes": {
     message: "선택한 유형의 분개장 항목이 아직 없습니다.",
     description: "Empty journal message without a scope filter",
-  },
-  "journal.noNarrationsFound": {
-    message: "서술을 찾을 수 없습니다",
-    description: "Message when no narrations match search",
-  },
-  "journal.noPayeesFound": {
-    message: "수취인을 찾을 수 없습니다",
-    description: "Message when no payees match search",
-  },
-  "journal.note": {
-    message: "메모",
-    description: "Note entry type",
   },
   "journal.noteContent": {
     message: "메모 내용",
@@ -457,10 +384,6 @@ const koJournal: Record<string, TranslationEntry> = {
     message: "메모 내용은 필수입니다",
     description: "Validation error when note content is missing",
   },
-  "journal.open": {
-    message: "열기",
-    description: "Open account entry type filter",
-  },
   "journal.other": {
     message: "x",
     description: "Label for other transaction subtype filter",
@@ -468,10 +391,6 @@ const koJournal: Record<string, TranslationEntry> = {
   "journal.otherTransactions": {
     message: "기타 거래",
     description: "Filter tooltip for other transactions",
-  },
-  "journal.pad": {
-    message: "패드",
-    description: "Pad entry type filter",
   },
   "journal.payeePlaceholder": {
     message: "수취인",
@@ -494,26 +413,6 @@ const koJournal: Record<string, TranslationEntry> = {
     description:
       "Label for the unit lot cost in expanded journal posting details",
   },
-  "journal.price": {
-    message: "가격",
-    description: "Price entry type filter",
-  },
-  "journal.selectAccount": {
-    message: "계정 선택...",
-    description: "Placeholder for account selection combobox",
-  },
-  "journal.selectCurrency": {
-    message: "통화 선택...",
-    description: "Placeholder for currency selection combobox",
-  },
-  "journal.selectNarration": {
-    message: "서술 선택...",
-    description: "Placeholder for narration selection combobox",
-  },
-  "journal.selectPayee": {
-    message: "수취인 선택...",
-    description: "Placeholder for payee selection combobox",
-  },
   "journal.toggleMetadata": {
     message: "메타데이터 전환",
     description: "Filter tooltip to show/hide metadata",
@@ -521,10 +420,6 @@ const koJournal: Record<string, TranslationEntry> = {
   "journal.togglePostings": {
     message: "전기 전환",
     description: "Filter tooltip to show/hide postings",
-  },
-  "journal.transaction": {
-    message: "거래",
-    description: "Singular form of transaction",
   },
   "journal.unitsHeader": {
     message: "단위",
@@ -636,32 +531,6 @@ const koJournal: Record<string, TranslationEntry> = {
       "분개가 균형이 맞지 않습니다: {residual}이(가) 남습니다. 금액을 조정하거나 하나를 비워 자동으로 맞추세요.",
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
-  },
-  "journal.accountNotOpen": {
-    message: "{account} 계정은 이 원장에서 열려 있지 않습니다.",
-    description:
-      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
-  },
-  "journal.alsoOpenAccount": {
-    message: "{date}에 {account} 계정도 열기",
-    description:
-      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
-  },
-  "journal.accountClosedBefore": {
-    message: "{account} 계정은 이 항목보다 앞선 {date}에 닫혔습니다.",
-    description:
-      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
-  },
-  "journal.accountOpensAfter": {
-    message: "{account} 계정은 이 항목 이후인 {date}에 열립니다.",
-    description:
-      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
-  },
-  "journal.currencyNotAllowed": {
-    message:
-      "{account} 계정은 {currencies}만 허용하도록 열려 있어 원장이 {currency}을(를) 거부합니다.",
-    description:
-      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
   },
   "journal.discardEntryEditTitle": {
     message: "편집 내용을 버릴까요?",

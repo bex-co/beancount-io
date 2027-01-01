@@ -1,3 +1,4 @@
+import "../english";
 import { DirectiveType } from "@/common/types/journal";
 
 // Define filter button configurations

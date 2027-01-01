@@ -84,10 +84,6 @@ const faStatistics: Record<string, TranslationEntry> = {
     message: "سندها بر اساس حساب",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "آمار",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default faStatistics;

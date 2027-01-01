@@ -19,9 +19,14 @@ import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import type { SupportedLanguage } from "@/i18n/config";
 import { JournalPostings } from "../journal-postings";
-import en from "../../locales/en";
-import de from "../../locales/de";
+import enOwn from "../../locales/en";
+import enCommon from "@/i18n/locales/common/en";
+import deOwn from "../../locales/de";
+import deCommon from "@/i18n/locales/common/de";
 import { formatSourceDecimal } from "@/common/lib/format/format-number";
+
+const en = { ...enCommon, ...enOwn };
+const de = { ...deCommon, ...deOwn };
 
 vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");

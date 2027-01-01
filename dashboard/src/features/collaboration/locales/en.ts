@@ -40,72 +40,13 @@ const enCollaboration: Record<string, TranslationEntry> = {
     description:
       "Preview of a collaborator's current and requested permissions before saving",
   },
-  "collaboration.collaboratorAddedSuccess_one": {
-    message: "Added {count} collaborator",
-    description: "Number of collaborators successfully added",
-  },
-  "collaboration.collaboratorAddedSuccess_other": {
-    message: "Added {count} collaborators",
-    description: "Number of collaborators successfully added",
-  },
-  "collaboration.collaboratorUpdatedSuccess_one": {
-    message: "Updated access for {count} collaborator",
-    description: "Number of existing collaborators whose access was updated",
-  },
-  "collaboration.collaboratorUpdatedSuccess_other": {
-    message: "Updated access for {count} collaborators",
-    description: "Number of existing collaborators whose access was updated",
-  },
-  "collaboration.collaboratorRemovedSuccess": {
-    message: "Collaborator removed successfully",
-    description: "Success message when collaborator is removed",
-  },
-  "collaboration.collaborators": {
-    message: "Collaborators",
-    description: "People who can access the ledger",
-  },
   "collaboration.errorLoadingCollaborators": {
     message: "Error Loading Collaborators",
     description: "Error title when collaborators fail to load",
   },
-  "collaboration.ownerPlanLimitReached": {
-    message:
-      "This ledger's owner is on a plan that allows no more collaborators. Only the owner can upgrade for more.",
-    description:
-      "Shown when adding a collaborator to someone else's ledger hits the owner's plan limit; only the owner can upgrade.",
-  },
   "collaboration.failedToAddCollaborator": {
     message: "Failed to add collaborator",
     description: "Error message when adding collaborator fails",
-  },
-  "collaboration.failedToRemoveCollaborator": {
-    message: "Failed to remove collaborator",
-    description: "Error message when removing collaborator fails",
-  },
-  "collaboration.leftLedgerSuccess": {
-    message: "Successfully left the ledger",
-    description: "Success message when user leaves the ledger",
-  },
-  "collaboration.failedToLeaveLedger": {
-    message: "Failed to leave ledger",
-    description: "Error message when leaving ledger fails",
-  },
-  "collaboration.leaveLedger": {
-    message: "Leave Ledger",
-    description: "Dialog title for leaving a shared ledger",
-  },
-  "collaboration.leaveLedgerConfirmation": {
-    message:
-      "Are you sure you want to leave this ledger? You will lose access and will need to be invited again to regain access.",
-    description: "Confirmation message for leaving a shared ledger",
-  },
-  "collaboration.leaveLedgerNamed": {
-    message: "Leave Ledger ({ledger})",
-    description: "Accessible name for the button to leave a specific ledger",
-  },
-  "collaboration.confirmLeave": {
-    message: "Leave Ledger",
-    description: "Button text to confirm leaving the ledger",
   },
   "collaboration.inviteCollaborator": {
     message: "Invite Collaborator",
@@ -120,18 +61,6 @@ const enCollaboration: Record<string, TranslationEntry> = {
       "Search and select users to invite as collaborators to this ledger.",
     description: "Dialog description for inviting collaborators",
   },
-  "collaboration.joined": {
-    message: "Joined",
-    description: "Table column header for join date",
-  },
-  "collaboration.noCollaborators": {
-    message: "No Collaborators",
-    description: "Empty state title when no collaborators exist",
-  },
-  "collaboration.noCollaboratorsDescription": {
-    message: "This ledger doesn't have any collaborators yet.",
-    description: "Empty state description for collaborators",
-  },
   "collaboration.noUsersFound": {
     message: "No exact match. Check the username or email address.",
     description: "Message when the exact user search returns no results",
@@ -140,16 +69,6 @@ const enCollaboration: Record<string, TranslationEntry> = {
     message: "Remove {username}",
     description:
       "Accessible name for removing a user from the invite selection",
-  },
-  "collaboration.removeCollaborator": {
-    message: "Remove Collaborator",
-    description: "Dialog title and button text for removing collaborator",
-  },
-  "collaboration.removeCollaboratorConfirmation": {
-    message:
-      "Are you sure you want to remove {name} from this ledger? This action cannot be undone.",
-    description:
-      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Remove {name} from the ledger",
@@ -183,10 +102,6 @@ const enCollaboration: Record<string, TranslationEntry> = {
   "collaboration.unknownUser": {
     message: "Unknown User",
     description: "Label for unknown user",
-  },
-  "collaboration.user": {
-    message: "User",
-    description: "Table column header for user",
   },
   "collaboration.userAlreadyIncluded": {
     message: "This user is already included in this invitation.",

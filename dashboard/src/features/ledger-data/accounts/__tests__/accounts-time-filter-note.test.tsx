@@ -15,7 +15,10 @@ import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import LedgerAccountsPage from "../index";
 import { LedgerSearchParamsContext } from "@/common/providers/ledger-search-params-provider";
-import en from "../locales/en";
+import enOwn from "../locales/en";
+import enCommon from "@/i18n/locales/common/en";
+
+const en = { ...enCommon, ...enOwn };
 
 vi.unmock("react-i18next");
 vi.unmock("@/common/hooks/use-translations");

@@ -4,14 +4,6 @@ export interface TranslationEntry {
 }
 
 const zhDocuments: Record<string, TranslationEntry> = {
-  "page.documents.documents": {
-    message: "文档",
-    description: "Documents attached to ledger entries",
-  },
-  "page.documents.filename": {
-    message: "文件名",
-    description: "Table column header for filename",
-  },
   "page.documents.links": {
     message: "链接",
     description: "Table column header for links",

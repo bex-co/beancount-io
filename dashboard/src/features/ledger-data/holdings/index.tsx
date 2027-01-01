@@ -1,3 +1,4 @@
+import "./english";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { RelatedLinks } from "@/common/components/related-links";
 import { Tabs, TabsContent } from "@/common/components/ui/tabs";

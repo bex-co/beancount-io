@@ -4,14 +4,6 @@ export interface TranslationEntry {
 }
 
 const koDocuments: Record<string, TranslationEntry> = {
-  "page.documents.documents": {
-    message: "문서",
-    description: "Documents attached to ledger entries",
-  },
-  "page.documents.filename": {
-    message: "파일명",
-    description: "Table column header for filename",
-  },
   "page.documents.links": {
     message: "링크",
     description: "Table column header for links",

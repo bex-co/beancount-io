@@ -141,10 +141,6 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "账户为必填项",
     description: "Validation error when account is missing",
   },
-  "journal.addNewJournalEntry": {
-    message: "添加新日记账条目",
-    description: "Aria label for add new journal entry button",
-  },
   "journal.amountMustBeNumber": {
     message: "金额必须是有效数字",
     description: "Validation error when amount is not numeric",
@@ -170,10 +166,6 @@ const zhJournal: Record<string, TranslationEntry> = {
   "journal.atLeastTwoPostings": {
     message: "至少需要两个分录",
     description: "Validation error when less than two postings exist",
-  },
-  "journal.balance": {
-    message: "余额",
-    description: "Balance entry type",
   },
   "journal.balanceHeader": {
     message: "余额",
@@ -202,10 +194,6 @@ const zhJournal: Record<string, TranslationEntry> = {
   "journal.clearedTransactions": {
     message: "已确认的交易",
     description: "Filter tooltip for cleared transactions",
-  },
-  "journal.close": {
-    message: "关闭",
-    description: "Close account entry type filter",
   },
   "journal.createNewJournalEntry": {
     message: "为此账本创建新日记账条目",
@@ -247,26 +235,6 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "货币为必填项",
     description: "Validation error when currency is missing",
   },
-  "journal.custom": {
-    message: "自定义",
-    description: "Custom entry type filter",
-  },
-  "journal.commodity": {
-    message: "商品",
-    description: "Name of the Commodity directive type",
-  },
-  "journal.event": {
-    message: "事件",
-    description: "Name of the Event directive type",
-  },
-  "journal.query": {
-    message: "查询",
-    description: "Name of the Query directive type",
-  },
-  "journal.date": {
-    message: "日期",
-    description: "Label for date field",
-  },
   "journal.discovered": {
     message: "发现",
     description: "Label for discovered document subtype filter",
@@ -278,10 +246,6 @@ const zhJournal: Record<string, TranslationEntry> = {
   "journal.copyLink": {
     message: "复制链接",
     description: "Button that copies the URL of this ledger entry's page",
-  },
-  "journal.document": {
-    message: "文档",
-    description: "Document entry type filter",
   },
   "journal.downloadFilteredEntries": {
     message:
@@ -295,14 +259,6 @@ const zhJournal: Record<string, TranslationEntry> = {
   "journal.entryContext": {
     message: "条目上下文",
     description: "Dialog title for entry context",
-  },
-  "journal.entryNotFound": {
-    message: "在 {ledgerName} 中找不到条目",
-    description: "Heading for a missing entry in the named ledger",
-  },
-  "journal.entryLinkChanged": {
-    message: "该条目可能已被编辑或删除。编辑条目会更改其链接。",
-    description: "Explains why a previously copied entry link may stop working",
   },
   "journal.entryContextDescription": {
     message: "{entry} 的源文本和文件位置。",
@@ -388,10 +344,6 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "日记账",
     description: "Accessible name for the ledger journal table",
   },
-  "journal.journal": {
-    message: "日记账",
-    description: "Navigation label for journal/transaction history page",
-  },
   "journal.journalExportedSuccess": {
     message: "日记账导出成功",
     description: "Success message after exporting journal",
@@ -420,33 +372,9 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "在末尾添加标签（{tagExample}）或链接（{linkExample}）。",
     description: "Hint for adding tags and links after transaction narration",
   },
-  "journal.newEntry": {
-    message: "新建条目",
-    description: "Dialog title for creating new journal entry",
-  },
-  "journal.noCurrenciesFound": {
-    message: "未找到货币",
-    description: "Message when no currencies match search",
-  },
-  "journal.noJournalEntriesFound": {
-    message: "未找到符合当前筛选条件的日记账条目。",
-    description: "Message when journal has no entries matching filters",
-  },
   "journal.noJournalEntriesOfSelectedTypes": {
     message: "尚无所选类型的日记账条目。",
     description: "Empty journal message without a scope filter",
-  },
-  "journal.noNarrationsFound": {
-    message: "未找到备注",
-    description: "Message when no narrations match search",
-  },
-  "journal.noPayeesFound": {
-    message: "未找到收款人",
-    description: "Message when no payees match search",
-  },
-  "journal.note": {
-    message: "备注",
-    description: "Note entry type",
   },
   "journal.noteContent": {
     message: "备注内容",
@@ -456,10 +384,6 @@ const zhJournal: Record<string, TranslationEntry> = {
     message: "备注内容为必填项",
     description: "Validation error when note content is missing",
   },
-  "journal.open": {
-    message: "开立",
-    description: "Open account entry type filter",
-  },
   "journal.other": {
     message: "其他",
     description: "Label for other transaction subtype filter",
@@ -467,10 +391,6 @@ const zhJournal: Record<string, TranslationEntry> = {
   "journal.otherTransactions": {
     message: "其他交易",
     description: "Filter tooltip for other transactions",
-  },
-  "journal.pad": {
-    message: "补平",
-    description: "Pad entry type filter",
   },
   "journal.payeePlaceholder": {
     message: "收款人",
@@ -493,26 +413,6 @@ const zhJournal: Record<string, TranslationEntry> = {
     description:
       "Label for the unit lot cost in expanded journal posting details",
   },
-  "journal.price": {
-    message: "价格",
-    description: "Price entry type filter",
-  },
-  "journal.selectAccount": {
-    message: "选择账户...",
-    description: "Placeholder for account selection combobox",
-  },
-  "journal.selectCurrency": {
-    message: "选择货币...",
-    description: "Placeholder for currency selection combobox",
-  },
-  "journal.selectNarration": {
-    message: "选择描述...",
-    description: "Placeholder for narration selection combobox",
-  },
-  "journal.selectPayee": {
-    message: "选择收款人...",
-    description: "Placeholder for payee selection combobox",
-  },
   "journal.toggleMetadata": {
     message: "切换元数据",
     description: "Filter tooltip to show/hide metadata",
@@ -520,10 +420,6 @@ const zhJournal: Record<string, TranslationEntry> = {
   "journal.togglePostings": {
     message: "切换过账",
     description: "Filter tooltip to show/hide postings",
-  },
-  "journal.transaction": {
-    message: "交易",
-    description: "Singular form of transaction",
   },
   "journal.unitsHeader": {
     message: "单位",
@@ -635,31 +531,6 @@ const zhJournal: Record<string, TranslationEntry> = {
       "分录不平衡：相差 {residual}。请调整金额，或清空其中一项以自动平衡。",
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
-  },
-  "journal.accountNotOpen": {
-    message: "{account} 在此账本中未开立。",
-    description:
-      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
-  },
-  "journal.alsoOpenAccount": {
-    message: "同时在 {date} 开立 {account}",
-    description:
-      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
-  },
-  "journal.accountClosedBefore": {
-    message: "{account} 已于 {date} 关闭，早于此分录。",
-    description:
-      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
-  },
-  "journal.accountOpensAfter": {
-    message: "{account} 于 {date} 开立，晚于此分录。",
-    description:
-      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
-  },
-  "journal.currencyNotAllowed": {
-    message: "{account} 仅为 {currencies} 开立，账本将拒绝 {currency}。",
-    description:
-      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
   },
   "journal.discardEntryEditTitle": {
     message: "放弃编辑？",

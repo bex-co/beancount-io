@@ -32,7 +32,7 @@ vi.mock("@/common/hooks/use-ledger-permission", () => ({
 
 const catalogs = import.meta.glob<{
   default: Record<string, { message: string }>;
-}>("../locales/*.ts", { eager: true });
+}>(["../locales/*.ts", "@/i18n/locales/common/*.ts"], { eager: true });
 
 function render(element: ReactElement) {
   return renderComponent(element, {
@@ -94,7 +94,11 @@ describe("making a ledger public names what its history exposes", () => {
   });
 
   it.each(Object.keys(EMAIL))("names commit authors' email in %s", (lang) => {
-    const catalog = catalogs[`../locales/${lang}.ts`]!.default;
+    const catalog = Object.fromEntries(
+      Object.entries(catalogs)
+        .filter(([path]) => path.endsWith(`/${lang}.ts`))
+        .flatMap(([, module]) => Object.entries(module.default)),
+    );
     for (const key of [
       "page.settings.makePublicDescription",
       "page.settings.publicLedgerDescription",

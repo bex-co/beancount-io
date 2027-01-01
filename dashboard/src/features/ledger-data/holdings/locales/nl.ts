@@ -47,10 +47,6 @@ const nlHoldings: Record<string, TranslationEntry> = {
     message: "CSV exporteren",
     description: "Button text to export data as CSV",
   },
-  "page.holdings.holdings": {
-    message: "Bezittingen",
-    description: "Holdings/investments view in ledger",
-  },
   "page.holdings.holdingsByAccount": {
     message: "Bezittingen per rekening",
     description: "Tab label for holdings grouped by account",

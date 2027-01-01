@@ -8,10 +8,6 @@ const jaEvents: Record<string, TranslationEntry> = {
     message: "説明",
     description: "Table column header for description",
   },
-  "page.events.events": {
-    message: "イベント",
-    description: "Events in the ledger",
-  },
   "page.events.eventsCount": {
     message: "イベント: {filtered} / {total}",
     description: "Count of filtered events out of total",

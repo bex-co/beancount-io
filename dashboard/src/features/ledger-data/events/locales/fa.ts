@@ -8,10 +8,6 @@ const faEvents: Record<string, TranslationEntry> = {
     message: "توضیحات",
     description: "Table column header for description",
   },
-  "page.events.events": {
-    message: "رویدادها",
-    description: "Events in the ledger",
-  },
   "page.events.eventsCount": {
     message: "رویدادها: {filtered} / {total}",
     description: "Count of filtered events out of total",

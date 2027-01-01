@@ -57,7 +57,7 @@ export function useTranslations() {
             `Examples:\n` +
             `  ✅ t("auth.login")\n` +
             `  ✅ t("common.save")\n` +
-            `  ✅ t("journal.export")\n` +
+            `  ✅ t("journal.journal")\n` +
             `  ❌ t("${key}")\n\n` +
             `See AGENTS.md for more information.`,
         );

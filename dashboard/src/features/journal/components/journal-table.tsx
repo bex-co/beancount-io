@@ -1,3 +1,4 @@
+import "../english";
 import { useMemo } from "react";
 import {
   isJournalBalance,

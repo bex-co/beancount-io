@@ -19,98 +19,20 @@ const enAccounts: Record<string, TranslationEntry> = {
     description:
       "Accessible name for account row actions; {account} is the full account name",
   },
-  "page.accounts.account": {
-    message: "Account",
-    description: "Table column header for account name",
-  },
-  "page.accounts.accountNeedsChild": {
-    message: "Add a name after {root}, as in {example}.",
-    description:
-      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
-  },
-  "page.accounts.accountMustStartWith": {
-    message: "Account must start with one of: {prefixes}",
-    description: "Validation error when account prefix is invalid",
-  },
   "page.accounts.timeFilterNotApplied": {
     message:
       "Balances here are current. The Time filter doesn't apply to this page.",
     description:
       "Note on the Accounts directory when a Time filter is in the URL; its balances are always current",
   },
-  "page.accounts.accountAlreadyOpen": {
-    message: "{account} is already open (since {date}).",
-    description:
-      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
-  },
-  "page.accounts.accountAlreadyClosed": {
-    message: "{account} was closed on {date}; Beancount can't open it again.",
-    description:
-      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
-  },
-  "page.accounts.accountClosesLater": {
-    message: "{account} is already open in this ledger and closes on {date}.",
-    description:
-      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
-  },
   "page.accounts.accountName": {
     message: "Account Name",
     description: "Form label for account name input",
-  },
-  "page.accounts.accountNameRequired": {
-    message: "Account name is required",
-    description: "Validation error when account name field is empty",
-  },
-  "page.accounts.accountNameInvalid": {
-    message:
-      "Use colon-separated account components without spaces or empty parts",
-    description:
-      "Validation error when the account name is not a complete Beancount account token",
-  },
-  "page.accounts.accountNameWhitespace": {
-    message: "Account names can't contain spaces.",
-    description: "Validation error when the account name contains whitespace",
-  },
-  "page.accounts.accountNameEmptyComponent": {
-    message: "Remove the empty part: no “::”, and no “:” at the start or end.",
-    description:
-      "Validation error when the account name has an empty colon-separated part",
-  },
-  "page.accounts.accountNameComponentStart": {
-    message:
-      "Each part must start with a capital letter or a digit 0–9 — “{component}” doesn't (for example Assets:Bank).",
-    description:
-      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
-  },
-  "page.accounts.accountNameFirstComponentStart": {
-    message:
-      "The part right after {root} must start with a capital letter or a digit 0–9, and “{component}” doesn't. A part below it may start with a letter like 食, as in Expenses:Food:食物.",
-    description:
-      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
-  },
-  "page.accounts.accountNameRoot": {
-    message:
-      "“{component}” can't begin an account name: use a capital letter followed by letters, digits or hyphens, as in Assets.",
-    description:
-      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
-  },
-  "page.accounts.accountNameInvalidCharacter": {
-    message: "“{component}” can contain only letters, digits and hyphens.",
-    description:
-      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
   },
   "page.accounts.accountSubAccountPlaceholder": {
     message: "Account:SubAccount",
     description:
       "Placeholder text for account name input showing the expected format",
-  },
-  "page.accounts.accounts": {
-    message: "Accounts",
-    description: "Page title for the accounts list page",
-  },
-  "page.accounts.allTypes": {
-    message: "All Types",
-    description: "Filter option to show all event types",
   },
   "page.accounts.balance": {
     message: "Balance",
@@ -154,14 +76,6 @@ const enAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
   },
-  "page.accounts.closed": {
-    message: "Closed",
-    description: "Badge text showing an account is closed",
-  },
-  "page.accounts.closes": {
-    message: "Closes",
-    description: "Badge before an account's future close date",
-  },
   "page.accounts.deleteAccount": {
     message: "Delete Account",
     description: "Dialog title for deleting an account",
@@ -185,10 +99,6 @@ const enAccounts: Record<string, TranslationEntry> = {
     message: "Loading entry content...",
     description: "Loading message when fetching entry content in delete dialog",
   },
-  "page.accounts.noAccountsFound": {
-    message: "No accounts found",
-    description: "Empty state title when no accounts exist or match filters",
-  },
   "page.accounts.noAccountsMatchFilters": {
     message: "No accounts match your current filters.",
     description:
@@ -211,14 +121,6 @@ const enAccounts: Record<string, TranslationEntry> = {
   "page.accounts.openDate": {
     message: "Open Date",
     description: "Table column header and form label for account open date",
-  },
-  "page.accounts.searchAccounts": {
-    message: "Search accounts...",
-    description: "Placeholder text for accounts search input",
-  },
-  "page.accounts.type": {
-    message: "Type",
-    description: "Table column header for type",
   },
   "page.accounts.accountClosedToast": {
     message: "Account {account} closed",

@@ -12,17 +12,9 @@ const faErrors: Record<string, TranslationEntry> = {
     message: "پیام خطا",
     description: "Table column header for error message",
   },
-  "page.errors.errors": {
-    message: "خطاها",
-    description: "Errors in ledger file parsing",
-  },
   "page.errors.failedToLoadErrors": {
     message: "بارگذاری خطاها ناموفق بود",
     description: "Error title when errors fail to load",
-  },
-  "page.errors.line": {
-    message: "خط",
-    description: "Table column header for line number",
   },
   "page.errors.noErrorsFound": {
     message: "خطایی یافت نشد",

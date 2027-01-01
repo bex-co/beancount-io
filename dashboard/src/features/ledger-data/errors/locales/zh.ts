@@ -12,17 +12,9 @@ const zhErrors: Record<string, TranslationEntry> = {
     message: "错误信息",
     description: "Table column header for error message",
   },
-  "page.errors.errors": {
-    message: "错误",
-    description: "Errors in ledger file parsing",
-  },
   "page.errors.failedToLoadErrors": {
     message: "加载错误失败",
     description: "Error title when errors fail to load",
-  },
-  "page.errors.line": {
-    message: "行",
-    description: "Table column header for line number",
   },
   "page.errors.noErrorsFound": {
     message: "未找到错误",

@@ -8,10 +8,6 @@ const ukEvents: Record<string, TranslationEntry> = {
     message: "Опис",
     description: "Table column header for description",
   },
-  "page.events.events": {
-    message: "Події",
-    description: "Events in the ledger",
-  },
   "page.events.eventsCount": {
     message: "Події: {filtered} / {total}",
     description: "Count of filtered events out of total",

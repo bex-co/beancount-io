@@ -25,8 +25,6 @@ const ALLOWED_CROSSINGS = [
   "features/ledger-data/settings/collaborators-section/index.tsx -> @/features/collaboration/components/collaborator-row",
   "features/ledger-data/settings/collaborators-section/index.tsx -> @/features/collaboration/components/invite-collaborators-dialog",
   "features/ledger-data/settings/collaborators-section/index.tsx -> @/features/collaboration/components/types",
-  "features/ledger-data/statistics/__tests__/entries-count-percentage-locale.test.tsx -> @/features/journal/locales/de",
-  "features/ledger-data/statistics/__tests__/entries-count-percentage-locale.test.tsx -> @/features/journal/locales/en",
   "features/oauth/components/consent-steps.tsx -> @/features/auth/components/login-form",
   "features/oauth/components/consent-steps.tsx -> @/features/auth/components/otp-form",
   "features/oauth/components/consent-steps.tsx -> @/features/auth/components/register-form",

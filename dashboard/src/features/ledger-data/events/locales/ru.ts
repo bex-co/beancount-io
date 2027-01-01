@@ -8,10 +8,6 @@ const ruEvents: Record<string, TranslationEntry> = {
     message: "Описание",
     description: "Table column header for description",
   },
-  "page.events.events": {
-    message: "События",
-    description: "Events in the ledger",
-  },
   "page.events.eventsCount": {
     message: "События: {filtered} / {total}",
     description: "Count of filtered events out of total",

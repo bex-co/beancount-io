@@ -1,10 +1,10 @@
 import type { i18n as I18n } from "i18next";
 
 /**
- * English for pages reached only through their own routes. The entry chunk
- * every page downloads carries the rest of the English catalog; each of these
- * loads with its page's chunk, whose module registers it before the page
- * renders (w1/m51). The server registers all of them when it starts
+ * English for features with their own pages. The entry chunk every page
+ * downloads carries the rest of the English catalog; each of these loads with
+ * the chunk of its page, or of a part of it that another page shows, whose
+ * module registers it before it renders (w1/m51). The server registers all of them when it starts
  * (`@/i18n/english-everywhere`), so every server render has all of English.
  */
 const registered = new Set<Record<string, string>>();

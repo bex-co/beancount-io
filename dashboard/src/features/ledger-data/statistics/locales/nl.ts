@@ -84,10 +84,6 @@ const nlStatistics: Record<string, TranslationEntry> = {
     message: "Boekingen per rekening",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "Statistieken",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default nlStatistics;

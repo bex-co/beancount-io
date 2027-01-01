@@ -124,6 +124,29 @@ describe("FailedRenewalBanner", () => {
     expect(window.location.href).toBe("");
   });
 
+  it("stops a browser that is on its way to the portal once it is dismissed", async () => {
+    const stop = vi.fn();
+    vi.stubGlobal("location", { href: "" });
+    vi.stubGlobal("stop", stop);
+    const user = userEvent.setup();
+    status(subscription());
+    const sessionUrl = "https://portal.invalid/bps_1";
+    mockOpenPortal.mockResolvedValue({
+      data: { createStripePortalSession: { success: true, sessionUrl } },
+    });
+    render(<FailedRenewalBanner />);
+
+    await user.click(
+      screen.getByRole("button", { name: "common.failedRenewalUpdate" }),
+    );
+    expect(window.location.href).toBe(sessionUrl);
+    expect(stop).not.toHaveBeenCalled();
+    await user.click(
+      screen.getByRole("button", { name: "common.failedRenewalDismiss" }),
+    );
+    expect(stop).toHaveBeenCalledTimes(1);
+  });
+
   it("stays dismissed for the rest of the browser session", async () => {
     const user = userEvent.setup();
     status(subscription());

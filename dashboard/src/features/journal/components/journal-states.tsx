@@ -1,3 +1,4 @@
+import "../english";
 import { AlertCircle, BarChart3, BookOpen, XIcon } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Card, CardContent } from "@/common/components/ui/card";

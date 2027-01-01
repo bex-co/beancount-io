@@ -202,10 +202,6 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Рахунок обов'язковий",
     description: "Validation error when account is missing",
   },
-  "journal.addNewJournalEntry": {
-    message: "Додати новий запис журналу",
-    description: "Aria label for add new journal entry button",
-  },
   "journal.amountMustBeNumber": {
     message: "Сума має бути дійсним числом",
     description: "Validation error when amount is not numeric",
@@ -234,10 +230,6 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Потрібно щонайменше дві проводки",
     description: "Validation error when less than two postings exist",
   },
-  "journal.balance": {
-    message: "Баланс",
-    description: "Balance entry type",
-  },
   "journal.balanceHeader": {
     message: "Баланс",
     description: "Table header for balance column",
@@ -265,10 +257,6 @@ const ukJournal: Record<string, TranslationEntry> = {
   "journal.clearedTransactions": {
     message: "Проведені транзакції",
     description: "Filter tooltip for cleared transactions",
-  },
-  "journal.close": {
-    message: "Закрити",
-    description: "Close account entry type filter",
   },
   "journal.createNewJournalEntry": {
     message: "Створити новий запис журналу для цієї книги",
@@ -310,26 +298,6 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Валюта обов'язкова",
     description: "Validation error when currency is missing",
   },
-  "journal.custom": {
-    message: "Власний",
-    description: "Custom entry type filter",
-  },
-  "journal.commodity": {
-    message: "Товар",
-    description: "Name of the Commodity directive type",
-  },
-  "journal.event": {
-    message: "Подія",
-    description: "Name of the Event directive type",
-  },
-  "journal.query": {
-    message: "Запит",
-    description: "Name of the Query directive type",
-  },
-  "journal.date": {
-    message: "Дата",
-    description: "Label for date field",
-  },
   "journal.discovered": {
     message: "В",
     description: "Label for discovered document subtype filter",
@@ -341,10 +309,6 @@ const ukJournal: Record<string, TranslationEntry> = {
   "journal.copyLink": {
     message: "Копіювати посилання",
     description: "Button that copies the URL of this ledger entry's page",
-  },
-  "journal.document": {
-    message: "Документ",
-    description: "Document entry type filter",
   },
   "journal.downloadFilteredEntries": {
     message:
@@ -358,15 +322,6 @@ const ukJournal: Record<string, TranslationEntry> = {
   "journal.entryContext": {
     message: "Контекст запису",
     description: "Dialog title for entry context",
-  },
-  "journal.entryNotFound": {
-    message: "Запис не знайдено в книзі {ledgerName}",
-    description: "Heading for a missing entry in the named ledger",
-  },
-  "journal.entryLinkChanged": {
-    message:
-      "Можливо, запис відредагували або видалили. Після редагування запису посилання на нього змінюється.",
-    description: "Explains why a previously copied entry link may stop working",
   },
   "journal.entryContextDescription": {
     message: "Джерело та розташування у файлі для {entry}.",
@@ -453,10 +408,6 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Журнал",
     description: "Accessible name for the ledger journal table",
   },
-  "journal.journal": {
-    message: "Журнал",
-    description: "Navigation label for journal/transaction history page",
-  },
   "journal.journalExportedSuccess": {
     message: "Журнал успішно експортовано",
     description: "Success message after exporting journal",
@@ -486,33 +437,9 @@ const ukJournal: Record<string, TranslationEntry> = {
       "Додайте теги ({tagExample}) або посилання ({linkExample}) в кінці.",
     description: "Hint for adding tags and links after transaction narration",
   },
-  "journal.newEntry": {
-    message: "Новий запис",
-    description: "Dialog title for creating new journal entry",
-  },
-  "journal.noCurrenciesFound": {
-    message: "Валют не знайдено",
-    description: "Message when no currencies match search",
-  },
-  "journal.noJournalEntriesFound": {
-    message: "Записів журналу для поточних фільтрів не знайдено.",
-    description: "Message when journal has no entries matching filters",
-  },
   "journal.noJournalEntriesOfSelectedTypes": {
     message: "У журналі поки немає записів вибраних типів.",
     description: "Empty journal message without a scope filter",
-  },
-  "journal.noNarrationsFound": {
-    message: "Описів не знайдено",
-    description: "Message when no narrations match search",
-  },
-  "journal.noPayeesFound": {
-    message: "Отримувачів не знайдено",
-    description: "Message when no payees match search",
-  },
-  "journal.note": {
-    message: "Примітка",
-    description: "Note entry type",
   },
   "journal.noteContent": {
     message: "Вміст примітки",
@@ -522,10 +449,6 @@ const ukJournal: Record<string, TranslationEntry> = {
     message: "Вміст примітки обов'язковий",
     description: "Validation error when note content is missing",
   },
-  "journal.open": {
-    message: "Відкрити",
-    description: "Open account entry type filter",
-  },
   "journal.other": {
     message: "х",
     description: "Label for other transaction subtype filter",
@@ -533,10 +456,6 @@ const ukJournal: Record<string, TranslationEntry> = {
   "journal.otherTransactions": {
     message: "Інші транзакції",
     description: "Filter tooltip for other transactions",
-  },
-  "journal.pad": {
-    message: "Заповнення",
-    description: "Pad entry type filter",
   },
   "journal.payeePlaceholder": {
     message: "Отримувач",
@@ -559,26 +478,6 @@ const ukJournal: Record<string, TranslationEntry> = {
     description:
       "Label for the unit lot cost in expanded journal posting details",
   },
-  "journal.price": {
-    message: "Ціна",
-    description: "Price entry type filter",
-  },
-  "journal.selectAccount": {
-    message: "Виберіть рахунок...",
-    description: "Placeholder for account selection combobox",
-  },
-  "journal.selectCurrency": {
-    message: "Виберіть валюту...",
-    description: "Placeholder for currency selection combobox",
-  },
-  "journal.selectNarration": {
-    message: "Виберіть опис...",
-    description: "Placeholder for narration selection combobox",
-  },
-  "journal.selectPayee": {
-    message: "Виберіть отримувача...",
-    description: "Placeholder for payee selection combobox",
-  },
   "journal.toggleMetadata": {
     message: "Перемкнути метадані",
     description: "Filter tooltip to show/hide metadata",
@@ -586,10 +485,6 @@ const ukJournal: Record<string, TranslationEntry> = {
   "journal.togglePostings": {
     message: "Перемкнути проведення",
     description: "Filter tooltip to show/hide postings",
-  },
-  "journal.transaction": {
-    message: "Транзакція",
-    description: "Singular form of transaction",
   },
   "journal.unitsHeader": {
     message: "Одиниці",
@@ -701,32 +596,6 @@ const ukJournal: Record<string, TranslationEntry> = {
       "Проводки не збалансовані: залишок {residual}. Змініть суму або очистьте одну, щоб її було розраховано автоматично.",
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
-  },
-  "journal.accountNotOpen": {
-    message: "Рахунок {account} не відкрито в цій книзі.",
-    description:
-      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
-  },
-  "journal.alsoOpenAccount": {
-    message: "Також відкрити {account} {date}",
-    description:
-      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
-  },
-  "journal.accountClosedBefore": {
-    message: "Рахунок {account} закрито {date}, до цього запису.",
-    description:
-      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
-  },
-  "journal.accountOpensAfter": {
-    message: "Рахунок {account} відкривається {date}, після цього запису.",
-    description:
-      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
-  },
-  "journal.currencyNotAllowed": {
-    message:
-      "Рахунок {account} відкрито лише для {currencies}, тому книга відхилить {currency}.",
-    description:
-      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
   },
   "journal.discardEntryEditTitle": {
     message: "Скасувати редагування?",

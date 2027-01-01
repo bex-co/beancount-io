@@ -19,101 +19,20 @@ const jaAccounts: Record<string, TranslationEntry> = {
     description:
       "Accessible name for account row actions; {account} is the full account name",
   },
-  "page.accounts.account": {
-    message: "口座",
-    description: "Table column header for account name",
-  },
-  "page.accounts.accountNeedsChild": {
-    message: "{root} の後ろに名前を追加してください（例 {example}）。",
-    description:
-      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
-  },
-  "page.accounts.accountMustStartWith": {
-    message: "口座名は次のいずれかで始まる必要があります: {prefixes}",
-    description: "Validation error when account prefix is invalid",
-  },
   "page.accounts.timeFilterNotApplied": {
     message:
       "ここの残高は現在のものです。期間フィルターはこのページには適用されません。",
     description:
       "Note on the Accounts directory when a Time filter is in the URL; its balances are always current",
   },
-  "page.accounts.accountAlreadyOpen": {
-    message: "{account} はすでに開設されています（{date} から）。",
-    description:
-      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
-  },
-  "page.accounts.accountAlreadyClosed": {
-    message:
-      "{account} は {date} に閉鎖されています。Beancount では再度開設できません。",
-    description:
-      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
-  },
-  "page.accounts.accountClosesLater": {
-    message:
-      "{account} はこの帳簿ですでに開設されており、{date} に閉鎖されます。",
-    description:
-      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
-  },
   "page.accounts.accountName": {
     message: "口座名",
     description: "Form label for account name input",
-  },
-  "page.accounts.accountNameRequired": {
-    message: "口座名は必須です",
-    description: "Validation error when account name field is empty",
-  },
-  "page.accounts.accountNameInvalid": {
-    message:
-      "スペースや空の部分を含めず、コロンで区切った勘定科目名を入力してください",
-    description:
-      "Validation error when the account name is not a complete Beancount account token",
-  },
-  "page.accounts.accountNameWhitespace": {
-    message: "勘定科目名にスペースは使えません。",
-    description: "Validation error when the account name contains whitespace",
-  },
-  "page.accounts.accountNameEmptyComponent": {
-    message:
-      "空の部分を削除してください。「::」や先頭・末尾の「:」は使えません。",
-    description:
-      "Validation error when the account name has an empty colon-separated part",
-  },
-  "page.accounts.accountNameComponentStart": {
-    message:
-      "各部分は大文字または 0〜9 の数字で始める必要があります。「{component}」はそうなっていません（例：Assets:Bank）。",
-    description:
-      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
-  },
-  "page.accounts.accountNameFirstComponentStart": {
-    message:
-      "{root} の直後の部分は大文字または 0〜9 の数字で始める必要があります。「{component}」はそうなっていません。その下の部分なら「食」のような文字で始められます（例：Expenses:Food:食物）。",
-    description:
-      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
-  },
-  "page.accounts.accountNameRoot": {
-    message:
-      "「{component}」は口座名の先頭に使えません。大文字の後に文字・数字・ハイフンを続けてください（例：Assets）。",
-    description:
-      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
-  },
-  "page.accounts.accountNameInvalidCharacter": {
-    message: "「{component}」に使えるのは文字、数字、ハイフンだけです。",
-    description:
-      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
   },
   "page.accounts.accountSubAccountPlaceholder": {
     message: "口座:サブ口座",
     description:
       "Placeholder text for account name input showing the expected format",
-  },
-  "page.accounts.accounts": {
-    message: "口座",
-    description: "Page title for the accounts list page",
-  },
-  "page.accounts.allTypes": {
-    message: "すべてのタイプ",
-    description: "Filter option to show all event types",
   },
   "page.accounts.balance": {
     message: "残高",
@@ -158,14 +77,6 @@ const jaAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
   },
-  "page.accounts.closed": {
-    message: "閉鎖済み",
-    description: "Badge text showing an account is closed",
-  },
-  "page.accounts.closes": {
-    message: "閉鎖予定",
-    description: "Badge before an account's future close date",
-  },
   "page.accounts.deleteAccount": {
     message: "口座を削除",
     description: "Dialog title for deleting an account",
@@ -187,10 +98,6 @@ const jaAccounts: Record<string, TranslationEntry> = {
   "page.accounts.loadingEntryContent": {
     message: "エントリコンテンツを読み込み中...",
     description: "Loading message when fetching entry content in delete dialog",
-  },
-  "page.accounts.noAccountsFound": {
-    message: "口座が見つかりません",
-    description: "Empty state title when no accounts exist or match filters",
   },
   "page.accounts.noAccountsMatchFilters": {
     message: "現在のフィルターに一致する口座がありません。",
@@ -214,14 +121,6 @@ const jaAccounts: Record<string, TranslationEntry> = {
   "page.accounts.openDate": {
     message: "開設日",
     description: "Table column header and form label for account open date",
-  },
-  "page.accounts.searchAccounts": {
-    message: "口座を検索...",
-    description: "Placeholder text for accounts search input",
-  },
-  "page.accounts.type": {
-    message: "タイプ",
-    description: "Table column header for type",
   },
   "page.accounts.accountClosedToast": {
     message: "口座 {account} を閉鎖しました",

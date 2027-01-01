@@ -19,100 +19,20 @@ const bgAccounts: Record<string, TranslationEntry> = {
     description:
       "Accessible name for account row actions; {account} is the full account name",
   },
-  "page.accounts.account": {
-    message: "Сметка",
-    description: "Table column header for account name",
-  },
-  "page.accounts.accountNeedsChild": {
-    message: "Добавете име след {root}, например {example}.",
-    description:
-      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
-  },
-  "page.accounts.accountMustStartWith": {
-    message: "Сметката трябва да започва с един от: {prefixes}",
-    description: "Validation error when account prefix is invalid",
-  },
   "page.accounts.timeFilterNotApplied": {
     message:
       "Салдата тук са текущи. Филтърът по време не се прилага за тази страница.",
     description:
       "Note on the Accounts directory when a Time filter is in the URL; its balances are always current",
   },
-  "page.accounts.accountAlreadyOpen": {
-    message: "{account} вече е открита (от {date}).",
-    description:
-      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
-  },
-  "page.accounts.accountAlreadyClosed": {
-    message:
-      "{account} е закрита на {date}; Beancount не позволява повторното ѝ откриване.",
-    description:
-      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
-  },
-  "page.accounts.accountClosesLater": {
-    message: "{account} вече е отворена в тази книга и се закрива на {date}.",
-    description:
-      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
-  },
   "page.accounts.accountName": {
     message: "Наименование на сметката",
     description: "Form label for account name input",
-  },
-  "page.accounts.accountNameRequired": {
-    message: "Наименованието на сметката е задължително",
-    description: "Validation error when account name field is empty",
-  },
-  "page.accounts.accountNameInvalid": {
-    message:
-      "Използвайте компоненти на сметка, разделени с двоеточие, без интервали или празни части",
-    description:
-      "Validation error when the account name is not a complete Beancount account token",
-  },
-  "page.accounts.accountNameWhitespace": {
-    message: "Имената на сметки не може да съдържат интервали.",
-    description: "Validation error when the account name contains whitespace",
-  },
-  "page.accounts.accountNameEmptyComponent": {
-    message:
-      "Премахнете празната част: без „::“ и без „:“ в началото или края.",
-    description:
-      "Validation error when the account name has an empty colon-separated part",
-  },
-  "page.accounts.accountNameComponentStart": {
-    message:
-      "Всяка част трябва да започва с главна буква или цифра от 0 до 9 — „{component}“ не започва така (например Assets:Bank).",
-    description:
-      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
-  },
-  "page.accounts.accountNameFirstComponentStart": {
-    message:
-      "Частта непосредствено след {root} трябва да започва с главна буква или цифра от 0 до 9 — „{component}“ не започва така. По-долна част може да започва и с буква като 食, например Expenses:Food:食物.",
-    description:
-      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
-  },
-  "page.accounts.accountNameRoot": {
-    message:
-      "„{component}“ не може да е началото на име на сметка: използвайте главна буква, следвана от букви, цифри или тирета, например Assets.",
-    description:
-      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
-  },
-  "page.accounts.accountNameInvalidCharacter": {
-    message: "„{component}“ може да съдържа само букви, цифри и тирета.",
-    description:
-      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
   },
   "page.accounts.accountSubAccountPlaceholder": {
     message: "Account:SubAccount",
     description:
       "Placeholder text for account name input showing the expected format",
-  },
-  "page.accounts.accounts": {
-    message: "Сметки",
-    description: "Page title for the accounts list page",
-  },
-  "page.accounts.allTypes": {
-    message: "Всички типове",
-    description: "Filter option to show all event types",
   },
   "page.accounts.balance": {
     message: "Баланс",
@@ -157,14 +77,6 @@ const bgAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
   },
-  "page.accounts.closed": {
-    message: "Затворена",
-    description: "Badge text showing an account is closed",
-  },
-  "page.accounts.closes": {
-    message: "Закрива се на",
-    description: "Badge before an account's future close date",
-  },
   "page.accounts.deleteAccount": {
     message: "Изтрий сметка",
     description: "Dialog title for deleting an account",
@@ -188,10 +100,6 @@ const bgAccounts: Record<string, TranslationEntry> = {
     message: "Зареждане на съдържанието на записа...",
     description: "Loading message when fetching entry content in delete dialog",
   },
-  "page.accounts.noAccountsFound": {
-    message: "Не са намерени сметки",
-    description: "Empty state title when no accounts exist or match filters",
-  },
   "page.accounts.noAccountsMatchFilters": {
     message: "Няма сметки, отговарящи на текущите ви филтри.",
     description:
@@ -214,14 +122,6 @@ const bgAccounts: Record<string, TranslationEntry> = {
   "page.accounts.openDate": {
     message: "Дата на отваряне",
     description: "Table column header and form label for account open date",
-  },
-  "page.accounts.searchAccounts": {
-    message: "Търси сметки...",
-    description: "Placeholder text for accounts search input",
-  },
-  "page.accounts.type": {
-    message: "Тип",
-    description: "Table column header for type",
   },
   "page.accounts.accountClosedToast": {
     message: "Сметката {account} е затворена",

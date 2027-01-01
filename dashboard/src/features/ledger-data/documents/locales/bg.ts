@@ -4,14 +4,6 @@ export interface TranslationEntry {
 }
 
 const bgDocuments: Record<string, TranslationEntry> = {
-  "page.documents.documents": {
-    message: "Документи",
-    description: "Documents attached to ledger entries",
-  },
-  "page.documents.filename": {
-    message: "Име на файл",
-    description: "Table column header for filename",
-  },
   "page.documents.links": {
     message: "Връзки",
     description: "Table column header for links",

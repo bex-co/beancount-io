@@ -1,3 +1,4 @@
+import "../english";
 import { RelatedLinks } from "@/common/components/related-links";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
 import { useQuery } from "@apollo/client/react";

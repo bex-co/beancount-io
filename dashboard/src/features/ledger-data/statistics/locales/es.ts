@@ -84,10 +84,6 @@ const esStatistics: Record<string, TranslationEntry> = {
     message: "Asientos por cuenta",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "Estadísticas",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default esStatistics;

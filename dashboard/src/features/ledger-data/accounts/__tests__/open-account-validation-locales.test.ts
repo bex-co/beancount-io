@@ -1,8 +1,8 @@
 import { describe, expect, it } from "vitest";
-import frAccounts from "@/features/ledger-data/accounts/locales/fr";
-import caAccounts from "@/features/ledger-data/accounts/locales/ca";
-import ukAccounts from "@/features/ledger-data/accounts/locales/uk";
-import enAccounts from "@/features/ledger-data/accounts/locales/en";
+import frAccounts from "@/i18n/locales/common/fr";
+import caAccounts from "@/i18n/locales/common/ca";
+import ukAccounts from "@/i18n/locales/common/uk";
+import enAccounts from "@/i18n/locales/common/en";
 
 describe("open account validation locales", () => {
   it("localizes required and prefix messages in fr, ca, and uk", () => {

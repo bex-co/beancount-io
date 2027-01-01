@@ -47,10 +47,6 @@ const enHoldings: Record<string, TranslationEntry> = {
     message: "Export CSV",
     description: "Button text to export data as CSV",
   },
-  "page.holdings.holdings": {
-    message: "Holdings",
-    description: "Holdings/investments view in ledger",
-  },
   "page.holdings.holdingsByAccount": {
     message: "Holdings by Account",
     description: "Tab label for holdings grouped by account",

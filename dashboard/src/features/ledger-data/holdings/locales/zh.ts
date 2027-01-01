@@ -47,10 +47,6 @@ const zhHoldings: Record<string, TranslationEntry> = {
     message: "导出 CSV",
     description: "Button text to export data as CSV",
   },
-  "page.holdings.holdings": {
-    message: "持仓",
-    description: "Holdings/investments view in ledger",
-  },
   "page.holdings.holdingsByAccount": {
     message: "按账户持有",
     description: "Tab label for holdings grouped by account",

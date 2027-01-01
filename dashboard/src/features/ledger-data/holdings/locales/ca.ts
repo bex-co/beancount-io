@@ -47,10 +47,6 @@ const caHoldings: Record<string, TranslationEntry> = {
     message: "Exportar CSV",
     description: "Button text to export data as CSV",
   },
-  "page.holdings.holdings": {
-    message: "Participacions",
-    description: "Holdings/investments view in ledger",
-  },
   "page.holdings.holdingsByAccount": {
     message: "Participacions per compte",
     description: "Tab label for holdings grouped by account",

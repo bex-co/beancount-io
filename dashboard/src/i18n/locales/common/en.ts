@@ -1618,6 +1618,283 @@ const enCommon: Record<string, TranslationEntry> = {
     message: "Popular",
     description: "Badge label for the most popular tier",
   },
+  // Named outside their own pages, which load the rest of their keys
+  // (w31-routine/761).
+  "journal.addNewJournalEntry": {
+    message: "Add new journal entry",
+    description: "Aria label for add new journal entry button",
+  },
+  "journal.balance": {
+    message: "Balance",
+    description: "Balance entry type",
+  },
+  "journal.close": {
+    message: "Close",
+    description: "Close account entry type filter",
+  },
+  "journal.custom": {
+    message: "Custom",
+    description: "Custom entry type filter",
+  },
+  "journal.commodity": {
+    message: "Commodity",
+    description: "Name of the Commodity directive type",
+  },
+  "journal.event": {
+    message: "Event",
+    description: "Name of the Event directive type",
+  },
+  "journal.query": {
+    message: "Query",
+    description: "Name of the Query directive type",
+  },
+  "journal.date": {
+    message: "Date",
+    description: "Label for date field",
+  },
+  "journal.document": {
+    message: "Document",
+    description: "Document entry type filter",
+  },
+  "journal.entryNotFound": {
+    message: "Entry not found in {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "The entry may have been edited or deleted. Editing an entry changes its link.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
+  "journal.journal": {
+    message: "Journal",
+    description: "Navigation label for journal/transaction history page",
+  },
+  "journal.newEntry": {
+    message: "New Entry",
+    description: "Dialog title for creating new journal entry",
+  },
+  "journal.noCurrenciesFound": {
+    message: "No currencies found",
+    description: "Message when no currencies match search",
+  },
+  "journal.noJournalEntriesFound": {
+    message: "No journal entries found for the current filters.",
+    description: "Message when journal has no entries matching filters",
+  },
+  "journal.noNarrationsFound": {
+    message: "No narrations found",
+    description: "Message when no narrations match search",
+  },
+  "journal.noPayeesFound": {
+    message: "No payees found",
+    description: "Message when no payees match search",
+  },
+  "journal.note": {
+    message: "Note",
+    description: "Note entry type",
+  },
+  "journal.open": {
+    message: "Open",
+    description: "Open account entry type filter",
+  },
+  "journal.pad": {
+    message: "Pad",
+    description: "Pad entry type filter",
+  },
+  "journal.price": {
+    message: "Price",
+    description: "Price entry type filter",
+  },
+  "journal.selectAccount": {
+    message: "Select account...",
+    description: "Placeholder for account selection combobox",
+  },
+  "journal.selectCurrency": {
+    message: "Select currency...",
+    description: "Placeholder for currency selection combobox",
+  },
+  "journal.selectNarration": {
+    message: "Select narration...",
+    description: "Placeholder for narration selection combobox",
+  },
+  "journal.selectPayee": {
+    message: "Select payee...",
+    description: "Placeholder for payee selection combobox",
+  },
+  "journal.transaction": {
+    message: "Transaction",
+    description: "Singular form of transaction",
+  },
+  "journal.accountNotOpen": {
+    message: "{account} isn't open in this ledger.",
+    description:
+      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
+  },
+  "journal.alsoOpenAccount": {
+    message: "Also open {account} on {date}",
+    description:
+      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
+  },
+  "journal.accountClosedBefore": {
+    message: "{account} was closed on {date}, before this entry.",
+    description:
+      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
+  },
+  "journal.accountOpensAfter": {
+    message: "{account} opens on {date}, after this entry.",
+    description:
+      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
+  },
+  "journal.currencyNotAllowed": {
+    message:
+      "{account} is open for {currencies} only, so the ledger will refuse {currency}.",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
+  "page.accounts.account": {
+    message: "Account",
+    description: "Table column header for account name",
+  },
+  "page.accounts.accountNeedsChild": {
+    message: "Add a name after {root}, as in {example}.",
+    description:
+      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
+  },
+  "page.accounts.accountMustStartWith": {
+    message: "Account must start with one of: {prefixes}",
+    description: "Validation error when account prefix is invalid",
+  },
+  "page.accounts.accountAlreadyOpen": {
+    message: "{account} is already open (since {date}).",
+    description:
+      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
+  },
+  "page.accounts.accountAlreadyClosed": {
+    message: "{account} was closed on {date}; Beancount can't open it again.",
+    description:
+      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
+  },
+  "page.accounts.accountClosesLater": {
+    message: "{account} is already open in this ledger and closes on {date}.",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
+  "page.accounts.accountNameRequired": {
+    message: "Account name is required",
+    description: "Validation error when account name field is empty",
+  },
+  "page.accounts.accountNameInvalid": {
+    message:
+      "Use colon-separated account components without spaces or empty parts",
+    description:
+      "Validation error when the account name is not a complete Beancount account token",
+  },
+  "page.accounts.accountNameWhitespace": {
+    message: "Account names can't contain spaces.",
+    description: "Validation error when the account name contains whitespace",
+  },
+  "page.accounts.accountNameEmptyComponent": {
+    message: "Remove the empty part: no “::”, and no “:” at the start or end.",
+    description:
+      "Validation error when the account name has an empty colon-separated part",
+  },
+  "page.accounts.accountNameComponentStart": {
+    message:
+      "Each part must start with a capital letter or a digit 0–9 — “{component}” doesn't (for example Assets:Bank).",
+    description:
+      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
+  },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "The part right after {root} must start with a capital letter or a digit 0–9, and “{component}” doesn't. A part below it may start with a letter like 食, as in Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "“{component}” can't begin an account name: use a capital letter followed by letters, digits or hyphens, as in Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
+  "page.accounts.accountNameInvalidCharacter": {
+    message: "“{component}” can contain only letters, digits and hyphens.",
+    description:
+      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
+  },
+  "page.accounts.accounts": {
+    message: "Accounts",
+    description: "Page title for the accounts list page",
+  },
+  "page.accounts.allTypes": {
+    message: "All Types",
+    description: "Filter option to show all event types",
+  },
+  "page.accounts.closed": {
+    message: "Closed",
+    description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "Closes",
+    description: "Badge before an account's future close date",
+  },
+  "page.accounts.noAccountsFound": {
+    message: "No accounts found",
+    description: "Empty state title when no accounts exist or match filters",
+  },
+  "page.accounts.searchAccounts": {
+    message: "Search accounts...",
+    description: "Placeholder text for accounts search input",
+  },
+  "page.accounts.type": {
+    message: "Type",
+    description: "Table column header for type",
+  },
+  "page.commodities.commodities": {
+    message: "Commodities",
+    description: "Commodities/currencies view in ledger",
+  },
+  "page.documents.documents": {
+    message: "Documents",
+    description: "Documents attached to ledger entries",
+  },
+  "page.documents.filename": {
+    message: "Filename",
+    description: "Table column header for filename",
+  },
+  "page.errors.errors": {
+    message: "Errors",
+    description: "Errors in ledger file parsing",
+  },
+  "page.errors.line": {
+    message: "Line",
+    description: "Table column header for line number",
+  },
+  "page.events.events": {
+    message: "Events",
+    description: "Events in the ledger",
+  },
+  "page.holdings.holdings": {
+    message: "Holdings",
+    description: "Holdings/investments view in ledger",
+  },
+  "page.statistics.statistics": {
+    message: "Statistics",
+    description: "Statistics about the ledger",
+  },
+  "page.settings.makePublicTitle": {
+    message: "Make this ledger public?",
+    description:
+      "Title of the confirmation before a private ledger becomes public",
+  },
+  "page.settings.makePublicDescription": {
+    message:
+      "Anyone with the link, and search engines, will be able to see this ledger's transactions, balances, files and full commit history — including every earlier version of each file, and each commit's author name and email.",
+    description: "What becomes visible when a private ledger is made public",
+  },
+  "page.settings.makePublic": {
+    message: "Make public",
+    description: "Button that confirms making a private ledger public",
+  },
 };
 
 export default enCommon;

@@ -1,4 +1,4 @@
-import { useSyncExternalStore } from "react";
+import { useSyncExternalStore, type ReactNode } from "react";
 import { Link } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
 import { Button } from "@/common/components/ui/button";
@@ -23,6 +23,24 @@ function paysTwiceKey({
   // start included; otherwise both are stores.
   if (!billing.stripeRenews) return "common.billedTwiceByStores";
   return storeCopy(billing.store?.provider).billedTwice;
+}
+
+/** The way to Billing from a notice about a payment. */
+export function BillingPageButton({
+  children,
+  reloadDocument,
+}: {
+  children: ReactNode;
+  /** Loads the page anew, so one older than the current build gets there too. */
+  reloadDocument?: boolean;
+}) {
+  return (
+    <Button size="sm" asChild>
+      <Link to="/settings/billing" reloadDocument={reloadDocument}>
+        {children}
+      </Link>
+    </Button>
+  );
 }
 
 /**
@@ -55,9 +73,7 @@ export function BillingStatusBanner() {
         testId="duplicate-billing-banner"
         message={t(paysTwiceKey(status))}
       >
-        <Button size="sm" asChild>
-          <Link to="/settings/billing">{t("userSettings.billing")}</Link>
-        </Button>
+        <BillingPageButton>{t("userSettings.billing")}</BillingPageButton>
       </BillingBanner>
     );
   }

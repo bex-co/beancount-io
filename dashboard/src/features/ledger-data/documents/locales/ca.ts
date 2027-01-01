@@ -4,14 +4,6 @@ export interface TranslationEntry {
 }
 
 const caDocuments: Record<string, TranslationEntry> = {
-  "page.documents.documents": {
-    message: "Documents",
-    description: "Documents attached to ledger entries",
-  },
-  "page.documents.filename": {
-    message: "Nom del fitxer",
-    description: "Table column header for filename",
-  },
   "page.documents.links": {
     message: "Enllaços",
     description: "Table column header for links",

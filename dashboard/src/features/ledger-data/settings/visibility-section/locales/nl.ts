@@ -4,20 +4,6 @@ export interface TranslationEntry {
 }
 
 const nlVisibilitySection: Record<string, TranslationEntry> = {
-  "page.settings.makePublicTitle": {
-    message: "Dit grootboek openbaar maken?",
-    description:
-      "Title of the confirmation before a private ledger becomes public",
-  },
-  "page.settings.makePublicDescription": {
-    message:
-      "Iedereen met de link, en zoekmachines, kan dan de transacties, saldi, bestanden en volledige wijzigingsgeschiedenis van dit grootboek zien, inclusief elke eerdere versie van elk bestand en de naam en het e-mailadres van de auteur van elke wijziging.",
-    description: "What becomes visible when a private ledger is made public",
-  },
-  "page.settings.makePublic": {
-    message: "Openbaar maken",
-    description: "Button that confirms making a private ledger public",
-  },
   "page.settings.publicLedger": {
     message: "Openbaar grootboek",
     description: "Label when ledger is public",

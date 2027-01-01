@@ -1636,6 +1636,284 @@ const ptCommon: Record<string, TranslationEntry> = {
     message: "Popular",
     description: "Badge label for the most popular tier",
   },
+  // Named outside their own pages, which load the rest of their keys
+  // (w31-routine/761).
+  "journal.addNewJournalEntry": {
+    message: "Adicionar novo lançamento no diário",
+    description: "Aria label for add new journal entry button",
+  },
+  "journal.balance": {
+    message: "Saldo",
+    description: "Balance entry type",
+  },
+  "journal.close": {
+    message: "Fechar",
+    description: "Close account entry type filter",
+  },
+  "journal.custom": {
+    message: "Personalizado",
+    description: "Custom entry type filter",
+  },
+  "journal.commodity": {
+    message: "Commodity",
+    description: "Name of the Commodity directive type",
+  },
+  "journal.event": {
+    message: "Evento",
+    description: "Name of the Event directive type",
+  },
+  "journal.query": {
+    message: "Consulta",
+    description: "Name of the Query directive type",
+  },
+  "journal.date": {
+    message: "Data",
+    description: "Label for date field",
+  },
+  "journal.document": {
+    message: "Documento",
+    description: "Document entry type filter",
+  },
+  "journal.entryNotFound": {
+    message: "Lançamento não encontrado em {ledgerName}",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "O lançamento pode ter sido editado ou excluído. Ao editar um lançamento, o link dele muda.",
+    description: "Explains why a previously copied entry link may stop working",
+  },
+  "journal.journal": {
+    message: "Diário",
+    description: "Navigation label for journal/transaction history page",
+  },
+  "journal.newEntry": {
+    message: "Novo lançamento",
+    description: "Dialog title for creating new journal entry",
+  },
+  "journal.noCurrenciesFound": {
+    message: "Nenhuma moeda encontrada",
+    description: "Message when no currencies match search",
+  },
+  "journal.noJournalEntriesFound": {
+    message: "Nenhum lançamento no diário encontrado para os filtros atuais.",
+    description: "Message when journal has no entries matching filters",
+  },
+  "journal.noNarrationsFound": {
+    message: "Nenhuma descrição encontrada",
+    description: "Message when no narrations match search",
+  },
+  "journal.noPayeesFound": {
+    message: "Nenhum beneficiário encontrado",
+    description: "Message when no payees match search",
+  },
+  "journal.note": {
+    message: "Nota",
+    description: "Note entry type",
+  },
+  "journal.open": {
+    message: "Abrir",
+    description: "Open account entry type filter",
+  },
+  "journal.pad": {
+    message: "Ajuste",
+    description: "Pad entry type filter",
+  },
+  "journal.price": {
+    message: "Preço",
+    description: "Price entry type filter",
+  },
+  "journal.selectAccount": {
+    message: "Selecione a conta...",
+    description: "Placeholder for account selection combobox",
+  },
+  "journal.selectCurrency": {
+    message: "Selecione a moeda...",
+    description: "Placeholder for currency selection combobox",
+  },
+  "journal.selectNarration": {
+    message: "Selecione a descrição...",
+    description: "Placeholder for narration selection combobox",
+  },
+  "journal.selectPayee": {
+    message: "Selecione o beneficiário...",
+    description: "Placeholder for payee selection combobox",
+  },
+  "journal.transaction": {
+    message: "Transação",
+    description: "Singular form of transaction",
+  },
+  "journal.accountNotOpen": {
+    message: "{account} não está aberta neste livro.",
+    description:
+      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
+  },
+  "journal.alsoOpenAccount": {
+    message: "Abrir também {account} em {date}",
+    description:
+      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
+  },
+  "journal.accountClosedBefore": {
+    message: "{account} foi encerrada em {date}, antes deste lançamento.",
+    description:
+      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
+  },
+  "journal.accountOpensAfter": {
+    message: "{account} abre em {date}, depois deste lançamento.",
+    description:
+      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
+  },
+  "journal.currencyNotAllowed": {
+    message:
+      "{account} está aberta só para {currencies}, por isso o livro vai recusar {currency}.",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
+  "page.accounts.account": {
+    message: "Conta",
+    description: "Table column header for account name",
+  },
+  "page.accounts.accountNeedsChild": {
+    message: "Adicione um nome após {root}, como em {example}.",
+    description:
+      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
+  },
+  "page.accounts.accountMustStartWith": {
+    message: "A conta deve começar com um dos: {prefixes}",
+    description: "Validation error when account prefix is invalid",
+  },
+  "page.accounts.accountAlreadyOpen": {
+    message: "{account} já está aberta (desde {date}).",
+    description:
+      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
+  },
+  "page.accounts.accountAlreadyClosed": {
+    message:
+      "{account} foi encerrada em {date}; o Beancount não permite reabri-la.",
+    description:
+      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
+  },
+  "page.accounts.accountClosesLater": {
+    message: "{account} já está aberta neste livro e será encerrada em {date}.",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
+  "page.accounts.accountNameRequired": {
+    message: "O nome da conta é obrigatório",
+    description: "Validation error when account name field is empty",
+  },
+  "page.accounts.accountNameInvalid": {
+    message:
+      "Use componentes de conta separados por dois-pontos, sem espaços ou partes vazias",
+    description:
+      "Validation error when the account name is not a complete Beancount account token",
+  },
+  "page.accounts.accountNameWhitespace": {
+    message: "Os nomes de conta não podem conter espaços.",
+    description: "Validation error when the account name contains whitespace",
+  },
+  "page.accounts.accountNameEmptyComponent": {
+    message: "Remova a parte vazia: sem “::” nem “:” no início ou no fim.",
+    description:
+      "Validation error when the account name has an empty colon-separated part",
+  },
+  "page.accounts.accountNameComponentStart": {
+    message:
+      "Cada parte deve começar com uma letra maiúscula ou um dígito de 0 a 9 — “{component}” não começa (por exemplo Assets:Bank).",
+    description:
+      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
+  },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "A parte logo após {root} deve começar com uma letra maiúscula ou um dígito de 0 a 9 — “{component}” não começa. Uma parte mais abaixo pode começar com uma letra como 食, por exemplo Expenses:Food:食物.",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "“{component}” não pode iniciar um nome de conta: use uma letra maiúscula seguida de letras, dígitos ou hífenes, como em Assets.",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
+  "page.accounts.accountNameInvalidCharacter": {
+    message: "“{component}” só pode conter letras, dígitos e hífens.",
+    description:
+      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
+  },
+  "page.accounts.accounts": {
+    message: "Contas",
+    description: "Page title for the accounts list page",
+  },
+  "page.accounts.allTypes": {
+    message: "Todos os tipos",
+    description: "Filter option to show all event types",
+  },
+  "page.accounts.closed": {
+    message: "Fechada",
+    description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "Encerra em",
+    description: "Badge before an account's future close date",
+  },
+  "page.accounts.noAccountsFound": {
+    message: "Nenhuma conta encontrada",
+    description: "Empty state title when no accounts exist or match filters",
+  },
+  "page.accounts.searchAccounts": {
+    message: "Pesquisar contas...",
+    description: "Placeholder text for accounts search input",
+  },
+  "page.accounts.type": {
+    message: "Tipo",
+    description: "Table column header for type",
+  },
+  "page.commodities.commodities": {
+    message: "Commodities",
+    description: "Commodities/currencies view in ledger",
+  },
+  "page.documents.documents": {
+    message: "Documentos",
+    description: "Documents attached to ledger entries",
+  },
+  "page.documents.filename": {
+    message: "Nome do arquivo",
+    description: "Table column header for filename",
+  },
+  "page.errors.errors": {
+    message: "Erros",
+    description: "Errors in ledger file parsing",
+  },
+  "page.errors.line": {
+    message: "Linha",
+    description: "Table column header for line number",
+  },
+  "page.events.events": {
+    message: "Eventos",
+    description: "Events in the ledger",
+  },
+  "page.holdings.holdings": {
+    message: "Participações",
+    description: "Holdings/investments view in ledger",
+  },
+  "page.statistics.statistics": {
+    message: "Estatísticas",
+    description: "Statistics about the ledger",
+  },
+  "page.settings.makePublicTitle": {
+    message: "Tornar este livro público?",
+    description:
+      "Title of the confirmation before a private ledger becomes public",
+  },
+  "page.settings.makePublicDescription": {
+    message:
+      "Qualquer pessoa com o link, e os mecanismos de busca, poderá ver as transações, os saldos, os arquivos e o histórico completo de alterações deste livro, incluindo cada versão anterior de cada arquivo e o nome e o e-mail do autor de cada alteração.",
+    description: "What becomes visible when a private ledger is made public",
+  },
+  "page.settings.makePublic": {
+    message: "Tornar público",
+    description: "Button that confirms making a private ledger public",
+  },
 };
 
 export default ptCommon;

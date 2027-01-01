@@ -19,100 +19,20 @@ const faAccounts: Record<string, TranslationEntry> = {
     description:
       "Accessible name for account row actions; {account} is the full account name",
   },
-  "page.accounts.account": {
-    message: "حساب",
-    description: "Table column header for account name",
-  },
-  "page.accounts.accountNeedsChild": {
-    message: "بعد از {root} یک نام اضافه کنید، مانند {example}.",
-    description:
-      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
-  },
-  "page.accounts.accountMustStartWith": {
-    message: "حساب باید با یکی از این‌ها شروع شود: {prefixes}",
-    description: "Validation error when account prefix is invalid",
-  },
   "page.accounts.timeFilterNotApplied": {
     message:
       "مانده‌های اینجا فعلی هستند. فیلتر زمان روی این صفحه اعمال نمی‌شود.",
     description:
       "Note on the Accounts directory when a Time filter is in the URL; its balances are always current",
   },
-  "page.accounts.accountAlreadyOpen": {
-    message: "{account} از قبل باز است (از {date}).",
-    description:
-      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
-  },
-  "page.accounts.accountAlreadyClosed": {
-    message:
-      "{account} در {date} بسته شده است؛ Beancount اجازهٔ بازکردن دوبارهٔ آن را نمی‌دهد.",
-    description:
-      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
-  },
-  "page.accounts.accountClosesLater": {
-    message:
-      "\u200F{account} از قبل در این دفتر باز شده است و در {date} بسته می‌شود.",
-    description:
-      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
-  },
   "page.accounts.accountName": {
     message: "نام حساب",
     description: "Form label for account name input",
-  },
-  "page.accounts.accountNameRequired": {
-    message: "نام حساب الزامی است",
-    description: "Validation error when account name field is empty",
-  },
-  "page.accounts.accountNameInvalid": {
-    message:
-      "از اجزای حساب جداشده با دونقطه بدون فاصله یا بخش خالی استفاده کنید",
-    description:
-      "Validation error when the account name is not a complete Beancount account token",
-  },
-  "page.accounts.accountNameWhitespace": {
-    message: "نام حساب نمی‌تواند فاصله داشته باشد.",
-    description: "Validation error when the account name contains whitespace",
-  },
-  "page.accounts.accountNameEmptyComponent": {
-    message: "بخش خالی را حذف کنید: بدون «::» و بدون «:» در ابتدا یا انتها.",
-    description:
-      "Validation error when the account name has an empty colon-separated part",
-  },
-  "page.accounts.accountNameComponentStart": {
-    message:
-      "هر بخش باید با حرف بزرگ یا رقم 0 تا 9 شروع شود — «{component}» این‌طور نیست (برای نمونه Assets:Bank).",
-    description:
-      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
-  },
-  "page.accounts.accountNameFirstComponentStart": {
-    message:
-      "بخشِ درست بعد از {root} باید با حرف بزرگ یا رقم 0 تا 9 شروع شود — «{component}» این‌طور نیست. بخش‌های پایین‌تر می‌توانند با حرفی مانند 食 شروع شوند، برای نمونه Expenses:Food:食物.",
-    description:
-      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
-  },
-  "page.accounts.accountNameRoot": {
-    message:
-      "«{component}» نمی‌تواند آغاز نام حساب باشد: از یک حرف بزرگ و پس از آن حرف، رقم یا خط تیره استفاده کنید، مانند Assets.",
-    description:
-      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
-  },
-  "page.accounts.accountNameInvalidCharacter": {
-    message: "«{component}» فقط می‌تواند حرف، رقم و خط تیره داشته باشد.",
-    description:
-      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
   },
   "page.accounts.accountSubAccountPlaceholder": {
     message: "Account:SubAccount",
     description:
       "Placeholder text for account name input showing the expected format",
-  },
-  "page.accounts.accounts": {
-    message: "حساب‌ها",
-    description: "Page title for the accounts list page",
-  },
-  "page.accounts.allTypes": {
-    message: "همه انواع",
-    description: "Filter option to show all event types",
   },
   "page.accounts.balance": {
     message: "موجودی",
@@ -157,14 +77,6 @@ const faAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
   },
-  "page.accounts.closed": {
-    message: "بسته",
-    description: "Badge text showing an account is closed",
-  },
-  "page.accounts.closes": {
-    message: "بسته‌شدن در",
-    description: "Badge before an account's future close date",
-  },
   "page.accounts.deleteAccount": {
     message: "حذف حساب",
     description: "Dialog title for deleting an account",
@@ -188,10 +100,6 @@ const faAccounts: Record<string, TranslationEntry> = {
     message: "در حال بارگذاری محتوای ورودی...",
     description: "Loading message when fetching entry content in delete dialog",
   },
-  "page.accounts.noAccountsFound": {
-    message: "هیچ حسابی یافت نشد",
-    description: "Empty state title when no accounts exist or match filters",
-  },
   "page.accounts.noAccountsMatchFilters": {
     message: "هیچ حسابی با فیلترهای فعلی شما مطابقت ندارد.",
     description:
@@ -214,14 +122,6 @@ const faAccounts: Record<string, TranslationEntry> = {
   "page.accounts.openDate": {
     message: "تاریخ باز کردن",
     description: "Table column header and form label for account open date",
-  },
-  "page.accounts.searchAccounts": {
-    message: "جستجوی حساب‌ها...",
-    description: "Placeholder text for accounts search input",
-  },
-  "page.accounts.type": {
-    message: "نوع",
-    description: "Table column header for type",
   },
   "page.accounts.accountClosedToast": {
     message: "حساب {account} بسته شد",

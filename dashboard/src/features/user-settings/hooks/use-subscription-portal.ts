@@ -1,3 +1,6 @@
+// The banner on every ledger page opens the portal too, away from this
+// feature's pages and the English they bring.
+import "../english";
 import { useMutation } from "@apollo/client/react";
 import {
   CreateStripePortalSessionDocument,

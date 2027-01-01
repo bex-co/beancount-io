@@ -84,10 +84,6 @@ const zhStatistics: Record<string, TranslationEntry> = {
     message: "每个账户的过账",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "统计",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default zhStatistics;

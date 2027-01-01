@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const faCommodities: Record<string, TranslationEntry> = {
-  "page.commodities.commodities": {
-    message: "کالاها و ارزها",
-    description: "Commodities/currencies view in ledger",
-  },
   "page.commodities.failedToLoadCommodities": {
     message: "بارگذاری کالاها و ارزها ناموفق بود",
     description: "Error title when commodities fail to load",

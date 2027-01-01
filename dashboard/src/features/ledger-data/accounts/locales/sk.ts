@@ -19,100 +19,20 @@ const skAccounts: Record<string, TranslationEntry> = {
     description:
       "Accessible name for account row actions; {account} is the full account name",
   },
-  "page.accounts.account": {
-    message: "Účet",
-    description: "Table column header for account name",
-  },
-  "page.accounts.accountNeedsChild": {
-    message: "Za {root} pridajte názov, napríklad {example}.",
-    description:
-      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
-  },
-  "page.accounts.accountMustStartWith": {
-    message: "Účet musí začínať jedným z: {prefixes}",
-    description: "Validation error when account prefix is invalid",
-  },
   "page.accounts.timeFilterNotApplied": {
     message:
       "Zostatky tu sú aktuálne. Časový filter sa na túto stránku nevzťahuje.",
     description:
       "Note on the Accounts directory when a Time filter is in the URL; its balances are always current",
   },
-  "page.accounts.accountAlreadyOpen": {
-    message: "Účet {account} je už otvorený (od {date}).",
-    description:
-      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
-  },
-  "page.accounts.accountAlreadyClosed": {
-    message:
-      "Účet {account} bol zatvorený {date}; Beancount ho nedovolí znova otvoriť.",
-    description:
-      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
-  },
-  "page.accounts.accountClosesLater": {
-    message: "Účet {account} je v tejto knihe už otvorený a zatvorí sa {date}.",
-    description:
-      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
-  },
   "page.accounts.accountName": {
     message: "Názov účtu",
     description: "Form label for account name input",
-  },
-  "page.accounts.accountNameRequired": {
-    message: "Názov účtu je povinný",
-    description: "Validation error when account name field is empty",
-  },
-  "page.accounts.accountNameInvalid": {
-    message:
-      "Použite komponenty účtu oddelené dvojbodkou bez medzier a prázdnych častí",
-    description:
-      "Validation error when the account name is not a complete Beancount account token",
-  },
-  "page.accounts.accountNameWhitespace": {
-    message: "Názvy účtov nemôžu obsahovať medzery.",
-    description: "Validation error when the account name contains whitespace",
-  },
-  "page.accounts.accountNameEmptyComponent": {
-    message:
-      "Odstráňte prázdnu časť: bez „::“ a bez „:“ na začiatku alebo konci.",
-    description:
-      "Validation error when the account name has an empty colon-separated part",
-  },
-  "page.accounts.accountNameComponentStart": {
-    message:
-      "Každá časť musí začínať veľkým písmenom alebo číslicou 0 – 9 — „{component}“ tak nezačína (napríklad Assets:Bank).",
-    description:
-      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
-  },
-  "page.accounts.accountNameFirstComponentStart": {
-    message:
-      "Časť hneď za {root} musí začínať veľkým písmenom alebo číslicou 0 – 9 — „{component}“ tak nezačína. Časť pod ňou môže začínať aj písmenom ako 食, napríklad Expenses:Food:食物.",
-    description:
-      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
-  },
-  "page.accounts.accountNameRoot": {
-    message:
-      "„{component}“ nemôže začínať názov účtu: použite veľké písmeno, za ktorým nasledujú písmená, číslice alebo spojovníky, napríklad Assets.",
-    description:
-      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
-  },
-  "page.accounts.accountNameInvalidCharacter": {
-    message: "„{component}“ môže obsahovať iba písmená, číslice a spojovníky.",
-    description:
-      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
   },
   "page.accounts.accountSubAccountPlaceholder": {
     message: "Account:SubAccount",
     description:
       "Placeholder text for account name input showing the expected format",
-  },
-  "page.accounts.accounts": {
-    message: "Účty",
-    description: "Page title for the accounts list page",
-  },
-  "page.accounts.allTypes": {
-    message: "Všetky typy",
-    description: "Filter option to show all event types",
   },
   "page.accounts.balance": {
     message: "Zostatok",
@@ -157,14 +77,6 @@ const skAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
   },
-  "page.accounts.closed": {
-    message: "Uzavretý",
-    description: "Badge text showing an account is closed",
-  },
-  "page.accounts.closes": {
-    message: "Zatvorí sa",
-    description: "Badge before an account's future close date",
-  },
   "page.accounts.deleteAccount": {
     message: "Odstrániť účet",
     description: "Dialog title for deleting an account",
@@ -188,10 +100,6 @@ const skAccounts: Record<string, TranslationEntry> = {
     message: "Načítavam obsah záznamu...",
     description: "Loading message when fetching entry content in delete dialog",
   },
-  "page.accounts.noAccountsFound": {
-    message: "Nenašli sa žiadne účty",
-    description: "Empty state title when no accounts exist or match filters",
-  },
   "page.accounts.noAccountsMatchFilters": {
     message: "Žiadne účty nezodpovedajú vašim aktuálnym filtrom.",
     description:
@@ -214,14 +122,6 @@ const skAccounts: Record<string, TranslationEntry> = {
   "page.accounts.openDate": {
     message: "Dátum otvorenia",
     description: "Table column header and form label for account open date",
-  },
-  "page.accounts.searchAccounts": {
-    message: "Hľadať účty...",
-    description: "Placeholder text for accounts search input",
-  },
-  "page.accounts.type": {
-    message: "Typ",
-    description: "Table column header for type",
   },
   "page.accounts.accountClosedToast": {
     message: "Účet {account} bol zavretý",

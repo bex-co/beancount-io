@@ -12,17 +12,9 @@ const koErrors: Record<string, TranslationEntry> = {
     message: "오류 메시지",
     description: "Table column header for error message",
   },
-  "page.errors.errors": {
-    message: "오류",
-    description: "Errors in ledger file parsing",
-  },
   "page.errors.failedToLoadErrors": {
     message: "오류 불러오기 실패",
     description: "Error title when errors fail to load",
-  },
-  "page.errors.line": {
-    message: "줄",
-    description: "Table column header for line number",
   },
   "page.errors.noErrorsFound": {
     message: "오류가 없습니다",

@@ -139,10 +139,6 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "勘定科目は必須です",
     description: "Validation error when account is missing",
   },
-  "journal.addNewJournalEntry": {
-    message: "仕訳帳に新しいエントリを追加",
-    description: "Aria label for add new journal entry button",
-  },
   "journal.amountMustBeNumber": {
     message: "金額は有効な数値でなければなりません",
     description: "Validation error when amount is not numeric",
@@ -171,10 +167,6 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "少なくとも2つのポスティングが必要です",
     description: "Validation error when less than two postings exist",
   },
-  "journal.balance": {
-    message: "残高",
-    description: "Balance entry type",
-  },
   "journal.balanceHeader": {
     message: "残高",
     description: "Table header for balance column",
@@ -202,10 +194,6 @@ const jaJournal: Record<string, TranslationEntry> = {
   "journal.clearedTransactions": {
     message: "確定済みの取引",
     description: "Filter tooltip for cleared transactions",
-  },
-  "journal.close": {
-    message: "クローズ",
-    description: "Close account entry type filter",
   },
   "journal.createNewJournalEntry": {
     message: "この台帳の仕訳帳に新しいエントリを作成",
@@ -247,26 +235,6 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "通貨は必須です",
     description: "Validation error when currency is missing",
   },
-  "journal.custom": {
-    message: "カスタム",
-    description: "Custom entry type filter",
-  },
-  "journal.commodity": {
-    message: "商品",
-    description: "Name of the Commodity directive type",
-  },
-  "journal.event": {
-    message: "イベント",
-    description: "Name of the Event directive type",
-  },
-  "journal.query": {
-    message: "クエリ",
-    description: "Name of the Query directive type",
-  },
-  "journal.date": {
-    message: "日付",
-    description: "Label for date field",
-  },
   "journal.discovered": {
     message: "D",
     description: "Label for discovered document subtype filter",
@@ -278,10 +246,6 @@ const jaJournal: Record<string, TranslationEntry> = {
   "journal.copyLink": {
     message: "リンクをコピー",
     description: "Button that copies the URL of this ledger entry's page",
-  },
-  "journal.document": {
-    message: "ドキュメント",
-    description: "Document entry type filter",
   },
   "journal.downloadFilteredEntries": {
     message:
@@ -295,15 +259,6 @@ const jaJournal: Record<string, TranslationEntry> = {
   "journal.entryContext": {
     message: "エントリコンテキスト",
     description: "Dialog title for entry context",
-  },
-  "journal.entryNotFound": {
-    message: "{ledgerName} にエントリが見つかりません",
-    description: "Heading for a missing entry in the named ledger",
-  },
-  "journal.entryLinkChanged": {
-    message:
-      "エントリは編集または削除された可能性があります。エントリを編集すると、そのリンクが変わります。",
-    description: "Explains why a previously copied entry link may stop working",
   },
   "journal.entryContextDescription": {
     message: "{entry} のソースとファイル内の位置。",
@@ -391,10 +346,6 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "仕訳帳",
     description: "Accessible name for the ledger journal table",
   },
-  "journal.journal": {
-    message: "仕訳帳",
-    description: "Navigation label for journal/transaction history page",
-  },
   "journal.journalExportedSuccess": {
     message: "仕訳帳が正常にエクスポートされました",
     description: "Success message after exporting journal",
@@ -424,33 +375,9 @@ const jaJournal: Record<string, TranslationEntry> = {
       "末尾にタグ（{tagExample}）やリンク（{linkExample}）を追加できます。",
     description: "Hint for adding tags and links after transaction narration",
   },
-  "journal.newEntry": {
-    message: "新しいエントリ",
-    description: "Dialog title for creating new journal entry",
-  },
-  "journal.noCurrenciesFound": {
-    message: "通貨が見つかりません",
-    description: "Message when no currencies match search",
-  },
-  "journal.noJournalEntriesFound": {
-    message: "現在のフィルターに一致する仕訳帳のエントリが見つかりません。",
-    description: "Message when journal has no entries matching filters",
-  },
   "journal.noJournalEntriesOfSelectedTypes": {
     message: "選択した種類の仕訳帳エントリはまだありません。",
     description: "Empty journal message without a scope filter",
-  },
-  "journal.noNarrationsFound": {
-    message: "説明が見つかりません",
-    description: "Message when no narrations match search",
-  },
-  "journal.noPayeesFound": {
-    message: "支払先が見つかりません",
-    description: "Message when no payees match search",
-  },
-  "journal.note": {
-    message: "メモ",
-    description: "Note entry type",
   },
   "journal.noteContent": {
     message: "メモの内容",
@@ -460,10 +387,6 @@ const jaJournal: Record<string, TranslationEntry> = {
     message: "メモの内容は必須です",
     description: "Validation error when note content is missing",
   },
-  "journal.open": {
-    message: "オープン",
-    description: "Open account entry type filter",
-  },
   "journal.other": {
     message: "x",
     description: "Label for other transaction subtype filter",
@@ -471,10 +394,6 @@ const jaJournal: Record<string, TranslationEntry> = {
   "journal.otherTransactions": {
     message: "その他の取引",
     description: "Filter tooltip for other transactions",
-  },
-  "journal.pad": {
-    message: "パッド",
-    description: "Pad entry type filter",
   },
   "journal.payeePlaceholder": {
     message: "支払先",
@@ -497,26 +416,6 @@ const jaJournal: Record<string, TranslationEntry> = {
     description:
       "Label for the unit lot cost in expanded journal posting details",
   },
-  "journal.price": {
-    message: "価格",
-    description: "Price entry type filter",
-  },
-  "journal.selectAccount": {
-    message: "勘定科目を選択...",
-    description: "Placeholder for account selection combobox",
-  },
-  "journal.selectCurrency": {
-    message: "通貨を選択...",
-    description: "Placeholder for currency selection combobox",
-  },
-  "journal.selectNarration": {
-    message: "説明を選択...",
-    description: "Placeholder for narration selection combobox",
-  },
-  "journal.selectPayee": {
-    message: "支払先を選択...",
-    description: "Placeholder for payee selection combobox",
-  },
   "journal.toggleMetadata": {
     message: "メタデータを切り替え",
     description: "Filter tooltip to show/hide metadata",
@@ -524,10 +423,6 @@ const jaJournal: Record<string, TranslationEntry> = {
   "journal.togglePostings": {
     message: "ポスティングを切り替え",
     description: "Filter tooltip to show/hide postings",
-  },
-  "journal.transaction": {
-    message: "取引",
-    description: "Singular form of transaction",
   },
   "journal.unitsHeader": {
     message: "単位",
@@ -639,32 +534,6 @@ const jaJournal: Record<string, TranslationEntry> = {
       "仕訳行の貸借が一致しません：{residual} の差額があります。金額を修正するか、1 つを空欄にして自動で調整してください。",
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
-  },
-  "journal.accountNotOpen": {
-    message: "{account} はこの元帳で開設されていません。",
-    description:
-      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
-  },
-  "journal.alsoOpenAccount": {
-    message: "{account} を {date} に開設する",
-    description:
-      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
-  },
-  "journal.accountClosedBefore": {
-    message: "{account} はこの仕訳より前の {date} に閉鎖されています。",
-    description:
-      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
-  },
-  "journal.accountOpensAfter": {
-    message: "{account} はこの仕訳より後の {date} に開設されます。",
-    description:
-      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
-  },
-  "journal.currencyNotAllowed": {
-    message:
-      "{account} は {currencies} のみで開設されているため、元帳は {currency} を拒否します。",
-    description:
-      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
   },
   "journal.discardEntryEditTitle": {
     message: "編集を破棄しますか？",

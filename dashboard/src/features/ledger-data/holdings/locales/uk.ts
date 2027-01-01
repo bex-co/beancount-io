@@ -47,10 +47,6 @@ const ukHoldings: Record<string, TranslationEntry> = {
     message: "Експорт CSV",
     description: "Button text to export data as CSV",
   },
-  "page.holdings.holdings": {
-    message: "Холдинги",
-    description: "Holdings/investments view in ledger",
-  },
   "page.holdings.holdingsByAccount": {
     message: "Холдинги за рахунками",
     description: "Tab label for holdings grouped by account",

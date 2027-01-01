@@ -19,99 +19,20 @@ const ruAccounts: Record<string, TranslationEntry> = {
     description:
       "Accessible name for account row actions; {account} is the full account name",
   },
-  "page.accounts.account": {
-    message: "Счёт",
-    description: "Table column header for account name",
-  },
-  "page.accounts.accountNeedsChild": {
-    message: "Добавьте имя после {root}, как в {example}.",
-    description:
-      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
-  },
-  "page.accounts.accountMustStartWith": {
-    message: "Счёт должен начинаться с одного из: {prefixes}",
-    description: "Validation error when account prefix is invalid",
-  },
   "page.accounts.timeFilterNotApplied": {
     message:
       "Здесь показаны текущие остатки. Фильтр по времени к этой странице не применяется.",
     description:
       "Note on the Accounts directory when a Time filter is in the URL; its balances are always current",
   },
-  "page.accounts.accountAlreadyOpen": {
-    message: "Счёт {account} уже открыт (с {date}).",
-    description:
-      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
-  },
-  "page.accounts.accountAlreadyClosed": {
-    message:
-      "Счёт {account} закрыт {date}; Beancount не позволяет открыть его снова.",
-    description:
-      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
-  },
-  "page.accounts.accountClosesLater": {
-    message: "Счёт {account} уже открыт в этой книге и закроется {date}.",
-    description:
-      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
-  },
   "page.accounts.accountName": {
     message: "Название счёта",
     description: "Form label for account name input",
-  },
-  "page.accounts.accountNameRequired": {
-    message: "Название счёта обязательно",
-    description: "Validation error when account name field is empty",
-  },
-  "page.accounts.accountNameInvalid": {
-    message:
-      "Используйте компоненты счёта через двоеточие без пробелов и пустых частей",
-    description:
-      "Validation error when the account name is not a complete Beancount account token",
-  },
-  "page.accounts.accountNameWhitespace": {
-    message: "Имена счетов не могут содержать пробелы.",
-    description: "Validation error when the account name contains whitespace",
-  },
-  "page.accounts.accountNameEmptyComponent": {
-    message: "Уберите пустую часть: без «::» и без «:» в начале или конце.",
-    description:
-      "Validation error when the account name has an empty colon-separated part",
-  },
-  "page.accounts.accountNameComponentStart": {
-    message:
-      "Каждая часть должна начинаться с заглавной буквы или цифры от 0 до 9 — «{component}» так не начинается (например, Assets:Bank).",
-    description:
-      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
-  },
-  "page.accounts.accountNameFirstComponentStart": {
-    message:
-      "Часть сразу после {root} должна начинаться с заглавной буквы или цифры от 0 до 9 — «{component}» так не начинается. Часть ниже может начинаться и с буквы вроде 食, например Expenses:Food:食物.",
-    description:
-      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
-  },
-  "page.accounts.accountNameRoot": {
-    message:
-      "«{component}» не может начинать имя счёта: используйте заглавную букву, за которой идут буквы, цифры или дефисы, например Assets.",
-    description:
-      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
-  },
-  "page.accounts.accountNameInvalidCharacter": {
-    message: "«{component}» может содержать только буквы, цифры и дефисы.",
-    description:
-      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
   },
   "page.accounts.accountSubAccountPlaceholder": {
     message: "Account:SubAccount",
     description:
       "Placeholder text for account name input showing the expected format",
-  },
-  "page.accounts.accounts": {
-    message: "Счета",
-    description: "Page title for the accounts list page",
-  },
-  "page.accounts.allTypes": {
-    message: "Все типы",
-    description: "Filter option to show all event types",
   },
   "page.accounts.balance": {
     message: "Баланс",
@@ -156,14 +77,6 @@ const ruAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
   },
-  "page.accounts.closed": {
-    message: "Закрыт",
-    description: "Badge text showing an account is closed",
-  },
-  "page.accounts.closes": {
-    message: "Закроется",
-    description: "Badge before an account's future close date",
-  },
   "page.accounts.deleteAccount": {
     message: "Удалить счёт",
     description: "Dialog title for deleting an account",
@@ -185,10 +98,6 @@ const ruAccounts: Record<string, TranslationEntry> = {
   "page.accounts.loadingEntryContent": {
     message: "Загрузка содержимого записи...",
     description: "Loading message when fetching entry content in delete dialog",
-  },
-  "page.accounts.noAccountsFound": {
-    message: "Счета не найдены",
-    description: "Empty state title when no accounts exist or match filters",
   },
   "page.accounts.noAccountsMatchFilters": {
     message: "Ни один счёт не соответствует вашим текущим фильтрам.",
@@ -212,14 +121,6 @@ const ruAccounts: Record<string, TranslationEntry> = {
   "page.accounts.openDate": {
     message: "Дата открытия",
     description: "Table column header and form label for account open date",
-  },
-  "page.accounts.searchAccounts": {
-    message: "Поиск счетов...",
-    description: "Placeholder text for accounts search input",
-  },
-  "page.accounts.type": {
-    message: "Тип",
-    description: "Table column header for type",
   },
   "page.accounts.accountClosedToast": {
     message: "Счёт {account} закрыт",

@@ -8,10 +8,6 @@ const koEvents: Record<string, TranslationEntry> = {
     message: "설명",
     description: "Table column header for description",
   },
-  "page.events.events": {
-    message: "이벤트",
-    description: "Events in the ledger",
-  },
   "page.events.eventsCount": {
     message: "이벤트: {filtered} / {total}",
     description: "Count of filtered events out of total",

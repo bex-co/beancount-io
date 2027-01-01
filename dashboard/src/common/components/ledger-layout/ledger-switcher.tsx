@@ -1,10 +1,5 @@
 import React, { Suspense, useState } from "react";
-import {
-  useHydrated,
-  useNavigate,
-  useLocation,
-  Link,
-} from "@tanstack/react-router";
+import { useHydrated, useLocation, Link } from "@tanstack/react-router";
 import { EXACT_PAGE_LINK } from "@/common/lib/navigation/active-options";
 import { isPlainClick } from "@/common/lib/navigation/is-plain-click";
 import { ChevronsUpDown, Check, Plus, LayoutGrid, User } from "lucide-react";
@@ -37,7 +32,6 @@ import { ErrorBoundary } from "@/common/components/error-boundary";
 import { RouteChunkError } from "@/common/root-route/route-chunk-error";
 import { lazyComponent } from "@/common/lib/lazy-component";
 import { LedgerVisibilityIcon } from "./ledger-visibility-icon";
-import { toast } from "sonner";
 import { cn } from "@/common/lib/utils/utils";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { decodeLedgerId, parseLedgerFullName } from "@/common/lib/utils/encode";
@@ -145,7 +139,6 @@ function LedgerAuthenticatedSwitcher({
 }: LedgerSwitcherProps) {
   const { t } = useTranslations();
   const hydrated = useHydrated();
-  const navigate = useNavigate();
   const location = useLocation();
   const { isMobile, setOpenMobile } = useSidebar();
   const [open, setOpen] = useState(false);
@@ -224,20 +217,11 @@ function LedgerAuthenticatedSwitcher({
     closeMobileDrawer();
   };
 
-  const openCreatedLedger = (newLedgerId: string | undefined) => {
-    skipCreateFocusRestoreRef.current = Boolean(newLedgerId);
+  const handleLedgerCreated = (opensLedger: boolean) => {
+    skipCreateFocusRestoreRef.current = opensLedger;
     createDialog.close();
     setOpen(false);
     closeMobileDrawer();
-    toast.success(t("page.dashboard.ledgerCreatedSuccess"));
-
-    // Navigate to the new ledger
-    if (newLedgerId) {
-      const { ledgerOwner, ledgerName } = decodeLedgerId(newLedgerId);
-      void navigate({
-        to: `/ledger/${ledgerOwner}/${ledgerName}`,
-      });
-    }
   };
 
   const { owner, repo } = parseLedgerFullName(fullName);
@@ -536,7 +520,7 @@ function LedgerAuthenticatedSwitcher({
           <ErrorBoundary fallback={<RouteChunkError />}>
             <Suspense fallback={<Skeleton className="h-64 w-full" />}>
               <CreateLedgerForm
-                onCreated={openCreatedLedger}
+                onCreated={handleLedgerCreated}
                 {...createDialog.formProps}
               />
             </Suspense>

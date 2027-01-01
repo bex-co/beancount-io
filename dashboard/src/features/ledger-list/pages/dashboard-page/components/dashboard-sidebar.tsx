@@ -68,10 +68,7 @@ import {
   GetCurrentUserDocument,
   type ListLedgersQuery,
 } from "@/graphql/definitions";
-import {
-  useCreateLedger,
-  type CreateLedgerFormValues,
-} from "@/features/ledger-list/hooks/use-create-ledger";
+import { CreateLedgerForm } from "@/features/ledger-list/components/create-ledger-form";
 import {
   LedgerForm,
   type LedgerChanges,
@@ -387,10 +384,6 @@ export function DashboardSidebar() {
   const retryInDrawer = isMobile && openMobile;
   useRefreshFailedToast(hasList && !retryInDrawer ? error : undefined, retry);
 
-  const [createLedgerMutation, { loading: createLoading }] = useCreateLedger([
-    ListLedgersDocument,
-    GetCurrentUserDocument,
-  ]);
   const [updateLedgerMutation, { loading: updateLoading }] = useMutation(
     UpdateLedgerDocument,
     {
@@ -417,25 +410,9 @@ export function DashboardSidebar() {
     },
   );
 
-  const handleCreateLedger = async (data: CreateLedgerFormValues) => {
-    try {
-      const result = await createLedgerMutation(data);
-      createDialog.close();
-      toast.success(t("page.dashboard.ledgerCreatedSuccess"));
-
-      // Navigate to the newly created ledger
-      if (result.data?.createLedger) {
-        const { ledgerOwner, ledgerName } = decodeLedgerId(
-          result.data.createLedger.id,
-        );
-        skipCreateFocusRestoreRef.current = true;
-        void navigate({ to: `/ledger/${ledgerOwner}/${ledgerName}` });
-      }
-      return true;
-    } catch (error) {
-      toast.error(formatError(error));
-      console.error("Failed to create ledger:", error);
-    }
+  const handleLedgerCreated = (opensLedger: boolean) => {
+    skipCreateFocusRestoreRef.current = opensLedger;
+    createDialog.close();
   };
 
   const handleDeleteLedger = async (ledger: ListLedgerItem) => {
@@ -582,9 +559,8 @@ export function DashboardSidebar() {
               {t("page.dashboard.createNewLedgerDescription")}
             </DialogDescription>
           </DialogHeader>
-          <LedgerForm
-            onSubmit={handleCreateLedger}
-            isLoading={createLoading}
+          <CreateLedgerForm
+            onCreated={handleLedgerCreated}
             {...createDialog.formProps}
           />
           {createDialog.confirmation}

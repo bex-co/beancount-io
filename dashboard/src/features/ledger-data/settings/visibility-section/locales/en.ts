@@ -4,20 +4,6 @@ export interface TranslationEntry {
 }
 
 const enVisibilitySection: Record<string, TranslationEntry> = {
-  "page.settings.makePublicTitle": {
-    message: "Make this ledger public?",
-    description:
-      "Title of the confirmation before a private ledger becomes public",
-  },
-  "page.settings.makePublicDescription": {
-    message:
-      "Anyone with the link, and search engines, will be able to see this ledger's transactions, balances, files and full commit history — including every earlier version of each file, and each commit's author name and email.",
-    description: "What becomes visible when a private ledger is made public",
-  },
-  "page.settings.makePublic": {
-    message: "Make public",
-    description: "Button that confirms making a private ledger public",
-  },
   "page.settings.publicLedger": {
     message: "Public Ledger",
     description: "Label when ledger is public",

@@ -1,15 +1,10 @@
 import { useRef, useState } from "react";
-import { Link, useHydrated, useNavigate } from "@tanstack/react-router";
+import { Link, useHydrated } from "@tanstack/react-router";
 import { ArrowRight, Plus } from "lucide-react";
-import { toast } from "sonner";
 import { DashboardLayout } from "./components/dashboard-layout";
 import { ActivityFeed } from "../../components/activity-feed";
 import { WhatsNew } from "../../components/whats-new";
-import { LedgerForm } from "../../components/ledger-form";
-import {
-  useCreateLedger,
-  type CreateLedgerFormValues,
-} from "../../hooks/use-create-ledger";
+import { CreateLedgerForm } from "../../components/create-ledger-form";
 import { useLedgerFormDialog } from "../../hooks/use-ledger-form-dialog";
 import { PageSEO } from "@/common/components/seo/page-seo";
 import { LedgerPage, LedgerPageHeading } from "@/common/components/ledger-page";
@@ -29,10 +24,6 @@ import { useAllLedgers } from "@/common/hooks/use-all-ledgers";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { restoreFocusOnDialogClose } from "@/common/lib/focus/restore-focus-on-dialog-close";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
-import {
-  GetCurrentUserDocument,
-  ListLedgersDocument,
-} from "@/graphql/definitions";
 
 /**
  * Quick-access ledger list shown in the main flow when the sidebar rests as a
@@ -42,40 +33,17 @@ import {
 function MobileLedgersSection() {
   const { t } = useTranslations();
   const hydrated = useHydrated();
-  const navigate = useNavigate();
   const formatError = useErrorMessage();
   const { data, loading, error, refetch } = useAllLedgers();
-  const [createLedgerMutation, { loading: createLoading }] = useCreateLedger([
-    ListLedgersDocument,
-    GetCurrentUserDocument,
-  ]);
   const [isCreateDialogOpen, setIsCreateDialogOpen] = useState(false);
   const createReturnFocusRef = useRef<HTMLElement | null>(null);
   const skipCreateFocusRestoreRef = useRef(false);
   const createDialog = useLedgerFormDialog(() => setIsCreateDialogOpen(false));
   const ledgers = data?.listLedgers ?? [];
 
-  const handleCreateLedger = async (values: CreateLedgerFormValues) => {
-    try {
-      const result = await createLedgerMutation(values);
-      createDialog.close();
-      toast.success(t("page.dashboard.ledgerCreatedSuccess"));
-      if (result.data?.createLedger) {
-        const { ledgerOwner, ledgerName } = decodeLedgerId(
-          result.data.createLedger.id,
-        );
-        skipCreateFocusRestoreRef.current = true;
-        void navigate({
-          to: "/ledger/$ledgerOwner/$ledgerName",
-          params: { ledgerOwner, ledgerName },
-        });
-      }
-      return true;
-    } catch (error) {
-      toast.error(formatError(error));
-      console.error("Failed to create ledger:", error);
-      return false;
-    }
+  const handleLedgerCreated = (opensLedger: boolean) => {
+    skipCreateFocusRestoreRef.current = opensLedger;
+    createDialog.close();
   };
 
   return (
@@ -191,9 +159,8 @@ function MobileLedgersSection() {
               {t("page.dashboard.createNewLedgerDescription")}
             </DialogDescription>
           </DialogHeader>
-          <LedgerForm
-            onSubmit={handleCreateLedger}
-            isLoading={createLoading}
+          <CreateLedgerForm
+            onCreated={handleLedgerCreated}
             {...createDialog.formProps}
           />
           {createDialog.confirmation}

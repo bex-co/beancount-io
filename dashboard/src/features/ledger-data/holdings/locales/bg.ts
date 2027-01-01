@@ -47,10 +47,6 @@ const bgHoldings: Record<string, TranslationEntry> = {
     message: "Експорт в CSV",
     description: "Button text to export data as CSV",
   },
-  "page.holdings.holdings": {
-    message: "Притежания",
-    description: "Holdings/investments view in ledger",
-  },
   "page.holdings.holdingsByAccount": {
     message: "Активи по сметка",
     description: "Tab label for holdings grouped by account",

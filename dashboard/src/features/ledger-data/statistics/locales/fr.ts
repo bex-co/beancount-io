@@ -84,10 +84,6 @@ const frStatistics: Record<string, TranslationEntry> = {
     message: "Écritures par compte",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "Statistiques",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default frStatistics;

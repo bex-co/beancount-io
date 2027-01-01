@@ -84,10 +84,6 @@ const enStatistics: Record<string, TranslationEntry> = {
     message: "Postings per Account",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "Statistics",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default enStatistics;

@@ -40,88 +40,13 @@ const skCollaboration: Record<string, TranslationEntry> = {
     description:
       "Preview of a collaborator's current and requested permissions before saving",
   },
-  "collaboration.collaboratorAddedSuccess_one": {
-    message: "Pridaný {count} spolupracovník",
-    description: "Number of collaborators successfully added",
-  },
-  "collaboration.collaboratorAddedSuccess_few": {
-    message: "Pridaní {count} spolupracovníci",
-    description: "Number of collaborators successfully added",
-  },
-  "collaboration.collaboratorAddedSuccess_many": {
-    message: "Pridaných {count} spolupracovníka",
-    description: "Number of collaborators successfully added",
-  },
-  "collaboration.collaboratorAddedSuccess_other": {
-    message: "Pridaných {count} spolupracovníkov",
-    description: "Number of collaborators successfully added",
-  },
-  "collaboration.collaboratorUpdatedSuccess_one": {
-    message: "Prístup sa aktualizoval pre {count} spolupracovníka",
-    description: "Number of existing collaborators whose access was updated",
-  },
-  "collaboration.collaboratorUpdatedSuccess_few": {
-    message: "Prístup sa aktualizoval pre {count} spolupracovníkov",
-    description: "Number of existing collaborators whose access was updated",
-  },
-  "collaboration.collaboratorUpdatedSuccess_many": {
-    message: "Prístup sa aktualizoval pre {count} spolupracovníka",
-    description: "Number of existing collaborators whose access was updated",
-  },
-  "collaboration.collaboratorUpdatedSuccess_other": {
-    message: "Prístup sa aktualizoval pre {count} spolupracovníkov",
-    description: "Number of existing collaborators whose access was updated",
-  },
-  "collaboration.collaboratorRemovedSuccess": {
-    message: "Spolupracovník bol úspešne odstránený",
-    description: "Success message when collaborator is removed",
-  },
-  "collaboration.collaborators": {
-    message: "Spolupracovníci",
-    description: "People who can access the ledger",
-  },
   "collaboration.errorLoadingCollaborators": {
     message: "Chyba pri načítaní spolupracovníkov",
     description: "Error title when collaborators fail to load",
   },
-  "collaboration.ownerPlanLimitReached": {
-    message:
-      "Plán vlastníka tejto knihy nepovoľuje ďalších spolupracovníkov. Len vlastník môže prejsť na vyšší plán.",
-    description:
-      "Shown when adding a collaborator to someone else's ledger hits the owner's plan limit; only the owner can upgrade.",
-  },
   "collaboration.failedToAddCollaborator": {
     message: "Pridanie spolupracovníka zlyhalo",
     description: "Error message when adding collaborator fails",
-  },
-  "collaboration.failedToRemoveCollaborator": {
-    message: "Odstránenie spolupracovníka zlyhalo",
-    description: "Error message when removing collaborator fails",
-  },
-  "collaboration.leftLedgerSuccess": {
-    message: "Úspešne ste opustili úložisko",
-    description: "Success message when user exits the repository",
-  },
-  "collaboration.failedToLeaveLedger": {
-    message: "Opustenie úložiska zlyhalo",
-    description: "Error message when exiting repository fails",
-  },
-  "collaboration.leaveLedger": {
-    message: "Opustiť hlavnú knihu",
-    description: "Dialog title for leaving a shared ledger",
-  },
-  "collaboration.leaveLedgerConfirmation": {
-    message:
-      "Naozaj chcete opustiť túto hlavnú knihu? Stratíte prístup a budete musieť byť znovu pozvaní, aby ste ho obnovili.",
-    description: "Confirmation message for leaving a shared ledger",
-  },
-  "collaboration.leaveLedgerNamed": {
-    message: "Opustiť hlavnú knihu ({ledger})",
-    description: "Accessible name for the button to leave a specific ledger",
-  },
-  "collaboration.confirmLeave": {
-    message: "Opustiť hlavnú knihu",
-    description: "Button text to confirm leaving the ledger",
   },
   "collaboration.inviteCollaborator": {
     message: "Pozvať spolupracovníka",
@@ -136,18 +61,6 @@ const skCollaboration: Record<string, TranslationEntry> = {
       "Vyhľadajte a vyberte používateľov, ktorých chcete pozvať ako spolupracovníkov tejto knihy.",
     description: "Dialog description for inviting collaborators",
   },
-  "collaboration.joined": {
-    message: "Pripojil sa",
-    description: "Table column header for join date",
-  },
-  "collaboration.noCollaborators": {
-    message: "Žiadni spolupracovníci",
-    description: "Empty state title when no collaborators exist",
-  },
-  "collaboration.noCollaboratorsDescription": {
-    message: "Táto kniha zatiaľ nemá žiadnych spolupracovníkov.",
-    description: "Empty state description for collaborators",
-  },
   "collaboration.noUsersFound": {
     message:
       "Nenašla sa presná zhoda. Skontrolujte používateľské meno alebo e-mailovú adresu.",
@@ -157,16 +70,6 @@ const skCollaboration: Record<string, TranslationEntry> = {
     message: "Odstrániť používateľa {username}",
     description:
       "Accessible name for removing a user from the invite selection",
-  },
-  "collaboration.removeCollaborator": {
-    message: "Odstrániť spolupracovníka",
-    description: "Dialog title and button text for removing collaborator",
-  },
-  "collaboration.removeCollaboratorConfirmation": {
-    message:
-      "Naozaj chcete odstrániť používateľa „{name}“ z tejto účtovnej knihy? Túto akciu nemožno vrátiť späť.",
-    description:
-      "Confirmation question with the collaborator's name and a warning that removal is permanent",
   },
   "collaboration.removeCollaboratorNamed": {
     message: "Odstrániť používateľa {name} z hlavnej knihy",
@@ -200,10 +103,6 @@ const skCollaboration: Record<string, TranslationEntry> = {
   "collaboration.unknownUser": {
     message: "Neznámy používateľ",
     description: "Label for unknown user",
-  },
-  "collaboration.user": {
-    message: "Používateľ",
-    description: "Table column header for user",
   },
   "collaboration.userAlreadyIncluded": {
     message: "Tento používateľ je už zahrnutý v pozvánke.",

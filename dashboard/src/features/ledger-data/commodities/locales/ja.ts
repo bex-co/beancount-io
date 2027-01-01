@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const jaCommodities: Record<string, TranslationEntry> = {
-  "page.commodities.commodities": {
-    message: "商品",
-    description: "Commodities/currencies view in ledger",
-  },
   "page.commodities.failedToLoadCommodities": {
     message: "商品の読み込みに失敗しました",
     description: "Error title when commodities fail to load",

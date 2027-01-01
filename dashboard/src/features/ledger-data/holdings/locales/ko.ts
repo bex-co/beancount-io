@@ -47,10 +47,6 @@ const koHoldings: Record<string, TranslationEntry> = {
     message: "CSV 내보내기",
     description: "Button text to export data as CSV",
   },
-  "page.holdings.holdings": {
-    message: "보유 자산",
-    description: "Holdings/investments view in ledger",
-  },
   "page.holdings.holdingsByAccount": {
     message: "계정별 보유 자산",
     description: "Tab label for holdings grouped by account",

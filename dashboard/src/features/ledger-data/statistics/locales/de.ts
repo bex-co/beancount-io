@@ -84,10 +84,6 @@ const deStatistics: Record<string, TranslationEntry> = {
     message: "Buchungen pro Konto",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "Statistiken",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default deStatistics;

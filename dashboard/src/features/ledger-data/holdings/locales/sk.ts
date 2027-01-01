@@ -47,10 +47,6 @@ const skHoldings: Record<string, TranslationEntry> = {
     message: "Exportovať CSV",
     description: "Button text to export data as CSV",
   },
-  "page.holdings.holdings": {
-    message: "Portfólio",
-    description: "Holdings/investments view in ledger",
-  },
   "page.holdings.holdingsByAccount": {
     message: "Portfólio podľa účtu",
     description: "Tab label for holdings grouped by account",

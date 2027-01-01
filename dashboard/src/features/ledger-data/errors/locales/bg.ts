@@ -12,17 +12,9 @@ const bgErrors: Record<string, TranslationEntry> = {
     message: "Съобщение за грешка",
     description: "Table column header for error message",
   },
-  "page.errors.errors": {
-    message: "Грешки",
-    description: "Errors in ledger file parsing",
-  },
   "page.errors.failedToLoadErrors": {
     message: "Неуспешно зареждане на грешките",
     description: "Error title when errors fail to load",
-  },
-  "page.errors.line": {
-    message: "Ред",
-    description: "Table column header for line number",
   },
   "page.errors.noErrorsFound": {
     message: "Няма намерени грешки",

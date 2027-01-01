@@ -84,10 +84,6 @@ const caStatistics: Record<string, TranslationEntry> = {
     message: "Registres per compte",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "Estadístiques",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default caStatistics;

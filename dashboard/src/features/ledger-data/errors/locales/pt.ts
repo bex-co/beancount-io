@@ -12,17 +12,9 @@ const ptErrors: Record<string, TranslationEntry> = {
     message: "Mensagem de erro",
     description: "Table column header for error message",
   },
-  "page.errors.errors": {
-    message: "Erros",
-    description: "Errors in ledger file parsing",
-  },
   "page.errors.failedToLoadErrors": {
     message: "Falha ao carregar erros",
     description: "Error title when errors fail to load",
-  },
-  "page.errors.line": {
-    message: "Linha",
-    description: "Table column header for line number",
   },
   "page.errors.noErrorsFound": {
     message: "Nenhum erro encontrado",

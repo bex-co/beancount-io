@@ -12,17 +12,9 @@ const nlErrors: Record<string, TranslationEntry> = {
     message: "Foutmelding",
     description: "Table column header for error message",
   },
-  "page.errors.errors": {
-    message: "Fouten",
-    description: "Errors in ledger file parsing",
-  },
   "page.errors.failedToLoadErrors": {
     message: "Fouten laden mislukt",
     description: "Error title when errors fail to load",
-  },
-  "page.errors.line": {
-    message: "Regel",
-    description: "Table column header for line number",
   },
   "page.errors.noErrorsFound": {
     message: "Geen fouten gevonden",

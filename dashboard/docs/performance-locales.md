@@ -32,8 +32,8 @@ and sums gzip level-9 bytes of the initial JavaScript graph. It fails if:
 - an initial/route chunk eagerly imports a non-English locale;
 - the initial source maps include a non-English locale file or a multilingual dictionary;
 - one locale eagerly imports another locale;
-- the initial JavaScript graph exceeds 301,000 gzip bytes (370,000 until
-  w1/m51 lowered it to 305,000, and w31-routine/760 to this);
+- the initial JavaScript graph exceeds 300,000 gzip bytes (370,000 until
+  w1/m51 lowered it to 305,000, and w31-routine/761 to this);
 - a note to translators (a catalog's `description`) is in the initial graph;
 - the English a feature loads with its own pages (`src/i18n/english.ts`) is in
   the initial graph; or

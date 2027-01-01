@@ -1593,6 +1593,286 @@ const jaCommon: Record<string, TranslationEntry> = {
     message: "人気",
     description: "Badge label for the most popular tier",
   },
+  // Named outside their own pages, which load the rest of their keys
+  // (w31-routine/761).
+  "journal.addNewJournalEntry": {
+    message: "仕訳帳に新しいエントリを追加",
+    description: "Aria label for add new journal entry button",
+  },
+  "journal.balance": {
+    message: "残高",
+    description: "Balance entry type",
+  },
+  "journal.close": {
+    message: "クローズ",
+    description: "Close account entry type filter",
+  },
+  "journal.custom": {
+    message: "カスタム",
+    description: "Custom entry type filter",
+  },
+  "journal.commodity": {
+    message: "商品",
+    description: "Name of the Commodity directive type",
+  },
+  "journal.event": {
+    message: "イベント",
+    description: "Name of the Event directive type",
+  },
+  "journal.query": {
+    message: "クエリ",
+    description: "Name of the Query directive type",
+  },
+  "journal.date": {
+    message: "日付",
+    description: "Label for date field",
+  },
+  "journal.document": {
+    message: "ドキュメント",
+    description: "Document entry type filter",
+  },
+  "journal.entryNotFound": {
+    message: "{ledgerName} にエントリが見つかりません",
+    description: "Heading for a missing entry in the named ledger",
+  },
+  "journal.entryLinkChanged": {
+    message:
+      "エントリは編集または削除された可能性があります。エントリを編集すると、そのリンクが変わります。",
+    description: "Explains why a previously copied entry link may stop working",
+  },
+  "journal.journal": {
+    message: "仕訳帳",
+    description: "Navigation label for journal/transaction history page",
+  },
+  "journal.newEntry": {
+    message: "新しいエントリ",
+    description: "Dialog title for creating new journal entry",
+  },
+  "journal.noCurrenciesFound": {
+    message: "通貨が見つかりません",
+    description: "Message when no currencies match search",
+  },
+  "journal.noJournalEntriesFound": {
+    message: "現在のフィルターに一致する仕訳帳のエントリが見つかりません。",
+    description: "Message when journal has no entries matching filters",
+  },
+  "journal.noNarrationsFound": {
+    message: "説明が見つかりません",
+    description: "Message when no narrations match search",
+  },
+  "journal.noPayeesFound": {
+    message: "支払先が見つかりません",
+    description: "Message when no payees match search",
+  },
+  "journal.note": {
+    message: "メモ",
+    description: "Note entry type",
+  },
+  "journal.open": {
+    message: "オープン",
+    description: "Open account entry type filter",
+  },
+  "journal.pad": {
+    message: "パッド",
+    description: "Pad entry type filter",
+  },
+  "journal.price": {
+    message: "価格",
+    description: "Price entry type filter",
+  },
+  "journal.selectAccount": {
+    message: "勘定科目を選択...",
+    description: "Placeholder for account selection combobox",
+  },
+  "journal.selectCurrency": {
+    message: "通貨を選択...",
+    description: "Placeholder for currency selection combobox",
+  },
+  "journal.selectNarration": {
+    message: "説明を選択...",
+    description: "Placeholder for narration selection combobox",
+  },
+  "journal.selectPayee": {
+    message: "支払先を選択...",
+    description: "Placeholder for payee selection combobox",
+  },
+  "journal.transaction": {
+    message: "取引",
+    description: "Singular form of transaction",
+  },
+  "journal.accountNotOpen": {
+    message: "{account} はこの元帳で開設されていません。",
+    description:
+      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
+  },
+  "journal.alsoOpenAccount": {
+    message: "{account} を {date} に開設する",
+    description:
+      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
+  },
+  "journal.accountClosedBefore": {
+    message: "{account} はこの仕訳より前の {date} に閉鎖されています。",
+    description:
+      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
+  },
+  "journal.accountOpensAfter": {
+    message: "{account} はこの仕訳より後の {date} に開設されます。",
+    description:
+      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
+  },
+  "journal.currencyNotAllowed": {
+    message:
+      "{account} は {currencies} のみで開設されているため、元帳は {currency} を拒否します。",
+    description:
+      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
+  },
+  "page.accounts.account": {
+    message: "口座",
+    description: "Table column header for account name",
+  },
+  "page.accounts.accountNeedsChild": {
+    message: "{root} の後ろに名前を追加してください（例 {example}）。",
+    description:
+      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
+  },
+  "page.accounts.accountMustStartWith": {
+    message: "口座名は次のいずれかで始まる必要があります: {prefixes}",
+    description: "Validation error when account prefix is invalid",
+  },
+  "page.accounts.accountAlreadyOpen": {
+    message: "{account} はすでに開設されています（{date} から）。",
+    description:
+      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
+  },
+  "page.accounts.accountAlreadyClosed": {
+    message:
+      "{account} は {date} に閉鎖されています。Beancount では再度開設できません。",
+    description:
+      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
+  },
+  "page.accounts.accountClosesLater": {
+    message:
+      "{account} はこの帳簿ですでに開設されており、{date} に閉鎖されます。",
+    description:
+      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
+  },
+  "page.accounts.accountNameRequired": {
+    message: "口座名は必須です",
+    description: "Validation error when account name field is empty",
+  },
+  "page.accounts.accountNameInvalid": {
+    message:
+      "スペースや空の部分を含めず、コロンで区切った勘定科目名を入力してください",
+    description:
+      "Validation error when the account name is not a complete Beancount account token",
+  },
+  "page.accounts.accountNameWhitespace": {
+    message: "勘定科目名にスペースは使えません。",
+    description: "Validation error when the account name contains whitespace",
+  },
+  "page.accounts.accountNameEmptyComponent": {
+    message:
+      "空の部分を削除してください。「::」や先頭・末尾の「:」は使えません。",
+    description:
+      "Validation error when the account name has an empty colon-separated part",
+  },
+  "page.accounts.accountNameComponentStart": {
+    message:
+      "各部分は大文字または 0〜9 の数字で始める必要があります。「{component}」はそうなっていません（例：Assets:Bank）。",
+    description:
+      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
+  },
+  "page.accounts.accountNameFirstComponentStart": {
+    message:
+      "{root} の直後の部分は大文字または 0〜9 の数字で始める必要があります。「{component}」はそうなっていません。その下の部分なら「食」のような文字で始められます（例：Expenses:Food:食物）。",
+    description:
+      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
+  },
+  "page.accounts.accountNameRoot": {
+    message:
+      "「{component}」は口座名の先頭に使えません。大文字の後に文字・数字・ハイフンを続けてください（例：Assets）。",
+    description:
+      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
+  },
+  "page.accounts.accountNameInvalidCharacter": {
+    message: "「{component}」に使えるのは文字、数字、ハイフンだけです。",
+    description:
+      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
+  },
+  "page.accounts.accounts": {
+    message: "口座",
+    description: "Page title for the accounts list page",
+  },
+  "page.accounts.allTypes": {
+    message: "すべてのタイプ",
+    description: "Filter option to show all event types",
+  },
+  "page.accounts.closed": {
+    message: "閉鎖済み",
+    description: "Badge text showing an account is closed",
+  },
+  "page.accounts.closes": {
+    message: "閉鎖予定",
+    description: "Badge before an account's future close date",
+  },
+  "page.accounts.noAccountsFound": {
+    message: "口座が見つかりません",
+    description: "Empty state title when no accounts exist or match filters",
+  },
+  "page.accounts.searchAccounts": {
+    message: "口座を検索...",
+    description: "Placeholder text for accounts search input",
+  },
+  "page.accounts.type": {
+    message: "タイプ",
+    description: "Table column header for type",
+  },
+  "page.commodities.commodities": {
+    message: "商品",
+    description: "Commodities/currencies view in ledger",
+  },
+  "page.documents.documents": {
+    message: "ドキュメント",
+    description: "Documents attached to ledger entries",
+  },
+  "page.documents.filename": {
+    message: "ファイル名",
+    description: "Table column header for filename",
+  },
+  "page.errors.errors": {
+    message: "エラー",
+    description: "Errors in ledger file parsing",
+  },
+  "page.errors.line": {
+    message: "行",
+    description: "Table column header for line number",
+  },
+  "page.events.events": {
+    message: "イベント",
+    description: "Events in the ledger",
+  },
+  "page.holdings.holdings": {
+    message: "保有資産",
+    description: "Holdings/investments view in ledger",
+  },
+  "page.statistics.statistics": {
+    message: "統計",
+    description: "Statistics about the ledger",
+  },
+  "page.settings.makePublicTitle": {
+    message: "この元帳を公開しますか？",
+    description:
+      "Title of the confirmation before a private ledger becomes public",
+  },
+  "page.settings.makePublicDescription": {
+    message:
+      "リンクを知っている人と検索エンジンが、この元帳の取引、残高、ファイル、完全な変更履歴を閲覧できるようになります。各ファイルの以前のすべてのバージョンと、各変更の作成者の名前とメールアドレスも含まれます。",
+    description: "What becomes visible when a private ledger is made public",
+  },
+  "page.settings.makePublic": {
+    message: "公開する",
+    description: "Button that confirms making a private ledger public",
+  },
 };
 
 export default jaCommon;

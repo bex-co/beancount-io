@@ -19,100 +19,20 @@ const caAccounts: Record<string, TranslationEntry> = {
     description:
       "Accessible name for account row actions; {account} is the full account name",
   },
-  "page.accounts.account": {
-    message: "Compte",
-    description: "Table column header for account name",
-  },
-  "page.accounts.accountNeedsChild": {
-    message: "Afegiu un nom després de {root}, com ara {example}.",
-    description:
-      "Validation error for a bare account root. {root} is the configured root and {example} is a valid full account name.",
-  },
-  "page.accounts.accountMustStartWith": {
-    message: "El compte ha de començar amb un d'aquests: {prefixes}",
-    description: "Validation error when account prefix is invalid",
-  },
   "page.accounts.timeFilterNotApplied": {
     message:
       "Aquí els saldos són actuals. El filtre de temps no s'aplica a aquesta pàgina.",
     description:
       "Note on the Accounts directory when a Time filter is in the URL; its balances are always current",
   },
-  "page.accounts.accountAlreadyOpen": {
-    message: "{account} ja està obert (des del {date}).",
-    description:
-      "Validation error when the account to open is already open; {account} is the name, {date} its open date",
-  },
-  "page.accounts.accountAlreadyClosed": {
-    message:
-      "{account} es va tancar el {date}; Beancount no permet tornar-lo a obrir.",
-    description:
-      "Validation error when the account to open was opened and later closed; {account} is the name, {date} its close date",
-  },
-  "page.accounts.accountClosesLater": {
-    message: "{account} ja està obert en aquest llibre i es tanca el {date}.",
-    description:
-      "Validation error for a duplicate account scheduled to close. {account} is the account name and {date} is its future close date.",
-  },
   "page.accounts.accountName": {
     message: "Nom del compte",
     description: "Form label for account name input",
-  },
-  "page.accounts.accountNameRequired": {
-    message: "El nom del compte és obligatori",
-    description: "Validation error when account name field is empty",
-  },
-  "page.accounts.accountNameInvalid": {
-    message:
-      "Utilitzeu components de compte separats per dos punts, sense espais ni parts buides",
-    description:
-      "Validation error when the account name is not a complete Beancount account token",
-  },
-  "page.accounts.accountNameWhitespace": {
-    message: "Els noms de compte no poden contenir espais.",
-    description: "Validation error when the account name contains whitespace",
-  },
-  "page.accounts.accountNameEmptyComponent": {
-    message:
-      "Elimineu la part buida: sense «::» ni «:» al principi o al final.",
-    description:
-      "Validation error when the account name has an empty colon-separated part",
-  },
-  "page.accounts.accountNameComponentStart": {
-    message:
-      "Cada part ha de començar amb una lletra majúscula o un dígit del 0 al 9; «{component}» no ho fa (per exemple Assets:Bank).",
-    description:
-      "Validation error when a part does not start with an uppercase letter or digit; {component} is that part",
-  },
-  "page.accounts.accountNameFirstComponentStart": {
-    message:
-      "La part just després de {root} ha de començar amb una lletra majúscula o un dígit del 0 al 9; «{component}» no ho fa. Una part de més avall pot començar amb una lletra com 食, per exemple Expenses:Food:食物.",
-    description:
-      "Validation error when the part right after the root starts with a caseless or titlecase letter, which stock Beancount refuses there; {root} is the root and {component} that part",
-  },
-  "page.accounts.accountNameRoot": {
-    message:
-      "«{component}» no pot començar un nom de compte: feu servir una lletra majúscula seguida de lletres, dígits o guions, com ara Assets.",
-    description:
-      "Validation error when the account's root is not a capital letter followed by letters, digits or hyphens; {component} is the root",
-  },
-  "page.accounts.accountNameInvalidCharacter": {
-    message: "«{component}» només pot contenir lletres, dígits i guions.",
-    description:
-      "Validation error when a part contains a character other than letters, digits and hyphens; {component} is that part",
   },
   "page.accounts.accountSubAccountPlaceholder": {
     message: "Account:SubAccount",
     description:
       "Placeholder text for account name input showing the expected format",
-  },
-  "page.accounts.accounts": {
-    message: "Comptes",
-    description: "Page title for the accounts list page",
-  },
-  "page.accounts.allTypes": {
-    message: "Tots els tipus",
-    description: "Filter option to show all event types",
   },
   "page.accounts.balance": {
     message: "Balanç",
@@ -158,14 +78,6 @@ const caAccounts: Record<string, TranslationEntry> = {
     description:
       "Validation message when the chosen close date is before the account's open date. {account} is the account name, {date} its open date.",
   },
-  "page.accounts.closed": {
-    message: "Tancada",
-    description: "Badge text showing an account is closed",
-  },
-  "page.accounts.closes": {
-    message: "Es tanca el",
-    description: "Badge before an account's future close date",
-  },
   "page.accounts.deleteAccount": {
     message: "Eliminar compte",
     description: "Dialog title for deleting an account",
@@ -190,10 +102,6 @@ const caAccounts: Record<string, TranslationEntry> = {
     message: "S'està carregant el contingut de l'entrada...",
     description: "Loading message when fetching entry content in delete dialog",
   },
-  "page.accounts.noAccountsFound": {
-    message: "No s'han trobat comptes",
-    description: "Empty state title when no accounts exist or match filters",
-  },
   "page.accounts.noAccountsMatchFilters": {
     message: "Cap compte coincideix amb els vostres filtres actuals.",
     description:
@@ -216,14 +124,6 @@ const caAccounts: Record<string, TranslationEntry> = {
   "page.accounts.openDate": {
     message: "Data d'obertura",
     description: "Table column header and form label for account open date",
-  },
-  "page.accounts.searchAccounts": {
-    message: "Cerca comptes...",
-    description: "Placeholder text for accounts search input",
-  },
-  "page.accounts.type": {
-    message: "Tipus",
-    description: "Table column header for type",
   },
   "page.accounts.accountClosedToast": {
     message: "S'ha tancat el compte {account}",

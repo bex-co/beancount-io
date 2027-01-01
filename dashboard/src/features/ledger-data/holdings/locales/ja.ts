@@ -47,10 +47,6 @@ const jaHoldings: Record<string, TranslationEntry> = {
     message: "CSVエクスポート",
     description: "Button text to export data as CSV",
   },
-  "page.holdings.holdings": {
-    message: "保有資産",
-    description: "Holdings/investments view in ledger",
-  },
   "page.holdings.holdingsByAccount": {
     message: "口座別保有資産",
     description: "Tab label for holdings grouped by account",

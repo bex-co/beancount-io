@@ -4,14 +4,6 @@ export interface TranslationEntry {
 }
 
 const enDocuments: Record<string, TranslationEntry> = {
-  "page.documents.documents": {
-    message: "Documents",
-    description: "Documents attached to ledger entries",
-  },
-  "page.documents.filename": {
-    message: "Filename",
-    description: "Table column header for filename",
-  },
   "page.documents.links": {
     message: "Links",
     description: "Table column header for links",

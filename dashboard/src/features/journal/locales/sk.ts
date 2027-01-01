@@ -202,10 +202,6 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Účet je povinný",
     description: "Validation error when account is missing",
   },
-  "journal.addNewJournalEntry": {
-    message: "Pridať nový záznam do denníka",
-    description: "Aria label for add new journal entry button",
-  },
   "journal.amountMustBeNumber": {
     message: "Suma musí byť platné číslo",
     description: "Validation error when amount is not numeric",
@@ -234,10 +230,6 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Vyžadujú sa aspoň dva záznamy",
     description: "Validation error when less than two postings exist",
   },
-  "journal.balance": {
-    message: "Zostatok",
-    description: "Table column header for balance",
-  },
   "journal.balanceHeader": {
     message: "Zostatok",
     description: "Table header for balance column",
@@ -265,10 +257,6 @@ const skJournal: Record<string, TranslationEntry> = {
   "journal.clearedTransactions": {
     message: "Potvrdené transakcie",
     description: "Filter tooltip for cleared transactions",
-  },
-  "journal.close": {
-    message: "Zatvoriť",
-    description: "Close account entry type filter",
   },
   "journal.createNewJournalEntry": {
     message: "Vytvorte nový záznam v denníku pre túto knihu",
@@ -310,26 +298,6 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Mena je povinná",
     description: "Validation error when currency is missing",
   },
-  "journal.custom": {
-    message: "Vlastné",
-    description: "Custom entry type filter",
-  },
-  "journal.commodity": {
-    message: "Komodita",
-    description: "Name of the Commodity directive type",
-  },
-  "journal.event": {
-    message: "Udalosť",
-    description: "Name of the Event directive type",
-  },
-  "journal.query": {
-    message: "Dotaz",
-    description: "Name of the Query directive type",
-  },
-  "journal.date": {
-    message: "Dátum",
-    description: "Label for date field",
-  },
   "journal.discovered": {
     message: "D",
     description: "Label for discovered document subtype filter",
@@ -341,10 +309,6 @@ const skJournal: Record<string, TranslationEntry> = {
   "journal.copyLink": {
     message: "Kopírovať odkaz",
     description: "Button that copies the URL of this ledger entry's page",
-  },
-  "journal.document": {
-    message: "Dokument",
-    description: "Document entry type filter",
   },
   "journal.downloadFilteredEntries": {
     message:
@@ -358,15 +322,6 @@ const skJournal: Record<string, TranslationEntry> = {
   "journal.entryContext": {
     message: "Kontext záznamu",
     description: "Dialog title for entry context",
-  },
-  "journal.entryNotFound": {
-    message: "Záznam sa v účtovnej knihe {ledgerName} nenašiel",
-    description: "Heading for a missing entry in the named ledger",
-  },
-  "journal.entryLinkChanged": {
-    message:
-      "Záznam mohol byť upravený alebo odstránený. Pri úprave záznamu sa jeho odkaz zmení.",
-    description: "Explains why a previously copied entry link may stop working",
   },
   "journal.entryContextDescription": {
     message: "Zdroj a umiestnenie v súbore pre {entry}.",
@@ -453,10 +408,6 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Denník",
     description: "Accessible name for the ledger journal table",
   },
-  "journal.journal": {
-    message: "Denník",
-    description: "Navigation label for journal/transaction history page",
-  },
   "journal.journalExportedSuccess": {
     message: "Denník bol úspešne exportovaný",
     description: "Success message after exporting journal",
@@ -486,33 +437,9 @@ const skJournal: Record<string, TranslationEntry> = {
       "Na koniec pridajte značky ({tagExample}) alebo odkazy ({linkExample}).",
     description: "Hint for adding tags and links after transaction narration",
   },
-  "journal.newEntry": {
-    message: "Nový záznam",
-    description: "Dialog title for creating new journal entry",
-  },
-  "journal.noCurrenciesFound": {
-    message: "Nenašli sa žiadne meny",
-    description: "Message when no currencies match search",
-  },
-  "journal.noJournalEntriesFound": {
-    message: "Pre aktuálne filtre neboli nájdené žiadne záznamy v denníku.",
-    description: "Message when journal has no entries matching filters",
-  },
   "journal.noJournalEntriesOfSelectedTypes": {
     message: "V denníku zatiaľ nie sú záznamy vybraných typov.",
     description: "Empty journal message without a scope filter",
-  },
-  "journal.noNarrationsFound": {
-    message: "Nenašli sa žiadne popisy",
-    description: "Message when no narrations match search",
-  },
-  "journal.noPayeesFound": {
-    message: "Nenašli sa žiadni príjemcovia",
-    description: "Message when no payees match search",
-  },
-  "journal.note": {
-    message: "Poznámka",
-    description: "Note entry type",
   },
   "journal.noteContent": {
     message: "Obsah poznámky",
@@ -522,10 +449,6 @@ const skJournal: Record<string, TranslationEntry> = {
     message: "Obsah poznámky je povinný",
     description: "Validation error when note content is missing",
   },
-  "journal.open": {
-    message: "Otvoriť",
-    description: "Open account entry type filter",
-  },
   "journal.other": {
     message: "x",
     description: "Label for other transaction subtype filter",
@@ -533,10 +456,6 @@ const skJournal: Record<string, TranslationEntry> = {
   "journal.otherTransactions": {
     message: "Ostatné transakcie",
     description: "Filter tooltip for other transactions",
-  },
-  "journal.pad": {
-    message: "Vyrovnanie",
-    description: "Pad entry type filter",
   },
   "journal.payeePlaceholder": {
     message: "Príjemca",
@@ -559,26 +478,6 @@ const skJournal: Record<string, TranslationEntry> = {
     description:
       "Label for the unit lot cost in expanded journal posting details",
   },
-  "journal.price": {
-    message: "Cena",
-    description: "Price entry type filter",
-  },
-  "journal.selectAccount": {
-    message: "Vyberte účet...",
-    description: "Placeholder for account selection combobox",
-  },
-  "journal.selectCurrency": {
-    message: "Vyberte menu...",
-    description: "Placeholder for currency selection combobox",
-  },
-  "journal.selectNarration": {
-    message: "Vyberte popis...",
-    description: "Placeholder for narration selection combobox",
-  },
-  "journal.selectPayee": {
-    message: "Vyberte príjemcu...",
-    description: "Placeholder for payee selection combobox",
-  },
   "journal.toggleMetadata": {
     message: "Prepnúť metadáta",
     description: "Filter tooltip to show/hide metadata",
@@ -586,10 +485,6 @@ const skJournal: Record<string, TranslationEntry> = {
   "journal.togglePostings": {
     message: "Prepnúť zápisy",
     description: "Filter tooltip to show/hide postings",
-  },
-  "journal.transaction": {
-    message: "Transakcia",
-    description: "Singular form of transaction",
   },
   "journal.unitsHeader": {
     message: "Jednotky",
@@ -701,32 +596,6 @@ const skJournal: Record<string, TranslationEntry> = {
       "Položky nie sú vyrovnané: zostáva {residual}. Upravte sumu alebo jednu vymažte, aby sa dopočítala automaticky.",
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
-  },
-  "journal.accountNotOpen": {
-    message: "Účet {account} nie je v tejto knihe otvorený.",
-    description:
-      "Shown under a New Entry account field naming an account the ledger never opened; {account} is the name",
-  },
-  "journal.alsoOpenAccount": {
-    message: "Otvoriť aj {account} k {date}",
-    description:
-      "Checkbox label that adds an open directive for {account} dated {date} to the same New Entry write",
-  },
-  "journal.accountClosedBefore": {
-    message: "Účet {account} bol zatvorený {date}, pred týmto záznamom.",
-    description:
-      "Shown under a New Entry account field naming an account closed before the entry; {date} is its close date",
-  },
-  "journal.accountOpensAfter": {
-    message: "Účet {account} sa otvára {date}, po tomto zázname.",
-    description:
-      "Shown under a New Entry account field naming an account opened after the entry; {date} is its open date",
-  },
-  "journal.currencyNotAllowed": {
-    message:
-      "Účet {account} je otvorený len pre {currencies}, preto kniha odmietne {currency}.",
-    description:
-      "Shown under a New Entry posting whose currency its account's open directive does not allow; {currencies} is the allowed list, e.g. VACHR or USD and EUR; {currency} is the posting's",
   },
   "journal.discardEntryEditTitle": {
     message: "Zahodiť úpravu?",

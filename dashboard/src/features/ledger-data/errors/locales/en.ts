@@ -12,17 +12,9 @@ const enErrors: Record<string, TranslationEntry> = {
     message: "Error Message",
     description: "Table column header for error message",
   },
-  "page.errors.errors": {
-    message: "Errors",
-    description: "Errors in ledger file parsing",
-  },
   "page.errors.failedToLoadErrors": {
     message: "Failed to Load Errors",
     description: "Error title when errors fail to load",
-  },
-  "page.errors.line": {
-    message: "Line",
-    description: "Table column header for line number",
   },
   "page.errors.noErrorsFound": {
     message: "No Errors Found",

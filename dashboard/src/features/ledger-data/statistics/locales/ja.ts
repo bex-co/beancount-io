@@ -84,10 +84,6 @@ const jaStatistics: Record<string, TranslationEntry> = {
     message: "口座ごとのポスティング",
     description: "Title for the postings-per-account section",
   },
-  "page.statistics.statistics": {
-    message: "統計",
-    description: "Statistics about the ledger",
-  },
 };
 
 export default jaStatistics;

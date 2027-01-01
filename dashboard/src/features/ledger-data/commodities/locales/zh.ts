@@ -4,10 +4,6 @@ export interface TranslationEntry {
 }
 
 const zhCommodities: Record<string, TranslationEntry> = {
-  "page.commodities.commodities": {
-    message: "商品",
-    description: "Commodities/currencies view in ledger",
-  },
   "page.commodities.failedToLoadCommodities": {
     message: "加载商品失败",
     description: "Error title when commodities fail to load",
