@@ -1,21 +1,12 @@
 # w5 · m18 — Release the `bea` fixes made since 0.5.0
 
-**Worker:** worker1 **Goal:** people who install or upgrade `bea` get the fixes that are only on `main` today **Status:** blocked — see [Blocked](#blocked) (t001–t004 done; t005 waits for the owner)
+**Worker:** worker1 **Goal:** people who install or upgrade `bea` get the fixes that are only on `main` today **Status:** done
 
-## Blocked
+## Released
 
-**Blocked 2026-12-28 at t005.** The release commit is on `main` and validated. Nothing is tagged or published.
+**0.6.0 was published on 2027-01-01** from `e6fbe7891` (tag `cli-v0.6.0`): [PyPI](https://pypi.org/project/beancount-io/0.6.0/), [GitHub Release](https://github.com/bex-co/beancount-io/releases/tag/cli-v0.6.0) and `bex-co/homebrew-tap`.
 
-- **Blocker:** the release cannot reach PyPI without a secret that is missing, and the tag needs the owner's yes:
-  1. **Decided 2026-12-28:** the owner confirmed the version is 0.6.0. The release commit already carries it.
-  2. The `BEA_TAP_PUSH_KEY` secret is missing: checked 2026-12-28, it is not among the repository, `production` or organization secrets. Without it a tag run stops before PyPI. It has to be the private half of a write deploy key on `bex-co/homebrew-tap`.
-  3. May the worker push the tag, and will the owner approve the `production` publish job?
-- **Unblock:** `gh secret list --env production` (or the repository list) shows `BEA_TAP_PUSH_KEY`, and the owner says yes to the tag and to approving the publish job.
-- **Who can clear it:** the owner.
-- **Next step once cleared:** `/pm unblock w5/m18`, then t005. The validated commit is `7dbcac58ec15f721ce4336bd3bb834728123ec65`: tag exactly that one. To ship `cli/` changes that landed after it, look through them for upgrade steps and do t004 again on the newer commit.
-- **Until then:** the ledger-check action and its example on `main` name 0.6.0, which PyPI does not have, so someone who copies the example from `main` gets a failed install.
-
-An earlier block, on 2026-12-28, waited for [w1/779](../../../w1/done/779.md) and [w2/m61](../../../w2/done/m61/README.md); `6f6297e13` and `77434a635` cleared it.
+It was blocked from 2026-12-28 to 2027-01-01 at t005: the `BEA_TAP_PUSH_KEY` secret was missing, and the tag and the publish job needed the owner's yes. The owner had confirmed the version, 0.6.0, on 2026-12-28. On 2027-01-01 a new write deploy key for the tap went into the `production` environment, and the owner approved the publish job. The tag is on a later commit than `7dbcac58e`, which t004 validated first; the new one was validated the same way. An earlier block, on 2026-12-28, waited for [w1/779](../../../w1/done/779.md) and [w2/m61](../../../w2/done/m61/README.md); `6f6297e13` and `77434a635` cleared it.
 
 ## Tasks (in order)
 
@@ -25,11 +16,11 @@ An earlier block, on 2026-12-28, waited for [w1/779](../../../w1/done/779.md) an
 | t002 | Check the upgrade steps against the code — **DONE** | 30m | t001 |
 | t003 | Prepare the release commit — **DONE** | 45m | t002, w1/779, w2/m61 |
 | t004 | Validate the exact release artifacts — **DONE** | 40m | t003 |
-| t005 | Publish, and check both public channels (owner approves) | 30m | t004 |
-| t006 | Adoption surface | 20m | t005 |
-| t007 | Simplify | 15m | t006 |
-| t008 | Test coverage | 25m | t006, t007 |
-| t009 | Closeout | 10m | t008 |
+| t005 | Publish, and check both public channels (owner approves) — **DONE** | 30m | t004 |
+| t006 | Adoption surface — **DONE** | 20m | t005 |
+| t007 | Simplify — **DONE** | 15m | t006 |
+| t008 | Test coverage — **DONE** | 25m | t006, t007 |
+| t009 | Closeout — **DONE** | 10m | t008 |
 
 Estimates are an agent's time, most of it test and install runs. Waiting for the owner and for the other queues comes on top.
 
@@ -70,6 +61,14 @@ Estimates are an agent's time, most of it test and install runs. Waiting for the
   - **`check_served_routes.py`:** the hosted API serves all 13 routes.
   - **w1/779 repro on the installed wheel:** row 1 is named with its reason, and `--partial` writes row 2 with a gain of 140.00 USD.
   - **[w2/145](../../../w2/done/145.md)** (`--allow-errors` refuses a write that the plain command makes) is not a regression: the published 0.5.0 gives the same answers to its repro. It does not hold up the tag and stays in w2.
+- **t005:** [release run 53085064750](https://github.com/bex-co/beancount-io/actions/runs/53085064750) on `e6fbe7891` is green, with its post-publication installs: PyPI on Linux, macOS and Windows, Homebrew on Linux and macOS. So are `CI full (cli)` 52872002350 and `CI (cli)` 52864995102 on that commit.
+  - **One set of files.** PyPI, the GitHub Release and a separate local build of the commit have the same sha256: wheel `fa033faaeae3b105fe525512c2d047f278b9a9e30b736bd6e7acf83f5e5f4682`, sdist `daf93badd31dc4505bb497524e49db548fc9e0264c5a610ea1eef6fad726c09b`. `Formula/bea.rb` pins that sdist.
+  - **Installed from public PyPI** in isolated folders on macOS arm64, as a wheel, as an sdist, and over an installed 0.5.0: the released `smoke-installed.py` passes each time (93 commands).
+  - The GitHub Release opens with the upgrade steps.
+  - Known in this release and fixed after it: [w1/799](../../../w1/done/799.md) to [w1/806](../../../w1/done/806.md), of which [w1/803](../../../w1/done/803.md) can show a wrong gain. 0.5.0 has that one too.
+- **t006:** the ledger-check example and its guide pin the commit of `cli-v0.6.0`. The action's own commands, run with the published 0.6.0 and uv 0.12.15, give the exits in the guide's table. The README's install and upgrade steps work as written; `bea upgrade` on an install with an exact pin (`beancount-io==0.5.0`) changes nothing and passes on uv's advice to run `uv tool install beancount-io@latest`. No page recommends `bea ask`. `skills/beancount-ask` still names it, to say that questions about it are not for that skill. That sentence stays: taking it out needs the paid routing run, and people on 0.5.0 still have the command.
+- **t007:** read through the milestone's changes, by hand and without `/simplify`: version numbers, guides and tests. Nothing to simplify.
+- **t008:** each file that carries the version was set back to 0.5.0 in a copy, one at a time, and a check failed each time. `ledger-check.md` was the only one that nothing read; `test_guide_names_the_same_release_and_pin_as_the_example` now does. `uv sync --locked` covers `uv.lock`, and `make docs-check` covers `REFERENCE.md`. The tests of t001 and w1/779 are in the suite.
 
 Changes since 0.5.0 that need no step:
 

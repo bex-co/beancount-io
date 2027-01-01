@@ -6,8 +6,8 @@
 
 **Blocked 2026-12-27.** `bea ask` left `main` in `7c23172f0`, but the published bea (0.5.0) still has it and calls `POST /api-gateway/ai/openai/chat/completions`. Removing the route now breaks that command for everyone who has not upgraded, with no release to upgrade to.
 
-- **Blocker:** no published bea is without `bea ask`, and how much the route is still used is not known.
-- **Unblock:** w5/m18 is done, and one of these holds:
+- **Blocker:** how much the route is still used is not known. 0.6.0, the first published bea without `bea ask`, came out on 2027-01-01 ([w5/m18](../../done/m18/README.md)), so the 30 days below end on 2027-01-31.
+- **Unblock:** one of these holds:
   - 30 days after that release, production shows no more than stray calls to the route over 7 days;
   - the owner decides to retire it sooner.
 - **How to read the traffic:** the HTTP request metrics carry the route template since `3b109758b`, once that commit is deployed. `ai_quota_hold_usage_ratio` with `surface="proxy"` also counts these calls, but not those of accounts on an unlimited plan.

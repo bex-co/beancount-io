@@ -31,9 +31,9 @@
 
 - [x] **m16** — [Capitalize the dashboard the way each language does, not in English Title Case](./done/m16/README.md) (8 tasks, ~3¾h) ← routine dashboard-qa 2026-12-04; shares the es, nl, ca and de catalogs with m14
 
-- [ ] **m18** — [Release the `bea` fixes made since 0.5.0](./blocked/m18/README.md) (9 tasks, ~4h) ← user request via /pmx, 2026-12-27; user routed to w5 — **blocked:** t001–t004 done, `7dbcac58e` is ready to tag as 0.6.0 (confirmed by the owner 2026-12-28); the owner restores the missing `BEA_TAP_PUSH_KEY` secret and approves the tag and the publish
+- [x] **m18** — [Release the `bea` fixes made since 0.5.0](./done/m18/README.md) (9 tasks, ~4h) ← user request via /pmx, 2026-12-27; user routed to w5
 
-- [ ] **m19** — [Retire the model proxy that `bea ask` used](./blocked/m19/README.md) (6 tasks, ~2½h) ← follow-up promised when `bea ask` was removed; user request 2026-12-27 — **blocked:** waits for the release in m18, then 30 days and near-zero traffic, or the owner's decision to retire it sooner
+- [ ] **m19** — [Retire the model proxy that `bea ask` used](./blocked/m19/README.md) (6 tasks, ~2½h) ← follow-up promised when `bea ask` was removed; user request 2026-12-27 — **blocked:** 0.6.0, the first release without `bea ask`, came out 2027-01-01; waits until 2027-01-31 and for near-zero traffic, or the owner's decision to retire it sooner
 
 - [x] **m20** — [Remove the three legacy REST routes](./done/m20/README.md) (7 tasks, ~2¾h) ← `/pm-brainstorm code deletion and simplification` item 2, 2026-12-28; user routed to w5
 

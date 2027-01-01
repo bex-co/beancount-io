@@ -2,7 +2,7 @@
 
 The action installs the pinned release and runs both checks with the
 matchers registered; the hooks expose the same commands to pre-commit;
-the example pins the shipped action and the current release. These
+the example and its guide pin the shipped action and the current release. These
 assert the load-bearing facts so an edit that breaks the sharing
 contract fails here instead of in a ledger repository.
 """
@@ -115,6 +115,17 @@ def test_example_pins_the_shipped_action_and_release() -> None:
     assert re.fullmatch(r"bex-co/beancount-io/cli/action@[0-9a-f]{40}", uses), uses
     assert config["version"] == _released_version()
     assert config["file"] == "main.bean"
+
+
+def test_guide_names_the_same_release_and_pin_as_the_example() -> None:
+    # The guide is copied from as often as the example file, and no other check
+    # reads the version in it.
+    guide = (CLI_ROOT / "docs" / "examples" / "ledger-check.md").read_text()
+    versions = re.findall(r'version: "([^"]+)"', guide) + re.findall(r"beancount-io==([\d.]+)", guide)
+    assert versions == [_released_version()] * 2
+    pin = re.compile(r"(?:cli/action@|rev: )([0-9a-f]{40}) # (cli-v[\d.]+)")
+    example = (CLI_ROOT / "docs" / "examples" / "ledger-check.yml").read_text()
+    assert pin.findall(guide) == pin.findall(example) * 2
 
 
 def test_matcher_json_lists_both_owners() -> None:

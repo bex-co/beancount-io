@@ -5,7 +5,7 @@ Copy [ledger-check.yml](ledger-check.yml) into
 workflow checks out the repo and calls the shared action in one line:
 
 ```yaml
-- uses: bex-co/beancount-io/cli/action@cb395229b667df30c6859693eb7af2877e1d70f8 # cli-v0.5.0
+- uses: bex-co/beancount-io/cli/action@e6fbe7891ba33e5b7c97e670b2a42ebb140b0bfb # cli-v0.6.0
   with:
     version: "0.6.0"
     file: main.bean
@@ -58,7 +58,7 @@ repository's `.pre-commit-config.yaml`:
 ```yaml
 repos:
   - repo: https://github.com/bex-co/beancount-io
-    rev: cb395229b667df30c6859693eb7af2877e1d70f8 # cli-v0.5.0
+    rev: e6fbe7891ba33e5b7c97e670b2a42ebb140b0bfb # cli-v0.6.0
     hooks:
       - id: bea-check
       - id: bea-format
@@ -82,8 +82,9 @@ including `entries.bean`; installation used a fresh tool directory and
 managed engine. The setup and three cases took 27.36 seconds on that
 machine. On 2026-09-28 the same three cases were repeated with published
 bea 0.3.1 in a fresh tool directory and engine, and on 2026-11-17 with
-published bea 0.4.0 (uv 0.13.4); the results below were unchanged both
-times. The current pin, 0.6.0, has not been rehearsed this way.
+published bea 0.4.0 (uv 0.13.4), and on 2027-01-01 with published bea
+0.6.0, the current pin (uv 0.12.15); the results below were unchanged each
+time.
 
 | Synthetic input | `bea check` exit | `bea format --check` exit | Files unchanged |
 | --- | --- | --- | --- |
