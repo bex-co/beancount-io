@@ -184,6 +184,15 @@ describe("JobScheduler", () => {
       expect(options("*/5 * * * * *")).toEqual({ noOverlap: false });
     });
 
+    it("never runs two Plaid syncs at once, should the job be turned on", () => {
+      scheduler = new JobScheduler(mockLayers, mockConfig);
+      // Off, so cron never sees it; its registration says what it would do.
+      const plaidSync = scheduler["getJobConfigs"]().find(
+        ({ name }) => name === "plaid-sync",
+      );
+      expect(plaidSync).toMatchObject({ enabled: false, noOverlap: true });
+    });
+
     it.each(["development", "production"] as const)(
       "registers and runs auth mail delivery in %s",
       async (environment) => {

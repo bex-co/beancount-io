@@ -1,4 +1,4 @@
-import { and, asc, eq } from "drizzle-orm";
+import { and, asc, eq, gt } from "drizzle-orm";
 import { type DbExecutor } from "@/drizzle/drizzle";
 import {
   PlaidItem,
@@ -97,15 +97,19 @@ export class PlaidItemPostgresModel implements IPlaidItemModel {
 
   public async getActiveItems(
     db: DbExecutor,
-    limit: number,
-    offset: number,
+    page: { afterId: string | null; limit: number },
   ): Promise<PlaidItem[]> {
     const result = await db
       .select()
       .from(plaidItems)
-      .where(eq(plaidItems.status, "active"))
-      .limit(limit)
-      .offset(offset);
+      .where(
+        and(
+          eq(plaidItems.status, "active"),
+          page.afterId === null ? undefined : gt(plaidItems.id, page.afterId),
+        ),
+      )
+      .orderBy(asc(plaidItems.id))
+      .limit(page.limit);
 
     return result.map((row) => this.toPlainObject(row));
   }

@@ -139,7 +139,10 @@ export class JobScheduler {
         name: "plaid-sync",
         schedule: plaidSync.schedule,
         task: plaidSync.task,
-        enabled: false, // Sync Plaid transactions every 6 hours
+        // Off since this repository began: only Plaid's webhooks and a user's
+        // own sync fetch transactions. ADR 028 (D3) proposes to turn it on.
+        enabled: false,
+        noOverlap: true,
       },
       {
         name: "plaid-webhook-processor",

@@ -50,10 +50,14 @@ export interface IPlaidItemModel {
     ledgerRepoId: number,
     userId: string,
   ): Promise<PlaidItem[]>;
+  /**
+   * The active Items by id, from the one after `afterId`. Never by offset: a
+   * sync rewrites its Item's row and can take it out of `active`, so an offset
+   * would skip some Items and repeat others (w31-routine/751).
+   */
   getActiveItems(
     db: DbExecutor,
-    limit: number,
-    offset: number,
+    page: { afterId: string | null; limit: number },
   ): Promise<PlaidItem[]>;
   create(db: DbExecutor, input: CreatePlaidItemInput): Promise<PlaidItem>;
   updateForBinding(

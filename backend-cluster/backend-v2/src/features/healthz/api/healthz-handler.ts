@@ -9,6 +9,7 @@ import { registerRoute } from "@/server/rest/openapi-registry";
 import { healthCheckResponseSchema } from "./healthz-schema";
 import { cutChars } from "@/shared/errors";
 import { logger } from "@/shared/logger";
+import { withTimeout } from "@/shared/with-timeout";
 
 const healthLogger = logger.child({ module: "healthz" });
 
@@ -31,23 +32,6 @@ interface HealthResponse {
 }
 
 const PROBE_TIMEOUT_MS = 5000;
-
-async function withTimeout<T>(
-  fn: () => Promise<T>,
-  timeoutMs: number,
-): Promise<T> {
-  let timer: ReturnType<typeof setTimeout> | undefined;
-  try {
-    return await Promise.race([
-      fn(),
-      new Promise<never>((_, reject) => {
-        timer = setTimeout(() => reject(new Error("timeout")), timeoutMs);
-      }),
-    ]);
-  } finally {
-    clearTimeout(timer);
-  }
-}
 
 /** Thrown by HTTP probes so the warning can carry the upstream status. */
 class HealthProbeHttpError extends Error {

@@ -127,7 +127,7 @@ describe("createPlaidSyncJob", () => {
     expect(mockSyncItemTransactions).toHaveBeenCalledTimes(2);
   });
 
-  it("should process items in batches using offset pagination", async () => {
+  it("should process items in batches, each from the last id of the one before", async () => {
     // Simulate exactly 50 items in first batch (full batch), then empty second batch
     const firstBatch = Array.from({ length: 50 }, (_, i) =>
       buildItem({ id: `item_${i}`, userId: `user_${i}` }),
@@ -140,19 +140,15 @@ describe("createPlaidSyncJob", () => {
     const job = createPlaidSyncJob(mockLayers, mockConfig);
     await job.task();
 
-    // First call: offset=0, limit=50
     expect(mockGetActiveItems).toHaveBeenNthCalledWith(
       1,
       mockLayers.database.db,
-      50,
-      0,
+      { afterId: null, limit: 50 },
     );
-    // Second call: offset=50, limit=50
     expect(mockGetActiveItems).toHaveBeenNthCalledWith(
       2,
       mockLayers.database.db,
-      50,
-      50,
+      { afterId: "item_49", limit: 50 },
     );
 
     expect(mockSyncItemTransactions).toHaveBeenCalledTimes(50);
@@ -168,6 +164,46 @@ describe("createPlaidSyncJob", () => {
 
     expect(mockGetActiveItems).toHaveBeenCalledTimes(1);
     expect(mockSyncItemTransactions).toHaveBeenCalledTimes(2);
+  });
+
+  it("stops waiting for an item that hangs, syncs the others and ends", async () => {
+    jest.useFakeTimers();
+    try {
+      mockGetActiveItems.mockResolvedValueOnce([
+        buildItem({ id: "item_hangs" }),
+        buildItem({ id: "item_next" }),
+      ]);
+      let failLate!: (error: Error) => void;
+      mockSyncItemTransactions.mockReturnValueOnce(
+        new Promise((_, reject) => {
+          failLate = reject;
+        }),
+      );
+      const { logger } = jest.requireMock("@/shared/logger") as {
+        logger: { error: jest.Mock };
+      };
+
+      const run = createPlaidSyncJob(mockLayers, mockConfig).task();
+      await jest.advanceTimersByTimeAsync(4 * 60 * 1000);
+      expect(mockSyncItemTransactions).toHaveBeenCalledTimes(1);
+      await jest.advanceTimersByTimeAsync(60 * 1000);
+      await run;
+
+      expect(mockSyncItemTransactions.mock.calls.map(([, id]) => id)).toEqual([
+        "item_hangs",
+        "item_next",
+      ]);
+      expect(logger.error).toHaveBeenCalledTimes(1);
+      expect(logger.error).toHaveBeenCalledWith(
+        "Failed to sync Item in scheduled job",
+        expect.objectContaining({ itemId: "item_hangs" }),
+      );
+      // Nobody waits for it any more: its own failure must not be unhandled.
+      failLate(new Error("socket hang up"));
+      expect(jest.getTimerCount()).toBe(0);
+    } finally {
+      jest.useRealTimers();
+    }
   });
 
   it("should log errors for failed item syncs without aborting", async () => {
