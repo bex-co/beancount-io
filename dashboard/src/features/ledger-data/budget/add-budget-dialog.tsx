@@ -1,4 +1,6 @@
 import { useEntryWrite } from "@/common/lib/entry-write/entry-write";
+import { EarlierSaveError } from "@/common/lib/entry-write/earlier-save-error";
+import { EarlierSaveNotice } from "@/common/components/earlier-save-notice";
 import {
   useEffect,
   useMemo,
@@ -22,6 +24,7 @@ import {
   BulkEntriesDocument,
   BudgetInterval,
   LedgerEntryType,
+  type BulkEntriesMutationVariables,
 } from "@/graphql/definitions";
 import {
   Dialog,
@@ -173,7 +176,7 @@ export function AddBudgetDialog({
   const refreshAfterWrite = useLedgerWriteRefresh();
   const [addEntryBudget] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite(open);
-  const [error, setError] = useState<string | null>(null);
+  const [error, setError] = useState<string | EarlierSaveError | null>(null);
   const [currencyWasEdited, setCurrencyWasEdited] = useState(false);
   const initialCurrency = lockedCurrency ?? defaultCurrency;
 
@@ -230,7 +233,7 @@ export function AddBudgetDialog({
     setError(null);
     const submittedFrom = opening.current;
     try {
-      const variables = entryWrite.withRequestId({
+      const variables: BulkEntriesMutationVariables = {
         ledgerId,
         entries: [
           {
@@ -250,8 +253,14 @@ export function AddBudgetDialog({
             },
           },
         ],
-      });
-      const result = await entryWrite.send(() => addEntryBudget({ variables }));
+      };
+      // Under the id of a save that got no answer, so a corrected budget is
+      // not saved beside it (w31-routine/784, as mobile's Add Budget in 785).
+      const result = await entryWrite.saveEntry(
+        data.date,
+        variables,
+        (variables) => addEntryBudget({ variables }),
+      );
 
       if (result.data?.bulkEntries.success) {
         onSuccess?.({ account: data.account, currency: data.currency });
@@ -271,9 +280,12 @@ export function AddBudgetDialog({
         );
       }
     } catch (err) {
-      if (!isDraftSessionError(err)) {
-        setError(budgetValidationReason(err) ?? formatError(err));
+      if (isDraftSessionError(err)) return;
+      if (err instanceof EarlierSaveError) {
+        setError(err);
+        return;
       }
+      setError(budgetValidationReason(err) ?? formatError(err));
     }
   };
 
@@ -351,10 +363,27 @@ export function AddBudgetDialog({
         <Form {...form}>
           <form onSubmit={submit}>
             <fieldset disabled={pending} className="min-w-0 space-y-4 pt-2">
-              {error && (
-                <Alert variant="destructive">
-                  <AlertDescription>{error}</AlertDescription>
-                </Alert>
+              {error instanceof EarlierSaveError ? (
+                <EarlierSaveNotice
+                  ledgerId={ledgerId}
+                  time={error.time}
+                  title={t("journal.earlierSaveTitle")}
+                  description={t("journal.earlierSaveDescription")}
+                  journalLabel={t("journal.earlierSaveJournal")}
+                  anotherLabel={t("journal.saveAsAnother")}
+                  onAnother={entryWrite.startAnother}
+                  disabled={
+                    !form.formState.isValid ||
+                    waitingForCurrency ||
+                    !canUseInterval(interval)
+                  }
+                />
+              ) : (
+                error && (
+                  <Alert variant="destructive">
+                    <AlertDescription>{error}</AlertDescription>
+                  </Alert>
+                )
               )}
 
               <FormField
