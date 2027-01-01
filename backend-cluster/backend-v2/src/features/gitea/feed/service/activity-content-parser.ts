@@ -1,3 +1,4 @@
+import { firstChars } from "@/shared/errors";
 import { MAX_SUMMARY_LENGTH } from "./html-utils";
 
 /**
@@ -257,20 +258,29 @@ export function parseActivityContent(
  * `lines` then `suffix`, each line shortened so the whole fits the summary's
  * length. Cut at the end instead, a push of long commit subjects lost its
  * "+N more commit(s)" line, and with it the count the app shows (w21/731).
+ *
+ * The length counts characters, as `stripHtml`'s `cutChars` does: counted in
+ * UTF-16 units, an astral character on a cut was halved, leaving a lone
+ * surrogate in the summary, and a subject under the limit in characters was
+ * cut anyway.
  */
 function fitLines(lines: readonly string[], suffix: string): string {
   const whole = lines.join("\n") + suffix;
+  // At most `MAX_SUMMARY_LENGTH` UTF-16 units holds at most that many
+  // characters, so the fast path is exact.
   if (whole.length <= MAX_SUMMARY_LENGTH || lines.length === 0) return whole;
+  if ([...whole].length <= MAX_SUMMARY_LENGTH) return whole;
   const each = Math.max(
     1,
     Math.floor(
-      (MAX_SUMMARY_LENGTH - suffix.length - (lines.length - 1)) / lines.length,
+      (MAX_SUMMARY_LENGTH - [...suffix].length - (lines.length - 1)) /
+        lines.length,
     ),
   );
   return (
     lines
       .map((line) =>
-        line.length > each ? `${line.slice(0, each - 1)}…` : line,
+        [...line].length > each ? `${firstChars(line, each - 1)}…` : line,
       )
       .join("\n") + suffix
   );
