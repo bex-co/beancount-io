@@ -3912,10 +3912,15 @@ are several. An entry that posts to the holding account more than once, such as 
 and lists each leg's `file:line`: pass one of those as `--id` and only that posting moves, with a bare
 account or with `OLD=NEW`.
 An `--id` on a posting that already posts to the new account changes nothing. A retarget
-onto the entry's only other account (the queue leg of a row imported from
-`Assets:Checking`, moved to `Assets:Checking`) would post against its own
-source and cancel out, so it exits **2** and writes nothing, as `bea import`
-refuses that account; a batch rejects that row. Merging the leg into another
+onto the entry's only other account is refused when the amounts cancel out
+there: the queue leg of a row imported from `Assets:Checking`, moved to
+`Assets:Checking`, would post against its own source. It exits **2** and
+writes nothing, as `bea import` refuses that account; a batch rejects that
+row, and the later of two rows that only together move every leg there. An
+entry that leaves something on the account writes: a stock split, lots merged
+at their average cost, dollars changed into euros, shares bought with the
+account's own cash. Lots put back at the cost they had cancel out unless the
+cost writes the new date. Merging the leg into another
 account the entry splits to beside its source still writes. An entry with
 no postings, such as a dated reminder, has no leg to retarget: either form of
 `--account` on it exits **2** and writes nothing, and a batch rejects that

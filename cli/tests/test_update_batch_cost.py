@@ -83,6 +83,18 @@ class TestLoads:
         # row was ROWS + 2.
         assert validations.call_count == 3
 
+    def test_rows_moved_onto_their_own_bank_account_cost_no_validation(
+        self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    ) -> None:
+        # Each is refused for what it books now, before the batch is loaded (w1/801).
+        ledger = _ledger(tmp_path, ROWS)
+        validations = _count(monkeypatch, checks, "validate_candidate")
+        own = range(0, ROWS, 2)
+        data = updating.answer(ledger, "transactions", {"rows": _rows(dict.fromkeys(own, "Assets:Checking"))})
+        assert [row["status"] for row in data["rows"]] == ["rejected", "ok"] * (ROWS // 2)
+        assert all("cancel out" in data["rows"][index]["reason"] for index in own)
+        assert validations.call_count == 1
+
     def test_apply_writes_the_rest_after_a_few_validations(
         self, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
     ) -> None:

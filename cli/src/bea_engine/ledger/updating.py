@@ -761,6 +761,22 @@ def _line_account(line: str) -> str | None:
     return unicodedata.normalize("NFC", matched.group(3))
 
 
+#: A posting line whose cost writes a date, which a quoted label or a comment is not.
+_DATED_COST = re.compile(r'[^;"{]*\{(?:"[^"]*"|[^"}])*?\d{4}[-/]\d+[-/]\d')
+
+
+def _lot_meant(posting: Any, entry: Any, *, dated: bool) -> Any:
+    """A booked posting of `entry`, its lot without a date where its line writes none and booking gave it the entry's.
+
+    Lots added back at a cost with no date are dated anew, which `bea add`
+    refuses as never meant (w1/555): a date in the cost, even the entry's own,
+    is the date meant.
+    """
+    if dated or posting.cost is None or posting.cost.date != entry.date:
+        return posting
+    return posting._replace(cost=posting.cost._replace(date=None))
+
+
 class _WrittenLeg(NamedTuple):
     """A posting as its own line writes it, and the account the ledger's plugins read it as when that differs."""
 
@@ -768,6 +784,10 @@ class _WrittenLeg(NamedTuple):
     units: Any
     meta: dict[str, Any]
     read_as: str | None
+    #: Whether its cost writes a date.
+    dated: bool
+    #: What the line posts once booked (`_lot_meant`): several postings for several lots, or currencies filled in.
+    booked: list[Any]
 
 
 def _as_written(entry: Any, lines: list[str], bounds: tuple[int, int]) -> Any:
@@ -793,9 +813,13 @@ def _as_written(entry: Any, lines: list[str], bounds: tuple[int, int]) -> Any:
         if meta.get("filename") != source or not isinstance(lineno, int) or not start <= lineno <= last:
             continue
         written = _line_account(lines[lineno - 1])
-        if written is not None and lineno not in legs:
+        if written is None:
+            continue
+        if lineno not in legs:
             read_as = None if written == posting.account else posting.account
-            legs[lineno] = _WrittenLeg(written, posting.units, meta, read_as)
+            dated = _DATED_COST.match(lines[lineno - 1]) is not None
+            legs[lineno] = _WrittenLeg(written, posting.units, meta, read_as, dated, [])
+        legs[lineno].booked.append(_lot_meant(posting, entry, dated=legs[lineno].dated))
     return entry._replace(postings=list(legs.values())) if legs else entry
 
 
@@ -840,21 +864,73 @@ def _not_posted(entry: Any, options: dict[str, Any], old: str, new: str) -> prot
     )
 
 
-def _refuse_cancelling(entry: Any, held: list[str], old: str, new: str) -> None:
-    """Refuse moving the leg onto the entry's only other account.
+class _CancelsOut(protocol.UsageError):
+    """An account change would leave every posting of an entry on one account, where they add up to nothing."""
+
+    def __init__(self, entry: Any, new: str) -> None:
+        held = list(dict.fromkeys(posting.account for posting in entry.postings))
+        moved = " and ".join(account for account in held if account != new)
+        moving = f"already posts to {new}; moving {moved} there" if new in held else f"moved from {moved} to {new}"
+        super().__init__(
+            f"The entry at {_where(entry)} {moving} leaves every posting on {new}, so the entry would post against "
+            "its own source and cancel out. Name the account its money goes to or comes from. Nothing was written."
+        )
+
+
+def _books_nothing(postings: Sequence[Any], options: dict[str, Any]) -> bool:
+    """Whether postings to one account (`_lot_meant`) leave nothing there, of any commodity at any cost (w1/801).
+
+    A stock split, lots merged at their average cost, an exchange and a
+    purchase with the account's own cash all post to one account and leave
+    something: other units, or the same units at another cost or date. Lots
+    put back at their own cost with no date leave nothing that was meant.
+
+    An amount within the entry's tolerance is nothing too, as it is to
+    Beancount: `5.004 USD` against `-5.00 USD` is a charge that would be gone.
+    Not in a commodity with a cost or a price, though. Its legs balance in
+    another currency, so what is left of it is no rounding: 1.5 ETH that
+    arrived as 1.46 ETH, at the rate that makes up for the fee.
+    """
+    from beancount.core.interpolate import infer_tolerances
+    from beancount.core.inventory import Inventory
+
+    def lot(posting: Any) -> tuple[str, Decimal, str]:
+        return posting.units.currency, posting.cost.number, posting.cost.currency
+
+    undated = {lot(posting) for posting in postings if posting.cost is not None and posting.cost.date is None}
+    left = Inventory()
+    for posting in postings:
+        if posting.cost is not None and lot(posting) in undated:
+            posting = posting._replace(cost=posting.cost._replace(date=None, label=None))
+        left.add_position(posting)
+    rated = {posting.units.currency for posting in postings if posting.cost is not None or posting.price is not None}
+    tolerances = infer_tolerances(postings, options)  # type: ignore[no-untyped-call]
+    return all(
+        position.units.currency not in rated and abs(position.units.number) <= tolerances.get(position.units.currency)
+        for position in left
+    )
+
+
+def _refuse_cancelling(entry: Any, options: dict[str, Any], old: str, new: str) -> None:
+    """Refuse moving the leg onto the entry's only other account when the two cancel out there.
 
     Retargeting the review leg of a row imported from Assets:Checking onto
     Assets:Checking posts `+5` and `-5` to one account: written with exit 0,
     and the charge is gone from its balance (w1/328), as `bea import` refuses
     for a counter account equal to its source (w5/468). Merging into another
     account the entry already posts to, beside a third one, stays allowed.
+
+    Judged of the amounts as booked now, which costs no load. A lot moved with
+    no date of its own is looked up again in the account it moves to, so the
+    load that validates the move judges that one (`_Reread.watch`).
     """
-    if old != new and set(held) == {old, new}:
-        raise protocol.UsageError(
-            f"The entry at {_where(entry)} already posts to {new}; moving {old} there leaves every posting on "
-            f"{new}, so the entry would post against its own source and cancel out. Name the account its money "
-            "goes to or comes from. Nothing was written."
-        )
+    if old == new or {posting.account for posting in entry.postings} != {old, new}:
+        return
+    legs = [leg for leg in entry.postings if isinstance(leg, _WrittenLeg)]
+    if any(leg.account == old and not leg.dated and leg.booked[0].cost is not None for leg in legs):
+        return
+    if _books_nothing([posting for leg in legs for posting in leg.booked] or entry.postings, options):
+        raise _CancelsOut(entry, new)
 
 
 class _Retarget(NamedTuple):
@@ -964,7 +1040,7 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
         if named is not None and named.account == old and held.count(old) > 1:
             # Another leg stays at OLD, so the entry cannot cancel out.
             return _Retarget(old, new, changes.leg)
-        _refuse_cancelling(entry, held, old, new)
+        _refuse_cancelling(entry, options, old, new)
         return _Retarget(old, new, None)
     new = parse_account(changes.account)
     if named is not None and named.account == new:
@@ -972,7 +1048,7 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
     holding = holding_account(options)
     candidates = [account for account in held if account == holding]
     if len(candidates) == 1:
-        _refuse_cancelling(entry, held, holding, new)
+        _refuse_cancelling(entry, options, holding, new)
         return _Retarget(holding, new, None)
     if not candidates and len(held) == 1:
         return _Retarget(held[0], new, None)
@@ -1179,6 +1255,29 @@ def plan_rewrite(
 _Edited = tuple[Path, Any, Mapping[int, str | None]]
 
 
+def _gathered(edited: Iterable[_Edited]) -> dict[tuple[Path, int], tuple[_WrittenLeg, Any, str]]:
+    """The legs of each entry that `edited` leaves with every leg on one account, where it wrote several.
+
+    By real file and 1-based line after the edit, each with its entry and that
+    account. Rows that retarget different legs of one entry are read together.
+    """
+    files: dict[Path, dict[int, str | None]] = {}
+    entries: dict[tuple[Path, int], Any] = {}
+    for target, entry, edits in edited:
+        files.setdefault(target, {}).update(edits)
+        entries[(target, entry.meta["lineno"])] = entry
+    removed = {target: sorted(line for line, text in edits.items() if text is None) for target, edits in files.items()}
+    gathered = {}
+    for (target, _), entry in entries.items():
+        legs = {leg.meta["lineno"]: leg for leg in entry.postings if isinstance(leg, _WrittenLeg)}
+        left = {_line_account(files[target].get(line - 1) or "") or leg.account for line, leg in legs.items()}
+        if len(left) == 1 and len({leg.account for leg in legs.values()}) > 1:
+            new = left.pop()
+            for line, leg in legs.items():
+                gathered[(target, line - bisect.bisect(removed[target], line - 1))] = leg, entry, new
+    return gathered
+
+
 class _Reread:
     """How the ledger's plugins read each retargeted posting line once the edit stands (w1/508).
 
@@ -1186,7 +1285,7 @@ class _Reread:
     old one, so a line can write the account asked for and load as another:
     reports and `bea list` then show the other. The edit's own validation
     load is inspected, so finding out costs no load, and a ledger that
-    declares no plugin is not inspected at all.
+    declares no plugin is inspected only for an entry left on one account.
     """
 
     def __init__(self, options: dict[str, Any]) -> None:
@@ -1218,17 +1317,26 @@ class _Reread:
         return wanted
 
     def watch(self, edited: Iterable[_Edited]) -> proposal.Inspect | None:
-        """A validation `inspect` that records what the plugins read the retargeted lines of `edited` as."""
-        if self.reads is None:
-            return None
-        wanted = self._wanted(edited)
-        if not wanted:
-            return None
-        numbers = {line for _, line in wanted}
+        """A validation `inspect` that records what the plugins read the retargeted lines of `edited` as.
 
-        def inspect(entries: list[Any], filenames: dict[Path, Path], _options: dict[str, Any]) -> None:
+        It refuses an entry that books nothing once its legs are on one
+        account (w1/801). `_refuse_cancelling` judged each row by what the
+        entry books now. The move can change that: a sale of `{}` takes its
+        lot from the new account, a plugin reads the new one otherwise, and
+        two rows each move a leg the other one left.
+        """
+        edited = list(edited)
+        wanted = self._wanted(edited) if self.reads is not None else {}
+        gathered = _gathered(edited)
+        if not wanted and not gathered:
+            return None
+        numbers = {line for _, line in wanted} | {line for _, line in gathered}
+
+        def inspect(entries: list[Any], filenames: dict[Path, Path], options: dict[str, Any]) -> None:
             real: dict[str, Path] = {}
             for entry in entries:
+                booked: list[Any] = []
+                told: list[Any] = []
                 for posting in getattr(entry, "postings", None) or ():
                     meta = posting.meta or {}
                     name, lineno = meta.get("filename"), meta.get("lineno")
@@ -1236,10 +1344,16 @@ class _Reread:
                         continue
                     if name not in real:
                         real[name] = filenames.get(Path(name), Path(name)).resolve()
+                    place = (real[name], lineno)
+                    if place in gathered:
+                        leg, *told = gathered[place]
+                        booked.append(_lot_meant(posting, entry, dated=leg.dated))
                     # A line's first posting speaks for it, as in `_as_written`.
-                    found = wanted.pop((real[name], lineno), None)
+                    found = wanted.pop(place, None)
                     if found is not None:
                         self.read[(real[name], found[0])] = posting.account
+                if told and _books_nothing(booked, options):
+                    raise _CancelsOut(*told)
 
         return inspect
 
@@ -2018,6 +2132,8 @@ def _judge_rows(
                     inspect=inspect,
                     before=loaded,
                 )
+            except _CancelsOut as exc:
+                trials[key] = protocol.LedgerError(str(exc))
             except protocol.LedgerError as exc:
                 # Kept past this frame, so without the frames, each holding a
                 # loaded ledger, that raised it.
