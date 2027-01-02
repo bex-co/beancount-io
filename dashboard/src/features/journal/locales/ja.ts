@@ -535,6 +535,16 @@ const jaJournal: Record<string, TranslationEntry> = {
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
   },
+  "journal.saveAnywayHint": {
+    message: "このままで正しい記帳であれば、それでも保存できます。",
+    description:
+      "Follows common.errors.wouldBreakLedger in New Entry, where the ledger refused a transaction or a balance for an error it would add. The button journal.saveAnyway follows",
+  },
+  "journal.saveAnyway": {
+    message: "それでも保存",
+    description:
+      "Button that saves the entry although the ledger named an error that it would add",
+  },
   "journal.discardEntryEditTitle": {
     message: "編集を破棄しますか？",
     description:

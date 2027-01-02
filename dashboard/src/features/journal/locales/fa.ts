@@ -560,6 +560,17 @@ const faJournal: Record<string, TranslationEntry> = {
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
   },
+  "journal.saveAnywayHint": {
+    message:
+      "اگر ثبت به همین شکل درست است، می‌توانید در هر صورت آن را ذخیره کنید.",
+    description:
+      "Follows common.errors.wouldBreakLedger in New Entry, where the ledger refused a transaction or a balance for an error it would add. The button journal.saveAnyway follows",
+  },
+  "journal.saveAnyway": {
+    message: "ذخیره در هر صورت",
+    description:
+      "Button that saves the entry although the ledger named an error that it would add",
+  },
   "journal.discardEntryEditTitle": {
     message: "ویرایش کنار گذاشته شود؟",
     description:

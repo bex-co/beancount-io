@@ -113,6 +113,57 @@ describe("Configure after a partial import (w5/1532)", () => {
     ]);
   });
 
+  it("asks whether to import the rest anyway when it would add an error (w31-routine/807)", async () => {
+    const user = userEvent.setup();
+    const allow = vi.fn();
+    const onSubmit = vi
+      .fn<SubmitImport>()
+      .mockResolvedValueOnce({
+        success: false,
+        successCount: 3,
+        message: "Unused Pad entry (main.bean:11)",
+        allow,
+      })
+      .mockResolvedValueOnce({
+        success: false,
+        successCount: 0,
+        message: "Account Expenses:Food was closed",
+      });
+    render(
+      <TransactionConfigForm
+        rows={rows}
+        ledgerId="owner/ledger"
+        configDraft={draft}
+        onConfigDraftChange={() => {}}
+        onSubmit={onSubmit}
+        onBack={() => {}}
+      />,
+    );
+    await user.click(
+      screen.getByRole("button", { name: "Import 5 Transactions" }),
+    );
+
+    expect(await screen.findByRole("alert")).toHaveTextContent(
+      "The rest were not imported: Unused Pad entry (main.bean:11)If the transactions are right as they are, you can import them anyway.",
+    );
+    expect(allow).not.toHaveBeenCalled();
+
+    await user.click(screen.getByRole("button", { name: "Import anyway" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect(allow).toHaveBeenCalledTimes(1);
+    expect(allow.mock.invocationCallOrder[0]).toBeLessThan(
+      onSubmit.mock.invocationCallOrder[1]!,
+    );
+    expect(onSubmit.mock.calls[1]![0].map((txn) => txn.payee)).toEqual([
+      "Payee 4",
+      "Payee 5",
+    ]);
+    // Another refusal has nothing to allow.
+    await screen.findByText("Account Expenses:Food was closed");
+    expect(screen.queryByRole("button", { name: "Import anyway" })).toBeNull();
+    expect(screen.getByRole("button", { name: /^Import 2/ })).toHaveFocus();
+  });
+
   it("does not say that the rest was not imported when the answer was lost (w31-routine/783)", async () => {
     const user = userEvent.setup();
     const unanswered = { requestId: "lost", count: 1, known: false };

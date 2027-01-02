@@ -144,6 +144,14 @@ export type ImportResult = {
    * server has had that one, and so refused other rows.
    */
   unanswered?: { requestId: string; count: number; known: boolean };
+  /**
+   * Set when the ledger refused a call for the errors it would add, which
+   * `message` names. The rows may be right all the same: once the user says so,
+   * this has the next attempt send them as they are. It holds for the rows of
+   * that call alone, so an error in a later one is asked about in its turn
+   * (w31-routine/807).
+   */
+  allow?: () => void;
 };
 
 /**

@@ -358,6 +358,11 @@ const zhImporter: Record<string, TranslationEntry> = {
     description:
       "Button that imports all selected rows, also those that were not checked against the ledger",
   },
+  "importer.configure.importAnywayHint": {
+    message: "如果这些交易本来就是对的，你仍然可以导入。",
+    description:
+      "Follows common.errors.wouldBreakLedger beside Import, where the ledger refused the transactions for errors they would add. The button importer.configure.importAnyway follows",
+  },
   "importer.configure.notChecked": {
     message: "未与你的账本核对",
     description:

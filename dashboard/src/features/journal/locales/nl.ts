@@ -558,6 +558,16 @@ const nlJournal: Record<string, TranslationEntry> = {
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
   },
+  "journal.saveAnywayHint": {
+    message: "Als de boeking zo klopt, kun je haar toch opslaan.",
+    description:
+      "Follows common.errors.wouldBreakLedger in New Entry, where the ledger refused a transaction or a balance for an error it would add. The button journal.saveAnyway follows",
+  },
+  "journal.saveAnyway": {
+    message: "Toch opslaan",
+    description:
+      "Button that saves the entry although the ledger named an error that it would add",
+  },
   "journal.discardEntryEditTitle": {
     message: "Bewerking verwerpen?",
     description:

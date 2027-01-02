@@ -5,6 +5,7 @@ import {
   AlertDescription,
   AlertTitle,
 } from "@/common/components/ui/alert";
+import { SubmitAnywayButton } from "@/common/components/submit-anyway-button";
 import { Button } from "@/common/components/ui/button";
 import { decodeLedgerId } from "@/common/lib/utils/encode";
 import type { DirectiveType } from "@/common/types/journal";
@@ -72,24 +73,9 @@ export function EarlierSaveNotice({
               <ExternalLink aria-hidden />
             </a>
           </Button>
-          <Button
-            type="button"
-            size="sm"
-            variant="outline"
-            className="h-auto min-h-8 shrink whitespace-normal pointer-coarse:min-h-11"
-            disabled={disabled}
-            onClick={({ currentTarget: { form } }) => {
-              // A number that the browser refuses leaves the question open.
-              if (!form?.reportValidity()) return;
-              onAnother();
-              // This button goes with the question; the focus comes back to
-              // the one that saves.
-              form.querySelector<HTMLElement>('[type="submit"]')?.focus();
-              form.requestSubmit();
-            }}
-          >
+          <SubmitAnywayButton onAnswer={onAnother} disabled={disabled}>
             {anotherLabel}
-          </Button>
+          </SubmitAnywayButton>
         </div>
       </AlertDescription>
     </Alert>

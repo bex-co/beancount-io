@@ -270,6 +270,88 @@ describe("saveEntry (w31-routine/784)", () => {
   });
 });
 
+describe("what the ledger refused for the errors it would add (w31-routine/807)", () => {
+  const food = { ledgerId: "alice/books", entries: [{ amount: "62.10" }] };
+  const edited = { ...food, entries: [{ amount: "62.00" }] };
+  const addsError = () =>
+    Promise.reject(
+      new CombinedGraphQLErrors({
+        errors: [
+          {
+            message: "Validation failed for entries",
+            extensions: {
+              code: "VALIDATION_FAILED",
+              newLedgerErrors: "Balance failed (main.bean:12)",
+            },
+          },
+        ],
+      }),
+    );
+  const lost = () => Promise.reject(new TypeError("Failed to fetch"));
+  const setup = () => {
+    const { result } = renderHook(() => useEntryWrite());
+    const sent: { requestId: string; allowInvalid?: true }[] = [];
+    return {
+      sent,
+      allowed: () => sent.map(({ allowInvalid }) => allowInvalid ?? false),
+      allow: () => result.current.allowRefused(),
+      save: (
+        entry: typeof food,
+        answer: () => Promise<unknown> = async () => {},
+      ) =>
+        result.current
+          .saveEntry("2026-08-20", entry, (variables) => {
+            sent.push(variables);
+            return answer();
+          })
+          .catch(() => {}),
+    };
+  };
+
+  it("goes out with allowInvalid once the user says so, and not before", async () => {
+    const { save, allow, allowed, sent } = setup();
+    await save(food, addsError);
+    await save(food, addsError);
+    allow();
+    await save(food);
+    expect(allowed()).toEqual([false, false, true]);
+    // To the server it is another request, and so has an id of its own.
+    expect(sent[2]!.requestId).not.toBe(sent[1]!.requestId);
+    // The word was for that save: the same entry again is checked again.
+    await save(food);
+    expect(allowed()).toEqual([false, false, true, false]);
+  });
+
+  it("is checked again once it is changed", async () => {
+    const { save, allow, allowed } = setup();
+    await save(food, addsError);
+    allow();
+    await save(edited, addsError);
+    allow();
+    await save(edited);
+    expect(allowed()).toEqual([false, false, true]);
+  });
+
+  it("is the same request again after an answer that was lost", async () => {
+    const { save, allow, sent } = setup();
+    await save(food, addsError);
+    allow();
+    await save(food, lost);
+    await save(food);
+    expect(sent[1]!.allowInvalid).toBe(true);
+    expect(sent[2]).toEqual(sent[1]);
+  });
+
+  it("is not what was refused for another reason", async () => {
+    const { save, allow, allowed } = setup();
+    await save(food, addsError);
+    await save(food, () => Promise.reject(otherConflict()));
+    allow();
+    await save(food);
+    expect(allowed()).toEqual([false, false, false]);
+  });
+});
+
 describe("useEntryWrite keeps the opens of a save that may have landed (w23-routine/557)", () => {
   const books = { ledgerId: "alice/books", entries: [{ amount: "20.00" }] };
   const opens: AddEntryInput[] = [

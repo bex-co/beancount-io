@@ -8,7 +8,10 @@ import { EntryWriteMaybeSavedError } from "@/common/lib/entry-write/entry-write-
 import { useState, useCallback, useEffect, useRef } from "react";
 import { useMutation } from "@apollo/client/react";
 import { BulkEntriesDocument, LedgerEntryType } from "@/graphql/definitions";
-import { useErrorMessage } from "@/common/lib/errors/error-message";
+import {
+  getNewLedgerErrorDetail,
+  useErrorMessage,
+} from "@/common/lib/errors/error-message";
 import { negateDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -58,7 +61,7 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
   const [isSubmitting, setIsSubmitting] = useState(false);
   const [bulkEntries] = useMutation(BulkEntriesDocument);
   const entryWrite = useEntryWrite();
-  const formatError = useErrorMessage();
+  const formatError = useErrorMessage("import");
   const { t } = useTranslations();
   const { canWrite } = useLedgerPermission();
   const writeOutcome = useWriteOutcome(ledgerId);
@@ -93,6 +96,7 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
         // overall success.
         successCount = 0,
         unanswered?: ImportResult["unanswered"],
+        allow?: ImportResult["allow"],
       ) => {
         const result: ImportResult = {
           success,
@@ -100,6 +104,7 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
             success || message ? message : t("importer.finish.failedMessage"),
           successCount,
           ...(unanswered && { unanswered }),
+          ...(allow && { allow }),
         };
         setImportResult(result);
         track(success ? "import_completed" : "import_failed", {});
@@ -110,6 +115,8 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
         return settle(false, t("common.errors.forbidden"));
       }
 
+      /** The rows of the last call, by their place in it; none for an open. */
+      let sentRows: (ImportTransaction | undefined)[] = [];
       /** Why a call failed, and that it may have been booked all the same. */
       const explain = (error: unknown, unanswered: boolean) =>
         [
@@ -117,12 +124,21 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
           !(
             error instanceof EntryWriteMaybeSavedError ||
             isRequestIdTaken(error)
-          ) && formatError(error),
+          ) &&
+            // The ledger counts the entries of a call, and the table its rows.
+            formatError(error).replace(
+              /\bin entry (\d+)(?= being added to )/g,
+              (named, place: string) => {
+                const row = sentRows[Number(place)];
+                return row ? `in row ${row.rowIndex + 1}` : named;
+              },
+            ),
           unanswered && t("importer.configure.importUnconfirmed"),
         ]
           .filter(Boolean)
           .join(" ");
       let unanswered: ImportResult["unanswered"];
+      let allow: ImportResult["allow"];
 
       setIsSubmitting(true);
       const startTime = Date.now();
@@ -180,11 +196,17 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
         let refused = false;
         let start = 0;
         do {
-          // Built once per batch: a retry resends it under the same id.
-          const variables = entryWrite.withRequestId({
+          const batch = {
             ledgerId,
             entries: entries.slice(start, start + MAX_BULK_ENTRIES),
-          });
+          };
+          sentRows = batch.entries.map(
+            (_, place) => transactions[start + place - opens.length],
+          );
+          // Built once per batch: a retry resends it under the same id.
+          const variables = entryWrite.withRequestId(
+            entryWrite.withAllowance(batch),
+          );
           if (start === 0 && earlierId) variables.requestId = earlierId;
           const { requestId } = variables;
           try {
@@ -196,6 +218,8 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
             refused = !(result.data?.bulkEntries?.success ?? false);
             if (!refused) landed += 1;
           } catch (error) {
+            entryWrite.noteRefusal(error, batch);
+            if (getNewLedgerErrorDetail(error)) allow = entryWrite.allowRefused;
             const lost = gotNoAnswer(error);
             const known = isRequestIdTaken(error);
             if (lost || known) {
@@ -237,7 +261,7 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
           refreshAfterWrite();
           void writeOutcome.report(before);
         }
-        return settle(!refused, message, written, unanswered);
+        return settle(!refused, message, written, unanswered, allow);
       } catch (error) {
         console.error("Import error:", error);
         // Handle network/API errors
@@ -246,6 +270,7 @@ export function useImportSubmit(ledgerId: string): UseImportSubmitReturn {
           explain(error, unanswered !== undefined),
           0,
           unanswered,
+          allow,
         );
       } finally {
         setIsSubmitting(false);

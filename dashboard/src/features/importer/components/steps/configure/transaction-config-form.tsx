@@ -65,6 +65,7 @@ import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useAccountAvailability } from "@/common/hooks/use-account-availability";
 import { AccountAvailabilityNotice } from "@/common/components/account-availability-notice";
 import { AccountCurrencyNotice } from "@/common/components/account-currency-notice";
+import { SubmitAnywayButton } from "@/common/components/submit-anyway-button";
 import { refusesCurrency } from "@/common/lib/beancount/account-currency";
 import { negateDecimalNumber } from "@/common/lib/beancount/decimal-number";
 import { useAccountCurrency } from "@/common/hooks/use-account-currency";
@@ -334,6 +335,7 @@ export function TransactionConfigForm({
     message: string | null;
     /** It was not refused: it got no answer (w31-routine/783). */
     unanswered: boolean;
+    allow?: ImportResult["allow"];
   } | null>(null);
 
   const staysOnPage = useStaysOnPage();
@@ -472,9 +474,11 @@ export function TransactionConfigForm({
           { count: result.successCount, message: result.message ?? "" },
         ),
         unanswered,
+        allow: result.allow,
       });
     } else if (!result.success) {
-      setRefusal({ message: result.message, unanswered });
+      const { message, allow } = result;
+      setRefusal({ message, unanswered, allow });
     }
     if (!result.success && (earlier || unanswered)) {
       onConfigDraftChange(
@@ -951,8 +955,26 @@ export function TransactionConfigForm({
                   )}
                 </AlertTitle>
                 {!confirmed && (
-                  <AlertDescription>
-                    <p className="break-words">{refusal.message}</p>
+                  <AlertDescription className="gap-3">
+                    {/* The ledger names every row it refuses, of up to 1,000. */}
+                    <p className="max-h-64 overflow-y-auto wrap-anywhere">
+                      {refusal.message}
+                    </p>
+                    {refusal.allow && (
+                      <>
+                        <p>{t("importer.configure.importAnywayHint")}</p>
+                        <SubmitAnywayButton
+                          onAnswer={refusal.allow}
+                          disabled={
+                            pending ||
+                            selectedCount === 0 ||
+                            availability.refusedIds.size > 0
+                          }
+                        >
+                          {t("importer.configure.importAnyway")}
+                        </SubmitAnywayButton>
+                      </>
+                    )}
                   </AlertDescription>
                 )}
               </Alert>

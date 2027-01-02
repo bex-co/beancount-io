@@ -532,6 +532,16 @@ const koJournal: Record<string, TranslationEntry> = {
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
   },
+  "journal.saveAnywayHint": {
+    message: "항목이 이대로 맞다면 그래도 저장할 수 있습니다.",
+    description:
+      "Follows common.errors.wouldBreakLedger in New Entry, where the ledger refused a transaction or a balance for an error it would add. The button journal.saveAnyway follows",
+  },
+  "journal.saveAnyway": {
+    message: "그래도 저장",
+    description:
+      "Button that saves the entry although the ledger named an error that it would add",
+  },
   "journal.discardEntryEditTitle": {
     message: "편집 내용을 버릴까요?",
     description:

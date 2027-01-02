@@ -557,6 +557,17 @@ const bgJournal: Record<string, TranslationEntry> = {
     description:
       "Shown when a new transaction's postings leave a residual; {residual} is the amount and currency, e.g. 1 USD",
   },
+  "journal.saveAnywayHint": {
+    message:
+      "Ако записът е верен така, както е, можете да го запазите въпреки това.",
+    description:
+      "Follows common.errors.wouldBreakLedger in New Entry, where the ledger refused a transaction or a balance for an error it would add. The button journal.saveAnyway follows",
+  },
+  "journal.saveAnyway": {
+    message: "Запази въпреки това",
+    description:
+      "Button that saves the entry although the ledger named an error that it would add",
+  },
   "journal.discardEntryEditTitle": {
     message: "Да се отхвърли ли редакцията?",
     description:

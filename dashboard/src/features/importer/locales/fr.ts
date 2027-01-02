@@ -433,6 +433,12 @@ const frImporter: Record<string, TranslationEntry> = {
     description:
       "Button that imports all selected rows, also those that were not checked against the ledger",
   },
+  "importer.configure.importAnywayHint": {
+    message:
+      "Si les transactions sont correctes telles quelles, vous pouvez les importer quand même.",
+    description:
+      "Follows common.errors.wouldBreakLedger beside Import, where the ledger refused the transactions for errors they would add. The button importer.configure.importAnyway follows",
+  },
   "importer.configure.notChecked": {
     message: "Non vérifiée dans votre livre de comptes",
     description:

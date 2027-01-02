@@ -397,6 +397,12 @@ const bgImporter: Record<string, TranslationEntry> = {
     description:
       "Button that imports all selected rows, also those that were not checked against the ledger",
   },
+  "importer.configure.importAnywayHint": {
+    message:
+      "Ако транзакциите са верни така, както са, можете да ги импортирате въпреки това.",
+    description:
+      "Follows common.errors.wouldBreakLedger beside Import, where the ledger refused the transactions for errors they would add. The button importer.configure.importAnyway follows",
+  },
   "importer.configure.notChecked": {
     message: "Непроверена в главната ви книга",
     description:

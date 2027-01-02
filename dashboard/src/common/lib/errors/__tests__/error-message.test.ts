@@ -435,6 +435,20 @@ describe("would-break refusals", () => {
     expect(getNewLedgerErrorDetail(new Error(DUPLICATE_OPEN))).toBeNull();
   });
 
+  // The ledger words its advice for an API caller (w31-routine/807).
+  it.each([
+    ["entry-write", "save this anyway"],
+    ["import", "import this anyway"],
+    [undefined, "make this change in Files"],
+  ] as const)("never says to send allowInvalid (%s)", (context, words) => {
+    const named =
+      "That balance has to change: delete it first. Or send this write with allowInvalid and do that next. If it is right, send this write with allowInvalid, and leave the balance (main.bean:12)";
+    const { result } = renderHook(() => useErrorMessage(context));
+    expect(result.current(wouldBreak(named))).toBe(
+      `This would add an error to your ledger: That balance has to change: delete it first. Or ${words} and do that next. If it is right, ${words}, and leave the balance (main.bean:12)`,
+    );
+  });
+
   it("formats the refusal with what it would break", () => {
     const { result } = renderHook(() => useErrorMessage());
     expect(result.current(wouldBreak(DUPLICATE_OPEN))).toBe(

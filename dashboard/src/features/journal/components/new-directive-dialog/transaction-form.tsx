@@ -52,6 +52,7 @@ import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import {
+  getNewLedgerErrorDetail,
   getUnbalancedResidual,
   useErrorMessage,
 } from "@/common/lib/errors/error-message";
@@ -97,6 +98,7 @@ import { useReportDirty } from "@/common/hooks/use-report-dirty";
 import { cn } from "@/common/lib/utils/utils";
 import { useIsMobile } from "@/common/hooks/use-mobile";
 import { EarlierEntryNotice } from "@/common/components/earlier-entry-notice";
+import { SubmitAnywayButton } from "@/common/components/submit-anyway-button";
 
 interface TransactionFormProps {
   ledgerId: string;
@@ -140,6 +142,8 @@ export function TransactionForm({
   const [appendTransaction] = useMutation(AppendLedgerTextDocument);
   const entryWrite = useEntryWrite();
   const [error, setError] = useState<string | EarlierSaveError | null>(null);
+  /** The ledger would get an error, and the entry may be right all the same. */
+  const [asksAnyway, setAsksAnyway] = useState(false);
   const postingRowsRef = useRef<HTMLDivElement>(null);
   const currencyBeforeAuto = useRef(new Map<string, string>());
   const filledNarration = useRef<ReturnType<
@@ -601,6 +605,7 @@ export function TransactionForm({
           ? t("journal.postingsUnbalanced", { residual })
           : formatError(err),
       );
+      setAsksAnyway(getNewLedgerErrorDetail(err) !== null);
     }
   };
 
@@ -664,6 +669,7 @@ export function TransactionForm({
     () => {
       checkBlanks.current = true;
       setError(null);
+      setAsksAnyway(false);
     },
   );
   useReportDirty(form.formState.isDirty, onDirtyChange);
@@ -683,7 +689,20 @@ export function TransactionForm({
           ) : (
             error && (
               <Alert variant="destructive">
-                <AlertDescription>{error}</AlertDescription>
+                <AlertDescription className="gap-3">
+                  <p className="wrap-anywhere">{error}</p>
+                  {asksAnyway && (
+                    <>
+                      <p>{t("journal.saveAnywayHint")}</p>
+                      <SubmitAnywayButton
+                        onAnswer={entryWrite.allowRefused}
+                        disabled={disabled}
+                      >
+                        {t("journal.saveAnyway")}
+                      </SubmitAnywayButton>
+                    </>
+                  )}
+                </AlertDescription>
               </Alert>
             )
           )}

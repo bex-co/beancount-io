@@ -46,7 +46,7 @@ const GENERIC_ERROR_KEY = "common.errors.generic";
 const FILE_CONTENT_LIMIT =
   /\bfile content must be at most 1 MiB \(1048576 bytes\); received \d+ bytes$/;
 
-type ErrorContext = "file-write" | "entry-write";
+type ErrorContext = "file-write" | "entry-write" | "import";
 
 /**
  * A limit's words by whose plan set it (ADR 001 D13). The owner's limit reads
@@ -438,19 +438,41 @@ export function getUnbalancedResidual(error: unknown): string | null {
 }
 
 /**
+ * How the ledger's errors say to record an entry as it is, in words for an API
+ * caller (`statement-balances.ts` and `unheld-lot-corrections.ts` in
+ * `backend-cluster/ledger/src/features/ledger/utils/`).
+ */
+const SEND_ANYWAY = /\bsend this write with allowInvalid\b/g;
+
+/**
+ * The same for the user. New Entry and the import ask whether to save it
+ * anyway; for an edit, which has no such question, Files takes what it is given.
+ */
+const sendAnywayFor = (context: ErrorContext | undefined) =>
+  context === "entry-write"
+    ? "save this anyway"
+    : context === "import"
+      ? "import this anyway"
+      : "make this change in Files";
+
+/**
  * What a would-break refusal names: a write that would add bean-check errors
  * is refused as VALIDATION_FAILED, each new error named in
  * `extensions.newLedgerErrors` (w0/m2). That text is the ledger's own
  * diagnostic — account names and file:line — so, like the UNBALANCED
- * residual, it is shown; `null` for any other error.
+ * residual, it is shown; `null` for any other error. It never tells the user to
+ * send `allowInvalid` (w31-routine/807).
  */
-export function getNewLedgerErrorDetail(error: unknown): string | null {
+export function getNewLedgerErrorDetail(
+  error: unknown,
+  context?: ErrorContext,
+): string | null {
   if (!CombinedGraphQLErrors.is(error)) return null;
   for (const gqlError of error.errors) {
     const { code, newLedgerErrors } = gqlError.extensions ?? {};
     if (code === "VALIDATION_FAILED" && typeof newLedgerErrors === "string") {
       const detail = newLedgerErrors.trim();
-      if (detail) return detail;
+      if (detail) return detail.replace(SEND_ANYWAY, sendAnywayFor(context));
     }
   }
   return null;
@@ -548,7 +570,9 @@ function isFetchFailureMessage(message: string): boolean {
  * only where billing is shown.
  *
  * With `"entry-write"`, a save that got no answer also says that the entry may
- * be in the ledger (w31-routine/783).
+ * be in the ledger (w31-routine/783). That and `"import"` stand beside a way to
+ * save what the ledger refused for the errors it would add, and the message
+ * names it (w31-routine/807).
  *
  * The returned function keeps a stable identity across renders (it reads the
  * latest `t`, language and reader through a ref), so it is safe in
@@ -571,7 +595,7 @@ export function useErrorMessage(
       if (configuration) {
         return `${t("common.errors.notConfigured")} ${configurationErrorDetail(configuration)}`.trim();
       }
-      const detail = getNewLedgerErrorDetail(error);
+      const detail = getNewLedgerErrorDetail(error, context);
       if (detail) return t("common.errors.wouldBreakLedger", { detail });
       const token = getInvalidTokenRefusal(error);
       if (token) return t(token.key, { value: token.value });

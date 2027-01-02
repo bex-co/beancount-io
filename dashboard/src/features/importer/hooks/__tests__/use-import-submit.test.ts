@@ -642,10 +642,9 @@ describe("useImportSubmit", () => {
         makeTransaction({ rowIndex: index, payee: `Payee ${index}` }),
       );
     type SentEntry = { type: string; transaction?: { payee: string } };
+    type SentCall = { entries: SentEntry[]; requestId: string };
     const sent = () =>
-      mockMutate.mock.calls.map(
-        ([arg]) => arg.variables as { entries: SentEntry[]; requestId: string },
-      );
+      mockMutate.mock.calls.map(([arg]) => arg.variables as SentCall);
 
     it("sends 2,500 transactions in calls of 1000, the opens first", async () => {
       mockMutate.mockResolvedValue(accepted);
@@ -858,6 +857,101 @@ describe("useImportSubmit", () => {
         successCount: 2000,
       });
       expect(track.mock.calls).toEqual([["import_failed", {}]]);
+    });
+
+    const addsErrors = (named: string) =>
+      new CombinedGraphQLErrors({
+        errors: [
+          {
+            message: "Validation failed for entries",
+            extensions: { code: "VALIDATION_FAILED", newLedgerErrors: named },
+          },
+        ],
+      });
+
+    it("sends with allowInvalid only the call that the user allows, and asks about a later one in its turn (w31-routine/807)", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockMutate
+        .mockResolvedValueOnce(accepted)
+        .mockRejectedValueOnce(
+          addsErrors(
+            "No lot: correct it, or send this write with allowInvalid (in entry 2 being added to main.bean)",
+          ),
+        )
+        .mockResolvedValueOnce(accepted)
+        .mockRejectedValueOnce(addsErrors("Unused Pad entry (main.bean:11)"))
+        .mockResolvedValue(accepted);
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+      const all = transactions(2500);
+      const submit = async (rows: ImportTransaction[], opening = false) => {
+        let outcome!: Awaited<ReturnType<typeof result.current.submitImport>>;
+        await act(async () => {
+          outcome = await result.current.submitImport(
+            rows,
+            opening ? opens : [],
+          );
+        });
+        return outcome;
+      };
+
+      const first = await submit(all, true);
+      // The third entry of the second call, after two opens and 998 rows.
+      expect(first).toMatchObject({
+        success: false,
+        message:
+          "This would add an error to your ledger: No lot: correct it, or import this anyway (in row 1001 being added to main.bean)",
+        successCount: 998,
+      });
+      first.allow!();
+      const second = await submit(all.slice(998));
+      expect(second).toMatchObject({ success: false, successCount: 1000 });
+      second.allow!();
+      const third = await submit(all.slice(1998));
+      expect(third).toEqual({
+        success: true,
+        message: null,
+        successCount: 502,
+      });
+
+      const calls = sent() as (SentCall & { allowInvalid?: true })[];
+      expect(
+        calls.map(({ entries, allowInvalid = false }) => [
+          entries.length,
+          allowInvalid,
+        ]),
+      ).toEqual([
+        [1000, false],
+        [1000, false],
+        [1000, true],
+        [502, false],
+        [502, true],
+      ]);
+      // Each row is in the ledger once.
+      const landed = [calls[0]!, calls[2]!, calls[4]!].flatMap((call) =>
+        call.entries.flatMap(({ transaction }) => transaction?.payee ?? []),
+      );
+      expect(landed).toEqual(all.map(({ payee }) => payee));
+    });
+
+    it("has other rows checked again, and offers nothing for another refusal (w31-routine/807)", async () => {
+      vi.spyOn(console, "error").mockImplementation(() => {});
+      mockMutate
+        .mockRejectedValueOnce(addsErrors("Unused Pad entry (main.bean:11)"))
+        .mockRejectedValueOnce(new Error("Network error"));
+      const { result } = renderHook(() => useImportSubmit(ledgerId));
+      const rows = transactions(3);
+
+      let outcome!: Awaited<ReturnType<typeof result.current.submitImport>>;
+      await act(async () => {
+        outcome = await result.current.submitImport(rows);
+      });
+      outcome.allow!();
+      await act(async () => {
+        outcome = await result.current.submitImport(rows.slice(1));
+      });
+
+      expect(sent()[1]).not.toHaveProperty("allowInvalid");
+      expect(outcome).not.toHaveProperty("allow");
     });
 
     it("writes nothing when the first call is refused", async () => {

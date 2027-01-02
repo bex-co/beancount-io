@@ -359,6 +359,11 @@ const koImporter: Record<string, TranslationEntry> = {
     description:
       "Button that imports all selected rows, also those that were not checked against the ledger",
   },
+  "importer.configure.importAnywayHint": {
+    message: "거래가 이대로 맞다면 그래도 가져올 수 있습니다.",
+    description:
+      "Follows common.errors.wouldBreakLedger beside Import, where the ledger refused the transactions for errors they would add. The button importer.configure.importAnyway follows",
+  },
   "importer.configure.notChecked": {
     message: "원장과 대조하지 못함",
     description:

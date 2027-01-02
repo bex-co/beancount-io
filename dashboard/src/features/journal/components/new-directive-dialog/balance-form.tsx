@@ -57,6 +57,7 @@ import { usePendingSubmit } from "@/common/hooks/use-pending-submit";
 import { isCurrencyToken } from "@/common/lib/beancount/currency-token";
 import { useReportDirty } from "@/common/hooks/use-report-dirty";
 import { EarlierEntryNotice } from "@/common/components/earlier-entry-notice";
+import { SubmitAnywayButton } from "@/common/components/submit-anyway-button";
 
 interface BalanceFormProps {
   ledgerId: string;
@@ -246,22 +247,36 @@ export function BalanceForm({
           {failure && !(failure instanceof EarlierSaveError) && (
             <Alert variant="destructive">
               <AlertDescription className="gap-3">
-                <p>{failure.message}</p>
-                {nextDay && (
-                  <Button
-                    type="button"
-                    variant="outline"
-                    size="sm"
-                    onClick={() => {
-                      form.setValue("date", nextDay, {
-                        shouldDirty: true,
-                        shouldValidate: true,
-                      });
-                      createButton.current?.focus();
-                    }}
-                  >
-                    {t("journal.balanceUseNextDay", { date: nextDay })}
-                  </Button>
+                <p className="wrap-anywhere">{failure.message}</p>
+                {refusedDate && (
+                  <>
+                    <p>{t("journal.saveAnywayHint")}</p>
+                    <div className="flex flex-wrap gap-2">
+                      {nextDay && (
+                        <Button
+                          type="button"
+                          variant="outline"
+                          size="sm"
+                          className="h-auto min-h-8 shrink whitespace-normal pointer-coarse:min-h-11"
+                          onClick={() => {
+                            form.setValue("date", nextDay, {
+                              shouldDirty: true,
+                              shouldValidate: true,
+                            });
+                            createButton.current?.focus();
+                          }}
+                        >
+                          {t("journal.balanceUseNextDay", { date: nextDay })}
+                        </Button>
+                      )}
+                      <SubmitAnywayButton
+                        onAnswer={entryWrite.allowRefused}
+                        disabled={disabled}
+                      >
+                        {t("journal.saveAnyway")}
+                      </SubmitAnywayButton>
+                    </div>
+                  </>
                 )}
               </AlertDescription>
             </Alert>

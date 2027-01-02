@@ -10,8 +10,14 @@ mutation AppendLedgerText(
   $ledgerId: String!
   $text: String!
   $requestId: String
+  $allowInvalid: Boolean
 ) {
-  appendLedgerText(ledgerId: $ledgerId, text: $text, requestId: $requestId) {
+  appendLedgerText(
+    ledgerId: $ledgerId
+    text: $text
+    requestId: $requestId
+    allowInvalid: $allowInvalid
+  ) {
     success
     message
   }
@@ -21,8 +27,14 @@ mutation BulkEntries(
   $ledgerId: String!
   $entries: [AddEntryInput!]!
   $requestId: String
+  $allowInvalid: Boolean
 ) {
-  bulkEntries(ledgerId: $ledgerId, entries: $entries, requestId: $requestId) {
+  bulkEntries(
+    ledgerId: $ledgerId
+    entries: $entries
+    requestId: $requestId
+    allowInvalid: $allowInvalid
+  ) {
     success
     message
   }

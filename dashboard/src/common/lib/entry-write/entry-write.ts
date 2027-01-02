@@ -2,7 +2,10 @@ import { useCallback, useEffect, useMemo, useRef } from "react";
 import { useApolloClient } from "@apollo/client/react";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import type { AddEntryInput } from "@/graphql/definitions";
-import { mayHaveBeenWritten } from "@/common/lib/errors/error-message";
+import {
+  getNewLedgerErrorDetail,
+  mayHaveBeenWritten,
+} from "@/common/lib/errors/error-message";
 import { EarlierSaveError } from "./earlier-save-error";
 import { EntryWriteMaybeSavedError } from "./entry-write-maybe-saved-error";
 
@@ -175,6 +178,10 @@ const newDraft = () => ({
   opens: new Map<string, SentOpens>(),
   /** The opens of the save that `send` is about to run. */
   latest: null as SentOpens | null,
+  /** What the ledger last refused for the errors it would add, as JSON. */
+  refused: null as string | null,
+  /** The refused save that the user wants all the same, as JSON. */
+  allowed: null as string | null,
 });
 
 /**
@@ -206,6 +213,14 @@ const newDraft = () => ({
  * save so late that the server may have forgotten the id. `startAnother` is
  * the user's word that this is another entry, and `mayBeSaved` tells whether a
  * save is open (w31-routine/784).
+ *
+ * The ledger refuses an entry that would add an error, and names the error. The
+ * entry may be right all the same. `allowRefused` is the user's word for that,
+ * and holds for what was refused: the next save goes out with `allowInvalid`
+ * only if it is the same to the letter, and anything else is checked as ever
+ * (w31-routine/807). `saveEntry` does this by itself; a form that sends in calls
+ * of its own names each through `withAllowance`, and tells `noteRefusal` of a
+ * failure.
  */
 export function useEntryWrite(open = true) {
   const client = useApolloClient();
@@ -241,6 +256,21 @@ export function useEntryWrite(open = true) {
     },
     [],
   );
+  const withAllowance = useCallback(
+    <V extends object>(variables: V): V & { allowInvalid?: true } =>
+      draft.current.allowed === JSON.stringify(variables)
+        ? { ...variables, allowInvalid: true }
+        : variables,
+    [],
+  );
+  const noteRefusal = useCallback((error: unknown, variables: object) => {
+    draft.current.refused = getNewLedgerErrorDetail(error)
+      ? JSON.stringify(variables)
+      : null;
+  }, []);
+  const allowRefused = useCallback(() => {
+    draft.current.allowed = draft.current.refused;
+  }, []);
   const send = useCallback(
     async <T>(write: () => Promise<T>): Promise<T> => {
       const save = draft.current.latest;
@@ -266,11 +296,14 @@ export function useEntryWrite(open = true) {
   const saveEntry = useCallback(
     async <V extends { ledgerId: string }, T>(
       day: string,
-      variables: V,
-      write: (variables: V & { requestId: string }) => Promise<T>,
+      entry: V,
+      write: (
+        variables: V & { requestId: string; allowInvalid?: true },
+      ) => Promise<T>,
       mayHaveLanded: (error: unknown) => boolean = gotNoAnswer,
     ): Promise<T> => {
       const saving = draft.current;
+      const variables = withAllowance(entry);
       const content = JSON.stringify(variables);
       const named = withRequestId(variables);
       const now = Date.now();
@@ -285,6 +318,7 @@ export function useEntryWrite(open = true) {
       try {
         return await send(() => write(named));
       } catch (error) {
+        noteRefusal(error, entry);
         if (isRequestIdTaken(error))
           throw new EarlierSaveError(timeOf(earlier?.days ?? [day]));
         if (mayHaveLanded(error)) {
@@ -306,7 +340,7 @@ export function useEntryWrite(open = true) {
         throw error;
       }
     },
-    [withRequestId, send],
+    [withRequestId, withAllowance, noteRefusal, send],
   );
   const startAnother = useCallback(() => {
     draft.current = newDraft();
@@ -320,7 +354,20 @@ export function useEntryWrite(open = true) {
       saveEntry,
       startAnother,
       mayBeSaved,
+      withAllowance,
+      noteRefusal,
+      allowRefused,
     }),
-    [keepOpens, withRequestId, send, saveEntry, startAnother, mayBeSaved],
+    [
+      keepOpens,
+      withRequestId,
+      send,
+      saveEntry,
+      startAnother,
+      mayBeSaved,
+      withAllowance,
+      noteRefusal,
+      allowRefused,
+    ],
   );
 }

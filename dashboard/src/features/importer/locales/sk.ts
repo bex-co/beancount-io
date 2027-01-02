@@ -458,6 +458,12 @@ const skImporter: Record<string, TranslationEntry> = {
     description:
       "Button that imports all selected rows, also those that were not checked against the ledger",
   },
+  "importer.configure.importAnywayHint": {
+    message:
+      "Ak sú transakcie správne tak, ako sú, môžete ich napriek tomu importovať.",
+    description:
+      "Follows common.errors.wouldBreakLedger beside Import, where the ledger refused the transactions for errors they would add. The button importer.configure.importAnyway follows",
+  },
   "importer.configure.notChecked": {
     message: "Neskontrolovaná vo vašej účtovnej knihe",
     description:
