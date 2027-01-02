@@ -1175,7 +1175,8 @@ export class LedgerJournalService {
    * (w31-routine/797, w31-routine/799 to w31-routine/802, w1/549,
    * {@link withEntryErrors}). And so is an entry the write does not touch that
    * it takes the lot from, as a sale below a purchase that is deleted
-   * (w31-routine/803).
+   * (w31-routine/803), or a balance that it leaves to its pad, as one on the
+   * day that spending is re-dated to (w31-routine/804).
    */
   private async projectWriteErrors(
     loaded: LoadedLedgerWithManagedPrices,

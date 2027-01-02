@@ -271,6 +271,79 @@ it("refuses an edit that asserts a day's closing balance with a pad", async () =
   expect(commitMock).not.toHaveBeenCalled();
 });
 
+// w31-routine/804: the pad puts back what the write takes out of the books.
+describe("a write that leaves a balance to its pad", () => {
+  const food = (date: string) =>
+    `${date} * "food"\n  Assets:Bank -5.00 USD\n  Expenses:Food`;
+  const TWICE = food("2026-08-19");
+  const entries = [
+    '2026-08-01 * "in"\n  Assets:Bank 100.00 USD\n  Equity:Opening',
+    TWICE,
+    food("2026-08-20"),
+    "2026-08-19 pad Assets:Bank Equity:Opening",
+    "2026-08-20 balance Assets:Bank 95.00 USD",
+  ];
+  beforeEach(() => {
+    loadMock.mockResolvedValue({
+      files: { "main.bean": entries.join("\n\n") },
+      entryPoint: "main.bean",
+      repoPaths: ["main.bean"],
+      managedPrices: [],
+      managedPricePaths: [],
+    });
+  });
+
+  it.each<[string, (how?: object) => Promise<{ validation: object }>]>([
+    [
+      "an edit",
+      (how = {}) =>
+        service().updateSourceSlice({
+          ...LEDGER,
+          ...named(TWICE),
+          newContent: `${TWICE.replace("Bank", "Cash")}\n  note: "a line more"`,
+          ...how,
+        }),
+    ],
+    [
+      "a deletion",
+      (how = {}) =>
+        service().deleteSourceSlice({ ...LEDGER, ...named(TWICE), ...how }),
+    ],
+    [
+      "a deletion of several",
+      (how = {}) =>
+        service().deleteMultiSourceSlices({
+          ...LEDGER,
+          entries: [named(TWICE)],
+          ...how,
+        }),
+    ],
+  ])("refuses %s, at the balance's line as it stands", async (_, write) => {
+    await expect(write()).rejects.toMatchObject({
+      constructor: NewLedgerErrorsError,
+      message: expect.stringMatching(
+        /^this (?:edit|deletion) would introduce 1 .*This write leaves only a pad to make the balance of 2026-08-20 hold: .*`2026-08-21 balance Assets:Bank 95\.00 USD`.*\(main\.bean:15\)$/u,
+      ),
+    });
+    expect(commitMock).not.toHaveBeenCalled();
+    expect(await write(PREVIEW)).toMatchObject({
+      validation: {
+        newErrors: [{ code: "CLOSING_DAY_BALANCE", source: { lineno: 15 } }],
+      },
+    });
+    await write({ allowInvalid: true });
+    expect(commitMock).toHaveBeenCalledTimes(1);
+  });
+
+  it("takes a deletion with the balance and its pad", async () => {
+    await service().deleteMultiSourceSlices({
+      ...LEDGER,
+      entries: [TWICE, entries[3]!, entries[4]!].map(named),
+    });
+    expect(commitMock).toHaveBeenCalledTimes(1);
+  });
+});
+
 it("refuses an edit to a balance that fails, with the reason as its hint", async () => {
   await expect(
     edit(BALANCE, "2026-08-20 balance Assets:Cash -400 USD"),

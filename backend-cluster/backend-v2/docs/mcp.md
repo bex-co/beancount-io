@@ -3969,6 +3969,20 @@ alone are a pad on an account whose day has no postings or whose postings do not
 reach the figure, an opening balance, income and equity accounts, and a pad that
 the ledger's own next balance needs.
 
+An edit, a deletion or a move can do this to a balance that it does not touch: an
+entry is re-dated to the day of a balance with a `pad`, or gets the account of
+that balance, or the payment that put a card in credit is deleted. The pad then
+makes up for the change. `updateEntrySource`, `deleteEntrySource`,
+`deleteEntrySources` and `moveEntrySources`, with their REST and GraphQL twins,
+refuse that with the same codes (w31-routine/804). The error is at the line of
+the balance, and its message gives the balance to send and the order to do it in:
+mostly, delete the balance and its pad, make the change, and add the balance
+again without the pad. A balance that had the slip before is not reported, unless
+more of its day now counts twice, and neither is one whose pad only puts in
+another amount, as when an opening balance is corrected. `addLedgerEntries` and
+`appendLedgerText` judge only the balances that they bring: an entry that they
+add on the day of a balance with a pad can still count twice.
+
 Postings take string-valued `meta`, written beneath the posting line;
 so does every directive but a budget — `open`, `close`, `commodity`, `price`,
 `balance`, `note`, `event`, `document`, `pad` and the transaction — written

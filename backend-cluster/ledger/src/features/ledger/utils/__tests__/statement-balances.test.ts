@@ -329,6 +329,15 @@ describe("a statement's balance that only a pad makes hold", () => {
         balance("Assets:Checking", "6639.91 USD", "2026-09-30"),
       ].join("\n"),
     ],
+    [
+      "a credit that the ledger's next balance has too",
+      [balance("Liabilities:Card", "150.00 USD", "2026-09-01")],
+      [
+        HELD,
+        pad("Liabilities:Card", "2026-08-31"),
+        balance("Liabilities:Card", "150.00 USD", "2026-10-01"),
+      ].join("\n"),
+    ],
   ])("leaves %s as it was", async (_name, sent, ...[held]) => {
     expect(await errorsOf(sent, held)).toEqual([]);
   });
@@ -427,5 +436,266 @@ describe("what a write does not bring", () => {
     expect(
       await edit(balance("Assets:Checking", "6764.11 USD"), SLIP[1]!),
     ).toHaveLength(1);
+  });
+});
+
+// w31-routine/804: the write leaves the balance as it is, and the pad takes in
+// what it changed. Only the entries around the balance tell.
+describe("a balance that a write does not bring", () => {
+  const CARD = "Liabilities:Card";
+  const BANK = "Assets:Checking";
+  const entry = (date: string, name: string, account: string, units: string) =>
+    `${date} * "${name}"\n  ${account} ${units} USD\n  Expenses:Food`;
+  const IN = entry("2026-08-01", "in", BANK, "6764.11");
+  const food = (date: string, units = "-62.10", account = BANK) =>
+    entry(date, "food", account, units);
+  const PAID = [pad(BANK), balance(BANK, "6702.01 USD")];
+  const SHOP = entry("2026-08-05", "shop", CARD, "-143.25");
+  const PAY = entry("2026-08-06", "pay", CARD, "293.25");
+  const CREDIT = [
+    pad(CARD, "2026-08-31"),
+    balance(CARD, "150.00 USD", "2026-09-01"),
+  ];
+
+  /** The errors once the entry at `index` is `written`, or deleted. */
+  const errorsAfter = (
+    entries: string[],
+    index: number,
+    written: string | null,
+  ) => {
+    const after = entries.flatMap((one, at) =>
+      at === index ? (written ?? []) : one,
+    );
+    const startLine = entries
+      .slice(0, index)
+      .flatMap((one) => one.split("\n")).length;
+    const lines = (text: string) => [
+      { file: "main.bean", startLine, lineCount: text.split("\n").length },
+    ];
+    return withEntryErrors(
+      toBeancountErrorsPublic(paddedLedger(after.join("\n")).errors),
+      ledgerOf(after.join("\n")),
+      written === null ? [] : lines(written),
+      {
+        ledger: ledgerOf(entries.join("\n")),
+        lines: lines(entries[index]!),
+      },
+    );
+  };
+
+  it("is refused where spending is re-dated to its day", async () => {
+    const before = [IN, food("2026-08-19"), ...PAID];
+    expect(await errorsAfter(before, 1, food("2026-08-20"))).toEqual([
+      {
+        code: "CLOSING_DAY_BALANCE",
+        severity: "error",
+        source: { filename: "main.bean", lineno: 8 },
+        message:
+          "This write leaves only a pad to make the balance of 2026-08-20 hold: Assets:Checking holds 6764.11 USD at the start of 2026-08-20 and 6702.01 USD at its end, after that day's own postings (-62.10 USD \"food\"), but a balance is checked at the start of its day. The pad of 2026-08-19 from Equity:Opening would put in -62.10 USD and count that day twice. For a closing balance, use the next day's date: `2026-08-21 balance Assets:Checking 6702.01 USD`. Nothing is left to pad then, so delete that pad. That balance has to change too: delete it and the pad first, and add the balance above after this write. Or send this write with allowInvalid and do that next",
+      },
+    ]);
+  });
+
+  it("is refused where a card's payment is deleted", async () => {
+    const [error, ...more] = await errorsAfter([SHOP, PAY, ...CREDIT], 1, null);
+    expect(more).toEqual([]);
+    expect(error).toMatchObject({
+      code: "UNSIGNED_BALANCE",
+      source: { lineno: 5 },
+      message: expect.stringMatching(
+        /^This write leaves only a pad .* make the debt an asset of 150\.00 USD\. .*`2026-09-01 balance Liabilities:Card -150\.00 USD`\. That leaves the pad -6\.75 USD to put in, .* change too: correct it first, and then send this write\. Or .* If the account really is in credit, leave what put it there in the books$/u,
+      ),
+    });
+  });
+
+  it.each<
+    [
+      name: string,
+      entries: string[],
+      index: number,
+      written: string | null,
+      codes: string[],
+    ]
+  >([
+    [
+      "the day's spending gets the account, where a pad stood in for it",
+      [IN, food("2026-08-20", "-62.10", CARD), ...PAID],
+      1,
+      food("2026-08-20"),
+      ["CLOSING_DAY_BALANCE"],
+    ],
+    [
+      "the day's spending gets its right amount",
+      [IN, food("2026-08-20", "-60.00"), ...PAID],
+      1,
+      food("2026-08-20"),
+      ["CLOSING_DAY_BALANCE"],
+    ],
+    [
+      "more is re-dated to a day that counts twice already",
+      [IN, food("2026-08-19", "-22.10"), food("2026-08-20", "-40.00"), ...PAID],
+      1,
+      food("2026-08-20", "-22.10"),
+      ["CLOSING_DAY_BALANCE"],
+    ],
+    [
+      "a second copy of the day's spending is deleted",
+      [IN, food("2026-08-19"), food("2026-08-20"), ...PAID],
+      1,
+      null,
+      ["CLOSING_DAY_BALANCE"],
+    ],
+    [
+      "a payment of another amount than the credit is deleted",
+      [SHOP, PAY, CREDIT[0]!, balance(CARD, "175.00 USD", "2026-09-01")],
+      1,
+      null,
+      ["UNSIGNED_BALANCE"],
+    ],
+    [
+      "a payment is deleted, and the pad makes the next month hold too",
+      [SHOP, PAY, ...CREDIT, balance(CARD, "150.00 USD", "2026-10-01")],
+      1,
+      null,
+      ["UNSIGNED_BALANCE"],
+    ],
+  ])("is refused where %s", async (_name, entries, index, written, codes) => {
+    const errors = await errorsAfter(entries, index, written);
+    expect(errors.map(({ code }) => code)).toEqual(codes);
+  });
+
+  it("is the reason of one below it that fails", async () => {
+    const later = balance(BANK, "6702.01 USD", "2026-09-20");
+    const errors = await errorsAfter(
+      [IN, food("2026-08-19"), ...PAID, later],
+      1,
+      food("2026-08-20"),
+    );
+    expect(errors.map(({ code, hint }) => [code, hint])).toEqual([
+      ["CLOSING_DAY_BALANCE", undefined],
+      [
+        "E2001",
+        "This balance holds once the one of 2026-08-20 for Assets:Checking is corrected",
+      ],
+    ]);
+  });
+
+  it("is told alone of those with a slip, and of those that fail", async () => {
+    const errors = await errorsAfter(
+      [
+        IN,
+        food("2026-08-19"),
+        SHOP,
+        ...CREDIT,
+        ...PAID,
+        balance("Assets:Cash", "-5.00 USD"),
+        entry("2026-08-20", "cash", "Assets:Cash", "-5.00"),
+      ],
+      1,
+      food("2026-08-20"),
+    );
+    expect(errors.map(({ code, hint }) => [code, hint ?? null])).toEqual([
+      ["CLOSING_DAY_BALANCE", null],
+      ["E2001", null],
+    ]);
+  });
+
+  it("is corrected instead where the write is its pad", async () => {
+    const [error] = await errorsAfter(
+      [IN, food("2026-08-20"), pad(CARD), PAID[1]!],
+      2,
+      PAID[0]!,
+    );
+    expect(error!.message).toMatch(
+      /so leave out the pad\. Correct that balance instead of this write$/u,
+    );
+  });
+
+  it.each<
+    [name: string, entries: string[], index: number, written: string | null]
+  >([
+    [
+      "had the slip, and the day keeps its amount",
+      [IN, food("2026-08-20"), ...PAID],
+      1,
+      `${food("2026-08-20")}\n  note: "kept"`,
+    ],
+    [
+      "had the slip, and the day loses some of it",
+      [IN, food("2026-08-20", "-22.10"), food("2026-08-20", "-40.00"), ...PAID],
+      1,
+      food("2026-08-19", "-22.10"),
+    ],
+    [
+      "had the sign left off, and the card owes more",
+      [SHOP, ...CREDIT],
+      0,
+      SHOP.replace("143.25", "153.25"),
+    ],
+    [
+      "had the sign left off, and is entered twice",
+      [SHOP, ...CREDIT, CREDIT[1]!],
+      0,
+      `${SHOP}\n  note: "kept"`,
+    ],
+    [
+      "opens the books, and its pad puts in another amount",
+      [food("2026-08-18", "-5.00"), pad(BANK), balance(BANK, "1000.00 USD")],
+      0,
+      food("2026-08-20", "-5.00"),
+    ],
+    [
+      "is below an opening balance that is corrected",
+      [IN.replace("6764.11", "6000.00"), food("2026-08-20"), ...PAID],
+      0,
+      IN,
+    ],
+    [
+      "has a card in credit that the books never had",
+      [entry("2026-09-05", "shop", CARD, "-20.00"), ...CREDIT],
+      0,
+      entry("2026-08-30", "shop", CARD, "-20.00"),
+    ],
+    [
+      "follows a credit that the books never had, and the card owes more",
+      [
+        SHOP,
+        ...CREDIT,
+        entry("2026-09-05", "shop", CARD, "-50.00"),
+        pad(CARD, "2026-09-30"),
+        balance(CARD, "95.00 USD", "2026-10-01"),
+      ],
+      3,
+      entry("2026-09-05", "shop", CARD, "-60.00"),
+    ],
+    [
+      "has a gap that the next balance has too",
+      [
+        IN,
+        food("2026-08-19"),
+        ...PAID,
+        balance(BANK, "6639.91 USD", "2026-09-20"),
+      ],
+      1,
+      food("2026-08-20"),
+    ],
+  ])("is left alone where it %s", async (_name, entries, index, written) => {
+    expect(await errorsAfter(entries, index, written)).toEqual([]);
+  });
+
+  it("costs a ledger with no pad no parse, and one with an old slip no lines", async () => {
+    const [, asserted] = PAID;
+    await errorsAfter(
+      [IN, food("2026-08-18"), asserted!],
+      1,
+      food("2026-08-19"),
+    );
+    expect(parseMock).not.toHaveBeenCalled();
+    await errorsAfter([IN, food("2026-08-20"), ...PAID], 0, IN);
+    expect(
+      parseMock.mock.calls.map(
+        ([, , options]) => options.includeSourceDetails === true,
+      ),
+    ).toEqual([false, false]);
   });
 });

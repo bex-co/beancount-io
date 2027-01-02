@@ -1512,6 +1512,19 @@ carries in `details.hint`. `yarn verify:rustledger`
 (`scripts/statement-balances.ts`) sends the balances that the messages give back
 to the engine.
 
+A source-slice update, delete or move can spoil a balance that it does not bring
+(w31-routine/804): spending that is re-dated to the day of a balance with a pad
+counts twice from then on. Such a balance is read before and after the write, and
+is an error at its own line where the write is to blame: the balance held without
+its pad before, or more of its day counts twice than before, or a card that the
+books had in credit now owes. Everything else that changes above a padded balance
+only changes what the pad puts in, as Beancount means it to, and is written: an
+opening balance that is corrected, or an entry that is re-dated where the pad
+fills a gap that the books do not explain. The pad has to go with the balance
+where nothing is left for it, as stock reports an unused one, so the message says
+to delete both and add the balance again. An entry that is added is not held
+against the balances that the ledger has.
+
 ## Writing: the order of a day's trades
 
 Stock books one day's entries in the order of their lines, so a sale above its

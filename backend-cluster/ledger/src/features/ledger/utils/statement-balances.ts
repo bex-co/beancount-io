@@ -41,6 +41,11 @@ import {
  *
  * `bea` only warns of a positive figure on a liability that owes another
  * amount. Here it is an error too, as a write has nowhere to put a warning.
+ *
+ * An edit, a deletion or a move can do the same to a balance that it does not
+ * touch (w31-routine/804): spending that is re-dated to the day of a balance
+ * with a pad is counted twice from then on. Such a balance is held against what
+ * it was before the write ({@link isSpoiled}).
  */
 
 /** A pad makes the balance of a day's end hold at its start. */
@@ -70,6 +75,12 @@ interface Asserted {
   ofDay: Posted[];
 }
 
+/** What a balance was checked against before a write. */
+interface Stood extends Pick<Asserted, "held" | "closing"> {
+  /** Whether it held only by what its pad put in. */
+  isPadded: boolean;
+}
+
 /** A balance with a slip in it, and how to assert what its figure says. */
 interface Slip extends Asserted {
   code: typeof CLOSING_DAY_CODE | typeof UNSIGNED_CODE;
@@ -88,6 +99,16 @@ interface Padding {
   isNeeded: boolean;
 }
 
+/** A slip that a pad hides, and what the write that is judged has to do with it. */
+interface PaddedSlip {
+  slip: Slip;
+  padding: Padding;
+  /** Whether the write brings the pad. */
+  bringsPad: boolean;
+  /** Whether the write does not bring the balance, but spoils it ({@link isSpoiled}). */
+  isSpoiled: boolean;
+}
+
 const isPadding = (entry: Transaction) =>
   entry.flag === "P" && isGeneratedDirective(entry);
 
@@ -95,6 +116,12 @@ const placeOf = (directive: DirectiveJson): string => {
   const at = getDirectiveSourceLocation(directive);
   return at ? `${at.filename}:${at.lineno}` : "";
 };
+
+/** A balance by what a write elsewhere leaves alone, which is not its line. */
+const balanceKey = ({ date, account, amount, tolerance }: Balance): string =>
+  [date, account, amount.number, amount.currency, tolerance ?? ""].join(
+    "\u0000",
+  );
 
 /** Whether an account is `parent` or under it, as a balance of `parent` counts. */
 const isIn = (parent: string, account: string) =>
@@ -176,6 +203,24 @@ function slipOf(
   return undefined;
 }
 
+/**
+ * Whether a write is what gave a balance it does not bring its slip, or made
+ * the slip worse, from what the balance `stood` on before.
+ *
+ * It is where no pad had to put anything in: the books bore the figure out, and
+ * no longer do. Where a pad did, it always makes up for what changes above its
+ * balance, as for an opening balance that is corrected, and the account ends up
+ * as it was. Then the write is to blame only if more of the day counts twice,
+ * or if the books had the card in credit, as the figure says, and now owe.
+ */
+function isSpoiled({ code, held, closing }: Slip, stood?: Stood): boolean {
+  if (!stood?.isPadded) return true;
+  if (code === UNSIGNED_CODE) return stood.held.gt(0);
+  const ofDay = closing.minus(held);
+  const more = ofDay.minus(stood.closing.minus(stood.held));
+  return more.times(ofDay).gt(0);
+}
+
 /** At most this many postings of a day are named in one message. */
 const POSTINGS_NAMED = 3;
 
@@ -213,10 +258,15 @@ function reasonOf(slip: Slip): string {
   return `${account} holds ${inWords(held)} at the start of ${date} and ${inWords(closing)} at its end, after that day's own postings (${postings}), but ${rules}`;
 }
 
-/** The balance to send, and what becomes of the pad, where there is one. */
+/**
+ * The balance to send, and what becomes of the pad, where there is one. A
+ * balance that the write does not bring has to be changed beside it: with its
+ * pad where that has nothing left to put in, as bean-check refuses an unused one.
+ */
 function adviceOf(
   slip: Slip,
-  padding?: Pick<Padding, "isNeeded"> & { isOfWrite: boolean },
+  padding?: Pick<Padding, "isNeeded"> &
+    Pick<PaddedSlip, "bringsPad" | "isSpoiled">,
 ): string {
   const { balance, number, code, send, left, ofDay } = slip;
   const { account, amount, tolerance } = balance;
@@ -243,12 +293,22 @@ function adviceOf(
     parts.push("It needs no pad");
   } else if (!padding.isNeeded) {
     parts.push(
-      `Nothing is left to pad then, so ${padding.isOfWrite ? "leave out the pad" : "delete that pad"}`,
+      `Nothing is left to pad then, so ${padding.bringsPad ? "leave out the pad" : "delete that pad"}`,
+    );
+  }
+  if (padding?.isSpoiled) {
+    const how = padding.isNeeded
+      ? "correct it first, and then send this write"
+      : "delete it and the pad first, and add the balance above after this write";
+    parts.push(
+      padding.bringsPad
+        ? "Correct that balance instead of this write"
+        : `That balance has to change too: ${how}. Or send this write with allowInvalid and do that next`,
     );
   }
   if (code === UNSIGNED_CODE) {
     parts.push(
-      "If the account really is in credit, record what put it there first",
+      `If the account really is in credit, ${padding?.isSpoiled ? "leave what put it there in the books" : "record what put it there first"}`,
     );
   }
   return parts.join(". ");
@@ -267,31 +327,38 @@ function effectOf(slip: Slip, { pad }: Padding): string {
 
 /** What one pass over a ledger's balances found. */
 interface Reading {
-  found: EntryError[];
+  slips: PaddedSlip[];
   /** What to say of a balance that fails, by its place. */
   hints: Map<string, string>;
+  /** What each balance stands on, by its {@link balanceKey}. */
+  stood: Map<string, Stood>;
 }
 
 /**
- * Walk a ledger's entries as Beancount pads and checks them, and report the
- * balances that are `written` with a slip that a pad hides.
+ * Walk a ledger's entries as Beancount pads and checks them, and find the
+ * balances with a slip that a pad hides: those that are `written`, and, given
+ * what each balance stood on `before` a write, the others that it spoils.
  *
  * A balance is read without what its pad puts in. A slip that is found takes
  * that out of the books for the balances below it too, which otherwise read
  * the slip's amount as their own. Left alone is one whose pad the ledger's own
- * next balance needs: there the gap is real.
+ * next balance needs: there the gap is real. That says nothing for a card whose
+ * debt the write uncovers, as its pad then makes the next balance hold as well.
  */
 function readBalances(
   { directives, errors }: LedgerSnapshot,
   { files, entryPoint }: LedgerFiles,
   isWritten: (directive: DirectiveJson) => boolean,
+  before?: Reading["stood"],
 ): Reading {
   const balances = directives.filter((entry) => entry.type === "balance");
   const written = new Set<DirectiveJson>(
     balances.filter((one) => !isGeneratedDirective(one) && isWritten(one)),
   );
+  const slips: PaddedSlip[] = [];
   const hints: Reading["hints"] = new Map();
-  if (written.size === 0) return { found: [], hints };
+  const stood: Reading["stood"] = new Map();
+  if (balances.length === 0) return { slips, hints, stood };
 
   const source = files[entryPoint];
   const { roots } = deriveReportAccounts({ source, operatingCurrencies: [] });
@@ -307,7 +374,6 @@ function readBalances(
   const byDay = Map.groupBy(transactions, ({ date }) => date);
   const totals = new Totals(balances.map(({ account }) => account));
   const paddings = new Map<string, Padding>();
-  const slips: { slip: Slip; padding: Padding }[] = [];
 
   const read = (balance: Balance): Asserted => {
     const { account, amount, date } = balance;
@@ -354,7 +420,19 @@ function readBalances(
             entry.amount.currency === balance.amount.currency &&
             !written.has(entry)),
       );
-    return next?.type === "balance" && !failed.has(placeOf(next));
+    // With no lines to tell the balances that fail by, none is known to hold.
+    const at = next?.type === "balance" ? placeOf(next) : "";
+    return at !== "" && !failed.has(at);
+  };
+
+  /** Whether a slip that a pad hides is an error of the write. */
+  const isOfWrite = (slip: Slip): boolean => {
+    const { balance, code } = slip;
+    if (written.has(balance)) return !isNeededBelow(balance);
+    return (
+      isSpoiled(slip, before?.get(balanceKey(balance))) &&
+      (code === UNSIGNED_CODE || !isNeededBelow(balance))
+    );
   };
 
   for (const entry of directives) {
@@ -385,10 +463,18 @@ function readBalances(
     }
     const asserted = read(entry);
     const gap = asserted.number.minus(asserted.held);
-    const slip = written.has(entry) ? slipOf(asserted, roots) : undefined;
+    const isOwn = written.has(entry);
+    const slip =
+      isOwn || (before && !isGeneratedDirective(entry))
+        ? slipOf(asserted, roots)
+        : undefined;
+    const key = balanceKey(entry);
+    // Of two that say the same, the pad is for the first.
+    if (!stood.has(key)) stood.set(key, { ...asserted, isPadded: !!inserted });
     if (padding && inserted) {
-      if (slip && !isNeededBelow(entry)) {
-        slips.push({ slip, padding });
+      if (slip && isOfWrite(slip)) {
+        const bringsPad = isWritten(padding.pad);
+        slips.push({ slip, padding, bringsPad, isSpoiled: !isOwn });
         padding.isNeeded ||= !slip.left.isZero();
         continue;
       }
@@ -401,7 +487,7 @@ function readBalances(
           balance.amount.currency === currency &&
           [pad.account, pad.source_account].some((name) => isIn(account, name)),
       )?.slip.balance;
-      if (slip) {
+      if (slip && isOwn) {
         hints.set(placeOf(entry), `${reasonOf(slip)}. ${adviceOf(slip)}`);
       } else if (moved && gap.abs().lte(asserted.tolerance)) {
         hints.set(
@@ -412,27 +498,31 @@ function readBalances(
     }
   }
 
-  const found = slips.map(({ slip, padding }): EntryError => {
-    const { balance, code } = slip;
-    const { account, amount } = balance;
-    const at = getDirectiveSourceLocation(balance);
-    const isOfWrite = isWritten(padding.pad);
-    const message = [
-      reasonOf(slip),
-      effectOf(slip, padding),
-      adviceOf(slip, { isNeeded: padding.isNeeded, isOfWrite }),
-    ].join(". ");
-    return {
-      key: [code, account, amount.number, amount.currency].join("\u0000"),
-      error: {
-        message,
-        code,
-        severity: "error",
-        source: at && { filename: at.filename, lineno: at.lineno },
-      },
-    };
-  });
-  return { found, hints };
+  return { slips, hints, stood };
+}
+
+/** The error of a slip that a write is refused for. */
+function errorOf({ slip, padding, ...part }: PaddedSlip): EntryError {
+  const { balance, code } = slip;
+  const { account, amount, date } = balance;
+  const at = getDirectiveSourceLocation(balance);
+  const lead = part.isSpoiled
+    ? `This write leaves only a pad to make the balance of ${date} hold: `
+    : "";
+  const message = [
+    `${lead}${reasonOf(slip)}`,
+    effectOf(slip, padding),
+    adviceOf(slip, { isNeeded: padding.isNeeded, ...part }),
+  ].join(". ");
+  return {
+    key: [code, account, amount.number, amount.currency, lead].join("\u0000"),
+    error: {
+      message,
+      code,
+      severity: "error",
+      source: at && { filename: at.filename, lineno: at.lineno },
+    },
+  };
 }
 
 /** Whether the lines `written` may hold a balance: most writes bring none. */
@@ -449,13 +539,23 @@ const mayAssert = (
     );
   });
 
+/** Whether any file pads: with no pad, a balance that a write spoils fails. */
+const mayPad = ({ files }: LedgerFiles): boolean =>
+  Object.values(files).some((text) => /\bpad\b/u.test(text));
+
+/** The parse that a ledger's errors are from, which places no entry. */
+const parseUnplaced = ({ files, entryPoint, repoPaths }: LedgerFiles) =>
+  parseLedgerFiles(files, entryPoint, { repoPaths });
+
 /**
- * `errors` of the ledger a write would leave, with the balances it brings that
- * only a pad makes hold first, and the reason in the `hint` of those that fail.
+ * `errors` of the ledger a write would leave, with the balances it brings or
+ * spoils that only a pad makes hold first, and the reason in the `hint` of those
+ * it brings that fail.
  *
- * `written` are the lines of the entries the write brings. Where an entry is
- * replaced, `replaced` is the ledger and the lines it had: a balance that had
- * the same error there is not new.
+ * `written` are the lines of the entries the write brings. Where entries are
+ * replaced, deleted or moved, `replaced` is the ledger and the lines they had: a
+ * balance that had the same error there is not new, and one that the write does
+ * not bring is an error only where the write is to blame ({@link isSpoiled}).
  */
 export async function withBalanceErrors(
   errors: readonly BeancountErrorPublic[],
@@ -463,24 +563,39 @@ export async function withBalanceErrors(
   written: readonly ReplacedSourceRange[],
   replaced?: ReplacedEntries,
 ): Promise<BeancountErrorPublic[]> {
-  if (!mayAssert(ledger, written)) return [...errors];
-  // The parse the errors are from, which places no entry: where no balance
-  // fails or has a slip, whoever wrote it, there is no need of another.
-  const { files, entryPoint, repoPaths } = ledger;
-  const snapshot = await parseLedgerFiles(files, entryPoint, { repoPaths });
-  const fails = errors.some(({ code }) => FAILED_CODES.has(code ?? ""));
-  if (!fails && readBalances(snapshot, ledger, () => true).found.length === 0) {
-    return [...errors];
+  const asserts = mayAssert(ledger, written);
+  if (!asserts && !(replaced && mayPad(ledger))) return [...errors];
+  // Most ledgers need no parse but this one: no balance fails or has a slip,
+  // whoever wrote it, or every slip is as it was.
+  const unplaced = await parseUnplaced(ledger);
+  const hasSlips = readBalances(unplaced, ledger, () => true).slips.length > 0;
+  const fails =
+    asserts && errors.some(({ code }) => FAILED_CODES.has(code ?? ""));
+  if (!fails && !hasSlips) return [...errors];
+  if (!asserts && replaced) {
+    const was = await parseUnplaced(replaced.ledger);
+    const { stood } = readBalances(was, replaced.ledger, () => false);
+    const { slips } = readBalances(unplaced, ledger, () => false, stood);
+    if (slips.length === 0) return [...errors];
   }
-  const reading = async (from: LedgerFiles, lines: typeof written) =>
-    readBalances(await parsePlaced(from), from, startsIn(lines));
-  const { found, hints } = await reading(ledger, written);
-  const had =
-    found.length > 0 && replaced
-      ? (await reading(replaced.ledger, replaced.lines)).found
-      : [];
+
+  const before =
+    replaced && hasSlips
+      ? readBalances(
+          await parsePlaced(replaced.ledger),
+          replaced.ledger,
+          startsIn(replaced.lines),
+        )
+      : undefined;
+  const { slips, hints } = readBalances(
+    await parsePlaced(ledger),
+    ledger,
+    startsIn(written),
+    before?.stood,
+  );
+  const had = before?.slips.map(errorOf) ?? [];
   return [
-    ...notHad(found, had).map(({ error }) => error),
+    ...notHad(slips.map(errorOf), had).map(({ error }) => error),
     ...errors.map((error) => {
       const { source, code } = error;
       const hint =

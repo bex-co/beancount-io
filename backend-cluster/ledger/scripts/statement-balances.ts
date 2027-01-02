@@ -10,12 +10,15 @@
  *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
-import { deepStrictEqual, match } from "node:assert";
+import { deepStrictEqual, match, rejects } from "node:assert";
 import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
+import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import {
   CLOSING_DAY_CODE,
   UNSIGNED_CODE,
 } from "@/features/ledger/utils/statement-balances";
+import { parseLedgerFiles } from "@/foundation/rustledger";
+import { NewLedgerErrorsError } from "@/shared/errors";
 import { committingRepo } from "./entry-move";
 
 const MAIN = `option "name_liabilities" "Debts"
@@ -237,5 +240,174 @@ export async function verifyStatementBalances(): Promise<void> {
   match(moved!.hint!, /holds once the one of 2026-08-20 for Debts:Card is/u);
   console.log(
     "✓ a statement's balance that only a pad makes hold is told its day and its sign (w31-routine/802)",
+  );
+}
+
+const entry = (date: string, name: string, account: string, units: string) =>
+  `${date} * "${name}"\n  ${account}  ${units} USD\n  Equity:Opening\n`;
+const OPENING = entry("2026-08-01", "in", "Assets:Checking", "6764.11");
+const food = (date: string, account = "Assets:Checking") =>
+  entry(date, "food", account, "-62.10");
+const PAID = [
+  pad("Assets:Checking"),
+  balance("Assets:Checking", "6702.01 USD"),
+];
+const SHOP = entry("2026-08-05", "shop", "Debts:Card", "-143.25");
+const CREDIT = [
+  pad("Debts:Card", "2026-08-31"),
+  balance("Debts:Card", "150.00 USD", "2026-09-01"),
+];
+
+/**
+ * Writes that leave the balance alone (w31-routine/804): the entries, the one
+ * that is written, or deleted, the code, and what the account holds once the
+ * balance is corrected as the message says, its pad's part included.
+ */
+const SPOILED: [
+  name: string,
+  entries: string[],
+  write: [name: string, written?: string],
+  code: string,
+  holds: string,
+][] = [
+  [
+    "spending is re-dated to its day",
+    [OPENING, food("2026-08-19"), ...PAID],
+    ["food", food("2026-08-20")],
+    CLOSING_DAY_CODE,
+    "6702.01",
+  ],
+  [
+    "the day's spending gets the account, where the pad stood in for it",
+    [OPENING, food("2026-08-20", "Assets:Savings"), ...PAID],
+    ["food", food("2026-08-20")],
+    CLOSING_DAY_CODE,
+    "6702.01",
+  ],
+  [
+    "the payment that put a card in credit is deleted",
+    [SHOP, entry("2026-08-06", "pay", "Debts:Card", "293.25"), ...CREDIT],
+    ["pay"],
+    UNSIGNED_CODE,
+    "-150.00",
+  ],
+];
+
+const LEFT: [entries: string[], write: [name: string, written: string]][] = [
+  // An opening balance that is corrected, under a day that counts twice already.
+  [
+    [OPENING.replace("6764.11", "6000.00"), food("2026-08-20"), ...PAID],
+    ["in", OPENING],
+  ],
+  // The pad of an opening balance puts in another amount.
+  [
+    [
+      food("2026-08-19"),
+      pad("Assets:Checking"),
+      balance("Assets:Checking", "1000.00 USD"),
+    ],
+    ["food", food("2026-08-20")],
+  ],
+  // The sign was left off before, and the card owes more.
+  [
+    [SHOP, ...CREDIT],
+    ["shop", SHOP.replace("143.25", "153.25")],
+  ],
+];
+
+/** Edits and deletions of other entries, through the journal service. */
+export async function verifySpoiledBalances(): Promise<void> {
+  const OPENS = MAIN.split("include")[0]!;
+  const preview = { dryRun: true, allowInvalid: true };
+  const open = (entries: string[]) => {
+    const files = { "main.bean": [OPENS, ...entries].join("\n") };
+    const { factory, commits } = committingRepo(files);
+    const journal = new LedgerJournalService(factory as never, {} as never);
+    const params = { ledgerId: "synthetic/spoiled", userId: "usr_1" };
+    const named = async (isIt: (row: Record<string, unknown>) => boolean) => {
+      const { data } = await journal.getJournal({
+        ...params,
+        userId: undefined,
+        query: { includeSource: true },
+      });
+      const row = (data as unknown as Record<string, unknown>[]).find(
+        (one) => one.source && isIt(one),
+      )!;
+      const { sha256sum } = row.source as { sha256sum: string };
+      return { entryHash: row.entry_hash as string, sha256sum };
+    };
+    const isA = (type: string) => (row: Record<string, unknown>) =>
+      row.directive_type === type;
+    return {
+      files,
+      commits,
+      write: async ([name, newContent]: [string, string?], how = {}) => {
+        const at = await named(({ narration }) => narration === name);
+        const slice = { ...params, ...at, ...how };
+        return newContent === undefined
+          ? journal.deleteSourceSlice(slice)
+          : journal.updateSourceSlice({ ...slice, newContent });
+      },
+      /** As told: the balance alone, or with a pad that has nothing left to do. */
+      correct: async (told: string, isPadGone: boolean) => {
+        const asserted = await named(isA("Balance"));
+        if (!isPadGone) {
+          await journal.updateSourceSlice({
+            ...params,
+            ...asserted,
+            newContent: told,
+          });
+          return;
+        }
+        const entries = [asserted, await named(isA("Pad"))];
+        await journal.deleteMultiSourceSlices({ ...params, entries });
+      },
+      add: (told: string) => {
+        files["main.bean"] += `\n${told}\n`;
+      },
+    };
+  };
+
+  for (const [name, entries, write, code, holds] of SPOILED) {
+    const ledger = open(entries);
+    const main = ledger.files["main.bean"];
+    await rejects(ledger.write(write), NewLedgerErrorsError, name);
+    const { validation } = await ledger.write(write, preview);
+    deepStrictEqual(ledger.commits.length, 0, `not committed: ${name}`);
+    deepStrictEqual(
+      validation.newErrors.map((error) => [error.code, error.source?.lineno]),
+      [[code, main.split(entries.at(-1)!)[0]!.split("\n").length]],
+      `the error and its line: ${name}`,
+    );
+    const { message } = validation.newErrors[0]!;
+    const [, told] = /`([^`]*)`/u.exec(message)!;
+    const isPadGone = message.includes("delete it and the pad first");
+    for (const isBalanceFirst of [true, false]) {
+      const kept = open(entries);
+      if (!isBalanceFirst) await kept.write(write, { allowInvalid: true });
+      await kept.correct(told!, isPadGone);
+      if (isBalanceFirst) await kept.write(write);
+      if (isPadGone) kept.add(told!);
+      const { directives, errors } = await parseLedgerFiles(
+        kept.files,
+        "main.bean",
+      );
+      const held = directives
+        .flatMap((one) => (one.type === "transaction" ? one.postings : []))
+        .filter(({ account }) => told!.includes(` ${account} `))
+        .reduce((sum, { units }) => sum + Number(units!.number), 0);
+      deepStrictEqual(
+        [errors, held.toFixed(2)],
+        [[], holds],
+        `${isBalanceFirst ? "the balance" : "the write"} first: ${name}`,
+      );
+    }
+  }
+  for (const [entries, write] of LEFT) {
+    const { validation } = await open(entries).write(write, preview);
+    deepStrictEqual(validation.newErrors, [], `left alone: ${String(write)}`);
+  }
+  console.log(
+    "✓ a write that leaves a balance to its pad is refused, and both ways to correct it hold (w31-routine/804)",
   );
 }
