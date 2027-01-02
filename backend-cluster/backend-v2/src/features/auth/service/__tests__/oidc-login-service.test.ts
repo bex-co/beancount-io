@@ -299,6 +299,13 @@ describe("OidcLoginService", () => {
     ["@*.example.com", "person@mail.example.com", true],
     ["@*.example.com", "person@example.com", false],
     ["@*.example.com", "person@mail.myexample.com", false],
+    ["@example.com", "example.com", false],
+    ["@example.com", "@example.com", false],
+    ["@*.example.com", "x.example.com", false],
+    ["@*.example.com", "@.example.com", false],
+    ["@*.example.com", "person@.example.com", false],
+    ["@home", "admin@home", true],
+    ["@example.com", "jörg@example.com", true],
   ])("with %s allowed, signs up %s: %s", async (entry, email, allowed) => {
     const { signIn, auth } = setup({
       allowedEmails: [entry],

@@ -92,7 +92,10 @@ const base64Url = (bytes: Buffer) => bytes.toString("base64url");
 
 /** Entries come from `parseOidcAllowedEmails`, lowercased. */
 const emailAllowed = (email: string, allowed: string[]) => {
-  const domain = email.slice(email.lastIndexOf("@") + 1);
+  const at = email.lastIndexOf("@");
+  const domain = email.slice(at + 1);
+  // Not `z.email()`: it refuses admin@home and jörg@example.com.
+  if (at < 1 || domain.startsWith(".")) return false;
   return allowed.some((entry) =>
     entry.startsWith("@*.")
       ? domain.endsWith(entry.slice(2))
