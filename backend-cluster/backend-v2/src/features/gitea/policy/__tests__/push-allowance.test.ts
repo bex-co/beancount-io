@@ -109,6 +109,33 @@ describe("the owner's day", () => {
     expect(await push(150 * KB)).toMatchObject({ limit: "day" });
   });
 
+  it("says how large a push may be at all when it refuses one: the meter cannot know that this one is larger", async () => {
+    expect(await push(200 * KB)).toBeNull();
+    const spent = await push(CAP + 50 * KB);
+    expect(spent).toMatchObject({ limit: "day" });
+    expect(spent!.explanation).toContain(
+      `of up to ${formatLedgerBytes(CAP)} each`,
+    );
+  });
+
+  it("does not count the flush packet that git sends before a push it streams", async () => {
+    expect(await push(4)).toBeNull();
+    expect(day()).toBe(0);
+    // A chunk that ends on the cap had met a day of four bytes, and a push
+    // larger than the cap was told to wait for tomorrow.
+    const meter = await open();
+    expect(await meter.count(CAP)).toBeNull();
+    expect(await meter.count(1)).toMatchObject({ limit: "push" });
+  });
+
+  it("counts every byte of a push that begins like a flush packet", async () => {
+    const meter = await open();
+    await meter.count(4);
+    await meter.count(1);
+    await meter.close();
+    expect(day()).toBe(5);
+  });
+
   it("is shared by every ledger and transport of one owner, and by no other owner", async () => {
     expect(await push(200 * KB)).toBeNull();
     const https = await PushMeter.open(owner(), {

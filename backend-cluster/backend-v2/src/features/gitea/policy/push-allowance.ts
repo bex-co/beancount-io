@@ -52,6 +52,14 @@ const SPARE_SHARE = 1 / 100;
  */
 const OVERDRAFT_SHARE = 1 / 10;
 
+/**
+ * A push that names no ref is a flush packet alone, `0000`. git sends one over
+ * HTTPS before a push that it streams, and OpenSSH carries one for a push with
+ * nothing to send. It is not charged to the day: with four bytes of the day
+ * gone, a push larger than the cap could be told to wait for tomorrow.
+ */
+const BARE_FLUSH_BYTES = 4;
+
 /** Which of the owner's limits refused a push, and why. */
 export interface PushRefusal extends PushRefusalText {
   /**
@@ -283,6 +291,7 @@ export class PushMeter {
         if (this.charged > 0) await this.add(-this.charged);
         return;
       }
+      if (this.bytes <= BARE_FLUSH_BYTES) return;
       if (this.others !== null) await this.charge();
     });
   }
@@ -380,11 +389,11 @@ export class PushMeter {
         `${budget} in 24 hours, ${PUSH_LIMIT_MULTIPLE} times their ${formatLedgerBytes(this.limitBytes)} ledger size limit.`,
         ...(smallStillFits
           ? [
-              "Larger pushes are accepted again as earlier ones age past 24 hours;",
+              `Larger pushes, of up to ${budget} each, are accepted again as earlier ones age past 24 hours;`,
               `a push of up to ${formatLedgerBytes(this.spare)}, such as one that only deletes files, still is.`,
             ]
           : [
-              "Pushes are accepted again as earlier ones age past 24 hours.",
+              `Pushes of up to ${budget} each are accepted again as earlier ones age past 24 hours.`,
               "Deleting files or entries in the dashboard still works.",
             ]),
         "A higher plan on the ledger owner's account raises the limit.",
