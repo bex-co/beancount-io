@@ -394,10 +394,10 @@ def test_a_batch_writes_the_entries_that_leave_something_and_rejects_the_bank_ro
     ],
     ids=["onto the source", "onto a third account"],
 )
-def test_rows_that_cancel_an_entry_out_only_together_refuse_the_last(
+def test_rows_that_cancel_an_entry_out_only_together_are_all_refused(
     tmp_path: Path, accounts: list[str], moving: str
 ) -> None:
-    """Each row leaves a leg elsewhere, so each is fine alone; the last of them one by one was refused."""
+    """Each row leaves a leg elsewhere, so each is fine alone, and nothing tells which of them is wrong (w1/808)."""
     (tmp_path / "main.bean").write_text(OPENS + 'include "sub/*.bean"\n')
     part = tmp_path / "sub" / "part.bean"
     part.parent.mkdir()
@@ -414,11 +414,13 @@ def test_rows_that_cancel_an_entry_out_only_together_refuse_the_last(
 
     data = updating.answer(tmp_path / "main.bean", "transactions", {"rows": rows})
 
-    last = len(accounts) - 1
-    assert [row["status"] for row in data["rows"]] == [*["ok"] * last, "rejected", "ok"]
-    assert data["rows"][last]["reason"].startswith(f"Row {last + 1}: valid alone, but fails together with row ")
-    assert f"The entry at {part}:1 {moving} leaves every posting on " in data["rows"][last]["reason"]
-    assert data["rows"][last]["reason"].endswith(REASON)
+    assert [row["status"] for row in data["rows"]] == [*["rejected"] * len(accounts), "ok"]
+    for number, row in enumerate(data["rows"][:-1], start=1):
+        others = " and ".join(f"row {other}" for other in range(1, len(accounts) + 1) if other != number)
+        fate = "neither is" if len(accounts) == 2 else "none of them is"
+        assert row["reason"].startswith(f"Row {number}: fails together with {others}, so {fate} written: The entry at ")
+        assert f"{part}:1 {moving} leaves every posting on " in row["reason"]
+        assert row["reason"].endswith(REASON)
 
 
 def test_an_entry_a_plugin_taxes_cancels_out_once_it_is_back_on_its_source(tmp_path: Path) -> None:

@@ -425,6 +425,14 @@ def update_transactions(
       9f2c,Expenses:Groceries,*
       71ab,,*
 
+    A transaction with two wrong accounts takes two rows with its id, each
+    with an OLD=NEW:
+
+    \b
+      id,account
+      9f2c,Assets:Checking=Liabilities:Card
+      9f2c,Expenses:Dining=Expenses:Groceries
+
     A spreadsheet's export reads as saved: fields may be separated by
     commas, semicolons, tabs or pipes, and the header names ignore case
     (ID,Account,Flag). Pass --from - to read either form from stdin.

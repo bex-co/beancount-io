@@ -81,7 +81,7 @@ class Before(NamedTuple):
     entries: list[Any]
     errors: list[Any]
     options: dict[str, Any]
-    #: What each row of a batch retargets, by the line its transaction starts at.
+    #: What the rows of a batch retarget in each transaction, by the line it starts at.
     rows: Mapping[_Place, Mapping[_Place, _Move]] = {}
 
 
@@ -805,7 +805,7 @@ class Update:
                 del lines[key]
         rows = {key: plan[0] for key, plan in planned.items() if plan is not None and plan[0] and key in lines}
         way.lines = {at: move for own in lines.values() for at, move in own.items()}
-        way.whole = len(lines) == len(moves) + len(way.left)
+        way.whole = lines.keys() == moves.keys() | way.left.keys()
         for key in [key for key, plan in planned.items() if plan is not None and not plan[0]]:
             del way.left[key]  # its own row says it all
         whole = way.lines
@@ -830,16 +830,20 @@ class Update:
         """
         typed = self._as_typed(key)
         own = {leg.at: way.lines[leg.at] for leg in way.left[key] if leg.at in way.lines}
-        if key in moves or len(own) != len(way.left[key]):
+        if len(own) != len(way.left[key]):
             return None
         own |= way.along.get(key, {})
-        if (named := self._load.before.rows.get(key)) is not None:  # two rows cannot name one transaction
-            costed = {at for at in named if any(leg.cost is not None for _, leg in self._booked.get(at, ()))}
-            return ([], {**named}) if own == {at: named[at] for at in costed} else None
-        if typed is None or len(set(own.values())) != 1:
+        named = self._load.before.rows.get(key, {})
+        costed = {at for at in named if any(leg.cost is not None for _, leg in self._booked.get(at, ()))}
+        if costed and own == {at: named[at] for at in costed}:
+            return [], {**named}
+        if key in moves or typed is None or len(set(own.values())) != 1:
             return None
         [(old, new)] = set(own.values())
-        if {leg.account for leg in typed.postings} == {old, new}:
+        if any(old in move or new == move[0] for move in named.values()):
+            return None  # refused: the rows would go against each other (`updating._together`)
+        kept = {named.get((key[0], _line(leg)), (old, leg.account))[1] for leg in typed.postings}
+        if kept == {old, new}:
             return None  # refused: every posting would be on one account
         # The rest of what it posts to that account, which its header line retargets too.
         others = [leg for leg in typed.postings if leg.account == old and (key[0], _line(leg)) not in own]

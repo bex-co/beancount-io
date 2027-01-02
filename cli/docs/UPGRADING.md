@@ -38,6 +38,13 @@ Everything else that changed is in the
   `unchanged` and no longer rejected. So a mapping can run again until it exits 0.
   If your script took that error as a sign of a wrong row, read the row's `note`
   under `--json`, or `warnings` for a single entry.
+- **Mappings with two rows for one transaction.** `bea update transactions`
+  0.6.0 and earlier wrote the first and rejected the second. Now both are
+  written where they move different accounts, such as
+  `Assets:Checking=Liabilities:Card` and `Expenses:Dining=Expenses:Groceries`.
+  Where they go against each other, such as one account moved to two others,
+  neither is written. If you relied on the first row winning, leave out the
+  second.
 
 ## 0.6.0
 

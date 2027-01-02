@@ -3924,9 +3924,9 @@ onto the entry's only other account is refused when the amounts cancel out
 there: the queue leg of a row imported from `Assets:Checking`, moved to
 `Assets:Checking`, would post against its own source. It exits **2** and
 writes nothing, as `bea import` refuses that account; a batch rejects that
-row, and the later of two rows that only together move every leg there. An
-entry that leaves something on the account writes: a stock split, lots merged
-at their average cost, dollars changed into euros, shares bought with the
+row, or both of two rows that only together move every leg there. An entry
+that leaves something on the account writes: a stock split, lots merged at
+their average cost, dollars changed into euros, shares bought with the
 account's own cash. Lots put back at the cost they had cancel out unless the
 cost writes the new date. Merging the leg into another
 account the entry splits to beside its source still writes. An entry with
@@ -4047,14 +4047,35 @@ commas. Header names ignore case and surrounding spaces, so `ID;Account;Flag`
 is `id,account,flag`; a header that names any other column is refused, and
 nothing is written.
 
-Each entry takes one row; a second row for it is rejected. The exception is
-a split entry's legs: rows whose ids are different posting lines of one
-entry each retarget their own leg and write together, so
+An entry with both accounts wrong takes two rows with its id, one for each:
+
+```csv
+id,account
+demo-1,Assets:Checking=Liabilities:Card
+demo-1,Expenses:Dining=Expenses:Groceries
+```
+
+Every row is read against the entry as it was before the run, so the order of
+the rows does not matter, and the same mapping run again finds both finished.
+Their ids may be of different kinds. Give the flag, tags and narration on one
+of the rows, or the same on each. The legs of a split entry, which posts to one
+account more than once, each take a row with the leg's own line as the id:
 `main.bean:10,Expenses:Food,*` and `main.bean:11,Expenses:Dining,*` split a
-receipt's two `Expenses:Uncategorized` legs, as long as at most one of the
-rows asks for a flag (or tags or narration) or they all ask the same. A row
-naming that entry whole, by its import-id for example, beside such rows is
-refused with the legs no row names yet, each by the line to use as its id.
+receipt's two `Expenses:Uncategorized` legs. A row naming that entry whole, by
+its import-id for example, beside such rows is refused with the legs no row
+names yet, each by the line to use as its id.
+
+Rows of one entry that go against each other are all rejected, and each reason
+says what to do. They move one posting to two accounts, ask for two different
+headers, or together put every leg on one account where the amounts cancel
+out. By the entry's id, so do two rows that exchange its accounts (`A=B` and
+`B=A`) or follow one another (`A=B` and `B=C`): run again, they would move a
+posting once more. Name each posting by its own line, and they are written. A
+row that repeats another one is rejected, since its id may be a mistake. Where
+one row is wrong by itself, such as one to an account that is not open, the
+others are written and its reason says so: correct it and run the same mapping
+again.
+
 Whenever two rows name one entry, even when one of them is rejected, the
 summary line counts rows and names the transactions they changed, `Updated 2
 of 2 rows (1 transaction)`, where it otherwise reads `Updated 2 of 2
@@ -4074,8 +4095,10 @@ within a file. When rows each pass alone but break the ledger together (two
 currencies in a `onecommodity` account, two moves past a toleranced balance
 assertion), the row that breaks the rows kept before it is rejected, and its
 reason names the kept rows it fails with; every row outside the conflict still
-writes. Fix the rejected rows and run the same mapping again: a row it already
-applied reports `unchanged`, so the rerun exits 0 once every row is valid.
+writes. Rows of one entry are tried together there, as one may hold only with
+the other, and where only the two together fail, neither is written. Fix the
+rejected rows and run the same mapping again: a row it already applied reports
+`unchanged`, so the rerun exits 0 once every row is valid.
 
 A finished `OLD=NEW` row finds a posting to NEW and none to OLD. A row with the
 wrong id or the wrong OLD can find the same, so DETAIL says what was there:

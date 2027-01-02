@@ -236,15 +236,23 @@ JSON object per row: `{"rows": [{"row", "id", "status", ...}], "diff", ...}`,
 where a row is `ok` (with its `target`, `lineno`, `changes`, and own `diff`),
 `unchanged` (it already matches), or `rejected` (with a `reason`). An `ok` or
 `unchanged` row whose OLD the entry does not post to, as when the mapping ran
-before, has a `note` that says so. Each entry
-takes one row, except that rows whose `id`s name different posting lines of
-one entry each retarget their own leg and write together, as long as at most
-one of them asks for a flag, tags or narration, or they all ask the same.
-Such rows share the entry's `target` and `lineno`; a row naming the entry
-whole beside them is rejected with the legs no row names yet. `ready`,
-`unchanged`, `rejected` and `written` count rows, so when two rows name one
-entry, a rejected one included, a refused apply's message counts rows too and
-names the transactions written:
+before, has a `note` that says so.
+
+Rows that name one entry, by any of its ids, are one change to it. Each is
+read against the entry as it was before the run, whatever their order, and
+they write together where they move different postings and at most one of them
+asks for a flag, tags or narration, or they all ask the same. Such rows share
+the entry's `target` and `lineno`. Rows that go against each other, or that
+only together leave the ledger invalid, are all rejected; so are rows that the
+same request sent again would find unfinished, as `A=B` beside `B=A`, unless
+each `id` is the line of its own posting. Where one row is wrong by itself the
+others are written, and its `reason` names them. A row naming an entry whole
+beside rows that name legs of the same OLD is rejected with the legs no row
+names yet, and one that repeats another row is rejected.
+
+`ready`, `unchanged`, `rejected` and `written` count rows, so when two rows
+name one entry, a rejected one included, a refused apply's message counts rows
+too and names the transactions written:
 `Updated 2 of 3 rows (1 transaction); 1 row was rejected.`
 Unlike `add
 transactions`, there is no `--partial`: valid rows always write and rejected

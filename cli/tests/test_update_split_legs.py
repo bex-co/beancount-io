@@ -156,7 +156,7 @@ CAFE = '\n2024-01-07 ! "Cafe" "Coffee"\n  import-id: "c2"\n  Expenses:Uncategori
 @pytest.mark.parametrize(
     ("mapping", "summary"),
     [
-        ("c2,Expenses:Food,*\nc2,Expenses:Dining,*", "Updated 1 of 2 rows (1 transaction); 1 row was rejected."),
+        ("c2,Expenses:Food,*\nc2,Expenses:Dining,*", "Updated 0 of 2 rows (0 transactions); 2 rows were rejected."),
         ("c1,Expenses:Food,*\nc1,Expenses:Dining,*", "Updated 0 of 2 rows (0 transactions); 2 rows were rejected."),
         (
             f"main.bean:{FIRST},Expenses:Food,*\nc1,Expenses:Dining,*",
@@ -213,7 +213,8 @@ def test_a_row_naming_the_entry_beside_a_leg_row_is_told_the_leg_left(
         f"Row 2: The entry at {ledger}:{HEADER} posts to the holding account Expenses:Uncategorized twice and row 1 "
         f"already names {ledger}:{leg}; name the leg to retarget by its own line as the id ({ledger}:{left} for "
         f"{'7.00' if left == SECOND else '6.00'} USD), since Expenses:Uncategorized=NEW moves every posting to "
-        "Expenses:Uncategorized."
+        "Expenses:Uncategorized. Row 1 of the same entry is written without it: correct this row and run the same "
+        "mapping again."
     )
 
 
@@ -301,11 +302,13 @@ def test_rows_on_two_legs_must_ask_the_same_of_the_header(ledger: Path) -> None:
 
     answer = updating.answer(ledger, "transactions", rows)
 
-    assert [row["status"] for row in answer["rows"]] == ["ok", "rejected"]
-    assert answer["rows"][1]["reason"] == (
-        f"Row 2 names another posting of the entry at {ledger}:{HEADER} than row 1 but changes its header "
-        "differently; give the flag, tags and narration on one of the two rows, or the same on both."
-    )
+    # Nothing tells which of them is right, so neither gives the entry its half (w1/808).
+    for number, row in enumerate(answer["rows"], start=1):
+        assert row["status"] == "rejected"
+        assert row["reason"] == (
+            f"Row {number} changes the header of the entry at {ledger}:{HEADER} differently than row {3 - number}; "
+            "give the flag, tags and narration on one of the two rows, or the same on both."
+        )
 
 
 def test_one_header_request_beside_a_bare_leg_row_writes_both(ledger: Path) -> None:
@@ -338,18 +341,58 @@ def test_two_rows_retargeting_one_posting_are_refused(tmp_path: Path) -> None:
 
     answer = updating.answer(file, "transactions", rows)
 
-    assert [row["status"] for row in answer["rows"]] == ["ok", "rejected"]
+    assert [row["status"] for row in answer["rows"]] == ["rejected", "rejected"]
     assert answer["rows"][1]["reason"] == (
-        f"Row 2 retargets line 8 of the entry at {file}:7, which row 1 retargets differently; merge them into one row."
+        f"Row 2 moves Expenses:Uncategorized in the entry at {file}:7 to Expenses:Dining, and row 1 to Expenses:Food; "
+        "keep one of them, or write the one for another account of the entry as OLD=NEW."
     )
 
 
-@pytest.mark.parametrize("ids", [("c1", f"{{ledger}}:{SECOND}"), (f"{{ledger}}:{FIRST}",) * 2])
-def test_a_row_naming_the_entry_or_the_same_leg_is_still_already_targeted(ledger: Path, ids: tuple[str, str]) -> None:
-    first, second = (entry_id.format(ledger=ledger) for entry_id in ids)
-    rows = _rows([(first, "Expenses:Uncategorized=Expenses:Food", "*"), (second, "Expenses:Dining", "*")])
+def test_two_rows_naming_one_leg_are_told_to_keep_one(ledger: Path) -> None:
+    accounts = ("Expenses:Uncategorized=Expenses:Food", "Expenses:Uncategorized=Expenses:Dining")
+    rows = _rows([(f"{ledger}:{FIRST}", account, "*") for account in accounts])
 
     answer = updating.answer(ledger, "transactions", rows)
 
-    assert answer["rows"][1]["status"] == "rejected"
-    assert "already targeted by row 1; merge them into one row." in answer["rows"][1]["reason"]
+    assert [row["reason"] for row in answer["rows"]] == [
+        f"Row 1 moves Expenses:Uncategorized in the entry at {ledger}:{HEADER} to Expenses:Food, and row 2 to "
+        "Expenses:Dining; keep one of them.",
+        f"Row 2 moves Expenses:Uncategorized in the entry at {ledger}:{HEADER} to Expenses:Dining, and row 1 to "
+        "Expenses:Food; keep one of them.",
+    ]
+
+
+@pytest.mark.parametrize("whole", [0, 1])
+def test_a_row_moving_every_leg_beside_a_row_for_one_is_told_the_leg_left(ledger: Path, whole: int) -> None:
+    """Whichever comes first: the row for the one leg is written, as beside a bare row for the entry (w1/808)."""
+    pair = [("c1", "Expenses:Uncategorized=Expenses:Food", "*"), (f"{ledger}:{SECOND}", "Expenses:Dining", "*")]
+    rows = _rows(pair if whole == 0 else pair[::-1])
+
+    answer = updating.answer(ledger, "transactions", rows, apply=False)
+
+    assert [row["status"] for row in answer["rows"]] == (["rejected", "ok"] if whole == 0 else ["ok", "rejected"])
+    assert f"name the leg to retarget by its own line as the id ({ledger}:{FIRST} for 6.00 USD)" in str(
+        answer["rows"][whole]["reason"]
+    )
+
+
+def test_a_second_run_moves_no_leg_that_the_first_left(ledger: Path) -> None:
+    """With the other leg gone from the holding account, `c1` would say which one it is for (w1/808)."""
+    rows = _rows([(f"{ledger}:{FIRST}", "Expenses:Food", "*"), ("c1", "Expenses:Dining", "*")])
+    with pytest.raises(protocol.LedgerError):
+        updating.answer(ledger, "transactions", rows, apply=True)
+    half = ledger.read_bytes()
+
+    with pytest.raises(protocol.LedgerError) as caught:
+        updating.answer(ledger, "transactions", rows, apply=True)
+
+    assert ledger.read_bytes() == half
+    assert caught.value.details[0].startswith(
+        f"Row 2: The entry at {ledger}:{HEADER} posts to the holding account Expenses:Uncategorized once and row 1 "
+        f"already names {ledger}:{FIRST}; name the leg to retarget by its own line as the id ({ledger}:{SECOND} for "
+        "7.00 USD), since "
+    )
+    rows["rows"][1]["id"] = f"{ledger}:{SECOND}"
+    answer = updating.answer(ledger, "transactions", rows, apply=True)
+    assert [row["status"] for row in answer["rows"]] == ["unchanged", "ok"]
+    assert _postings(ledger) == SPLIT

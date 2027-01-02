@@ -324,15 +324,48 @@ def test_no_batch_is_asked_for_where_the_lot_stands_in_the_way_of_another_entry(
     assert _said(ledger, ("main.bean:13", TO_KRAKEN), (_at(ledger, "2026-03-01 *"), TO_KRAKEN))
 
 
-def test_a_row_that_names_the_transfer_already_is_not_asked_for_again(tmp_path: Path) -> None:
-    """Two rows cannot name one transaction."""
+@pytest.mark.parametrize("target", ["Ledger=Assets:Vault", "Ledger=Assets:Kraken"])
+def test_a_transfer_that_a_row_changes_is_asked_for_a_second_row(tmp_path: Path, target: str) -> None:
+    """Two rows can change two accounts of one transaction (w1/808), unless both would put it on one."""
     ledger = _write(tmp_path, OPENS + BUY + MORE + MOVED)
-    rows = ("main.bean:13", TO_KRAKEN), ("main.bean:19", "Assets:Ledger=Assets:Vault")
+    rows = ("main.bean:13", TO_KRAKEN), ("main.bean:19", f"Assets:{target}")
     said = _refused(ledger, *rows)
     assert said[0] == "Row 1: The change would leave the ledger invalid."
-    assert "Leave this change out, or change that transfer to match." in said[2]
     assert len(said) == 3
-    assert "already targeted by row 2" in "\n".join(_said(ledger, *rows, ("main.bean:19", TO_KRAKEN)))
+    if target.endswith("Kraken"):
+        assert "Leave this change out, or change that transfer to match." in said[2]
+        assert "every posting on Assets:Kraken" in "\n".join(_said(ledger, *rows, ("main.bean:19", TO_KRAKEN)))
+    else:
+        assert _asked(said) == [("main.bean:19", TO_KRAKEN)]
+        assert _said(ledger, *rows, *_asked(said), apply=True) == []
+        assert _held(ledger) == {"Coinbase": "0.05 at 70000", "Vault": "0.10 at 60000"}
+
+
+@pytest.mark.parametrize("target", ["Kraken=Assets:Vault", "Coinbase=Assets:Vault", "Vault=Assets:Coinbase"])
+def test_no_second_row_is_asked_for_that_goes_against_the_first(tmp_path: Path, target: str) -> None:
+    """One that takes the lot elsewhere, or moves a posting from or to the accounts the second row would."""
+    three = MOVED + "  Assets:Vault  1 USD\n  Assets:Kraken  -1 USD\n"
+    ledger = _write(tmp_path, OPENS + BUY + MORE + three)
+    rows = ("main.bean:13", TO_KRAKEN), ("main.bean:19", f"Assets:{target}")
+    said = "\n".join(_refused(ledger, *rows))
+    assert "Leave this change out, or change that transfer to match." in said
+    assert _asked([said]) == []
+    assert "row 3" in "\n".join(_said(ledger, *rows, ("main.bean:19", TO_KRAKEN)))
+
+
+def test_a_sale_with_two_rows_is_not_asked_for_the_one_it_has(tmp_path: Path) -> None:
+    """Its lot goes along with the purchase, and its cash to another account; the split between them has no row."""
+    halved = "{30000.00 USD, 2026-01-10}"
+    split = f'2026-02-01 * "Split"\n  Assets:Coinbase  -0.10 BTC {LOT}\n  Assets:Coinbase  0.20 BTC {halved}\n'
+    ledger = _write(tmp_path, OPENS + BUY + split + _sell("2026-08-01", "Coinbase", lot=halved))
+    buy, between, sale = (_at(ledger, f'2026-0{month} * "') for month in ("1-10", "2-01", "8-01"))
+    rows = (buy, TO_KRAKEN), (sale, TO_KRAKEN), (sale, "Assets:Bank=Assets:Vault")
+    told = _refused(ledger, *rows)[:2]
+    assert told == _refused(ledger, *rows[:2])[:2]
+    assert "Retarget that split to Assets:Kraken in the same bea update transactions batch" in told[1]
+    assert "the sale" not in told[1]
+    assert _said(ledger, *rows, (between, TO_KRAKEN), apply=True) == []
+    assert _held(ledger) == {"Kraken": "0.15 at 30000"}
 
 
 def test_two_breakages_of_one_update_are_both_named(tmp_path: Path) -> None:

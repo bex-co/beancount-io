@@ -28,12 +28,13 @@ import re
 import shlex
 import signal
 import unicodedata
-from collections.abc import Callable, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
 from contextlib import ExitStack, suppress
 from dataclasses import dataclass
 from decimal import Decimal
 from difflib import SequenceMatcher
 from functools import cached_property, partial
+from itertools import permutations
 from pathlib import Path
 from typing import Any, NamedTuple
 
@@ -930,26 +931,35 @@ def _books_nothing(postings: Sequence[Any], options: dict[str, Any]) -> bool:
     )
 
 
-def _refuse_cancelling(entry: Any, options: dict[str, Any], old: str, new: str) -> None:
-    """Refuse moving the leg onto the entry's only other account when the two cancel out there.
+def _refuse_cancelling(entry: Any, options: dict[str, Any], retargets: Sequence[_Retarget]) -> None:
+    """Refuse moves that leave every leg of the entry on one account when they cancel out there.
 
     Retargeting the review leg of a row imported from Assets:Checking onto
     Assets:Checking posts `+5` and `-5` to one account: written with exit 0,
     and the charge is gone from its balance (w1/328), as `bea import` refuses
     for a counter account equal to its source (w5/468). Merging into another
-    account the entry already posts to, beside a third one, stays allowed.
+    account the entry already posts to, beside a third one, stays allowed. So
+    is an entry that was on one account before.
+
+    All the moves of a batch on the entry are judged as one: two that each
+    leave a leg behind can cancel out together, and one that would alone can
+    have its partner move the other leg on (w1/808).
 
     Judged of the amounts as booked now, which costs no load. A lot moved with
     no date of its own is looked up again in the account it moves to, so the
     load that validates the move judges that one (`_Reread.watch`).
     """
-    if old == new or {posting.account for posting in entry.postings} != {old, new}:
+    left = {posting.account for posting in _left_by(entry, retargets).postings}
+    if len(left) != 1 or len({posting.account for posting in entry.postings}) < 2:
         return
     legs = [leg for leg in entry.postings if isinstance(leg, _WrittenLeg)]
-    if any(leg.account == old and not leg.dated and leg.booked[0].cost is not None for leg in legs):
+    if any(
+        not leg.dated and leg.booked[0].cost is not None and any(_takes(retarget, leg) for retarget in retargets)
+        for leg in legs
+    ):
         return
     if _books_nothing([posting for leg in legs for posting in leg.booked] or entry.postings, options):
-        raise _CancelsOut(entry, new)
+        raise _CancelsOut(entry, left.pop())
 
 
 class _Retarget(NamedTuple):
@@ -958,6 +968,28 @@ class _Retarget(NamedTuple):
     old: str
     new: str
     leg: int | None
+
+
+def _takes(retarget: _Retarget, posting: Any) -> bool:
+    """Whether the retarget moves the posting to another account."""
+    return (
+        retarget.old != retarget.new
+        and posting.account == retarget.old
+        and retarget.leg in (None, (posting.meta or {}).get("lineno"))
+    )
+
+
+def _left_by(entry: Any, retargets: Iterable[_Retarget]) -> Any:
+    """The entry as the retargets leave it, each of them read against the entry as it is now."""
+    retargets = list(retargets)
+    postings = []
+    for posting in entry.postings:
+        to = next((retarget.new for retarget in retargets if _takes(retarget, posting)), None)
+        if to is not None:
+            # What the plugins read the new account as is not known before the load.
+            posting = posting._replace(account=to, **({"read_as": None} if isinstance(posting, _WrittenLeg) else {}))
+        postings.append(posting)
+    return entry._replace(postings=postings)
 
 
 def _legs(entry: Any, account: str) -> list[Any]:
@@ -980,6 +1012,11 @@ def _named_posting(entry: Any, changes: _Changes) -> Any | None:
     )
 
 
+def _sized(posting: Any) -> str:
+    """A posting by its own line, with its amount to tell it by."""
+    return f"{_where(posting)} for {posting.units}"
+
+
 def _doubled_legs(
     entry: Any, account: str, *, holding: bool = True, claimed: Mapping[int, int] | None = None
 ) -> protocol.UsageError:
@@ -987,30 +1024,25 @@ def _doubled_legs(
 
     It advised `OLD=NEW`, which with OLD the holding account moved every leg
     at once, so a split receipt's two categories became one (w1/476). In a
-    batch, `claimed` maps the posting lines earlier rows name to those rows'
+    batch, `claimed` maps the posting lines other rows name to those rows'
     0-based indexes: the refusal lists only the legs no row names, since a
     row naming the entry whole beside them was told to "merge them into one
     row", which no one row can do for a split (w1/478).
     """
     claimed = claimed or {}
     legs = _legs(entry, account)
-    times = "twice" if len(legs) == 2 else f"{len(legs)} times"
+    times = {1: "once", 2: "twice"}.get(len(legs), f"{len(legs)} times")
     what = f"the holding account {account}" if holding else account
-    lines: list[Any] = [(posting.meta or {}).get("lineno") for posting in legs]
     taken = "".join(
         f" and row {claimed[line] + 1} already names {_where(posting)}"
-        for posting, line in zip(legs, lines, strict=True)
-        if line in claimed
+        for posting in entry.postings
+        if (line := (posting.meta or {}).get("lineno", 0)) in claimed
     )
-    named = ", ".join(
-        f"{_where(posting)} for {posting.units}"
-        for posting, line in zip(legs, lines, strict=True)
-        if line not in claimed
-    )
+    named = ", ".join(_sized(posting) for posting in legs if (posting.meta or {}).get("lineno") not in claimed)
+    advice = f"name the leg to retarget by its own line as the id ({named})" if named else "leave this row out"
     return protocol.UsageError(
-        f"The entry at {_where(entry)} posts to {what} {times}{taken}; name the leg to retarget "
-        f"by its own line as the id ({named}), since {account}=NEW moves every posting to {account}. "
-        "Nothing was written."
+        f"The entry at {_where(entry)} posts to {what} {times}{taken}; {advice}, since {account}=NEW moves every "
+        f"posting to {account}. Nothing was written."
     )
 
 
@@ -1087,7 +1119,9 @@ def _nothing_at_old(entry: Any, changes: _Changes) -> str | None:
     return f"no posting to {old}{unknown}; already posts to {new}"
 
 
-def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -> _Retarget:
+def _retarget_accounts(
+    entry: Any, options: dict[str, Any], changes: _Changes, claimed: Mapping[int, int] | None = None
+) -> _Retarget:
     """The posting accounts the change retargets, and the one posting line it is limited to.
 
     A bare account retargets the review queue's leg: the unique posting to the
@@ -1108,6 +1142,10 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
 
     `entry` is the entry as its lines write it (`_as_written`), so every name
     here is one the edit can find in the file (w1/508).
+
+    `claimed` are the posting lines that other rows of a batch name, for the
+    refusal (`_doubled_legs`). Whether the move cancels the entry out is for
+    the caller to ask, of all its moves (`_refuse_cancelling`).
 
     An entry with no postings, which Beancount accepts as a dated reminder,
     has no leg for either form to move: it was told it "posts to ," and to
@@ -1130,9 +1168,7 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
             _require_moved(entry, options, changes, old, new)
             return _Retarget(new, new, None)
         if named is not None and named.account == old and held.count(old) > 1:
-            # Another leg stays at OLD, so the entry cannot cancel out.
             return _Retarget(old, new, changes.leg)
-        _refuse_cancelling(entry, options, old, new)
         return _Retarget(old, new, None)
     new = parse_account(changes.account)
     if named is not None and named.account == new:
@@ -1140,7 +1176,6 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
     holding = holding_account(options)
     candidates = [account for account in held if account == holding]
     if len(candidates) == 1:
-        _refuse_cancelling(entry, options, holding, new)
         return _Retarget(holding, new, None)
     if not candidates and len(held) == 1:
         return _Retarget(held[0], new, None)
@@ -1148,7 +1183,7 @@ def _retarget_accounts(entry: Any, options: dict[str, Any], changes: _Changes) -
         return _Retarget(new, new, None)
     if len(candidates) > 1:
         if named is None or named.account != holding:
-            raise _doubled_legs(entry, holding)
+            raise _doubled_legs(entry, holding, claimed=claimed)
         return _Retarget(holding, new, changes.leg)
     raise protocol.UsageError(
         f"The entry at {_where(entry)} posts to {_posted(entry, options)}, so {new} alone does not say which leg "
@@ -1337,6 +1372,8 @@ def plan_rewrite(
     span = index.span(entry, len(lines))
     entry = _as_written(entry, lines, span)
     planned = plan_lines(lines, span, options, entry, changes, PostingColumns(lines))
+    if changes.account is not None:
+        _refuse_cancelling(entry, options, [_retarget_accounts(entry, options, changes)])
     if not planned:
         return _EntryPlan(entry, planned, text, "")
     new_text = _combined_text(lines, planned)
@@ -1520,10 +1557,14 @@ class _RowPlan:
     target: Path
     lineno: int
     span: tuple[int, int]
+    #: The postings it moves to another account, or None.
+    moves: _Retarget | None
     edits: dict[int, str | None]
     summary: list[str]
     #: That the row's OLD is not in the entry, where NEW is (`_nothing_at_old`).
     note: str | None
+    #: What its file's postings are aligned by.
+    columns: PostingColumns
 
     @property
     def edited(self) -> _Edited:
@@ -1588,85 +1629,275 @@ def _header_request(changes: _Changes) -> tuple[Any, ...] | None:
     return (changes.flag, tuple(changes.tags or ()), changes.has_narration, changes.narration)
 
 
-def _undone(found: _RowPlan, edits: Mapping[int, str | None]) -> int | None:
-    """The 0-based line where `edits` contradict a row that found NEW and no OLD, or None.
+class _Row(NamedTuple):
+    """A batch row resolved to its entry, and the accounts it moves postings between."""
 
-    They move a posting off its NEW, or one onto its OLD, which the next run
-    of the same mapping would move on.
+    #: Its 0-based place in the mapping.
+    number: int
+    changes: _Changes
+    #: Its OLD, or the holding account for a bare one, and its NEW; None where it names none, or none that parses.
+    ends: tuple[str, str] | None
+
+    def names_leg(self, entry: Any) -> bool:
+        """Whether its id is the own line of the posting it is about, before or after the move."""
+        named = _named_posting(entry, self.changes)
+        return named is not None and self.ends is not None and named.account in self.ends
+
+
+def _row(number: int, changes: _Changes, options: dict[str, Any]) -> _Row:
+    ends = None
+    if changes.account is not None:
+        # The row's own retarget names an account that does not parse.
+        with suppress(protocol.UsageError):
+            bare = "=" not in changes.account
+            ends = (holding_account(options), parse_account(changes.account)) if bare else _old_new(changes.account)
+    return _Row(number, changes, ends)
+
+
+def _retarget_beside(entry: Any, options: dict[str, Any], row: _Row, rows: Sequence[_Row]) -> _Retarget:
+    """What a row retargets on an entry that other `rows` change too (`_retarget_accounts`).
+
+    A row that names the entry and not a posting, by its import-id, header or
+    metadata, takes every posting at its OLD. Beside one that names a posting
+    there by its own line it does not say which are left for it, so it is
+    refused with their lines (w1/478). So it is once the other row has moved
+    its posting, or a second run of the mapping would move one more (w1/808).
     """
-    assert found.changes.account is not None
-    old, new = _old_new(found.changes.account)
-    named = _named_posting(found.entry, found.changes)
-    for leg in found.entry.postings:
-        number: int = (leg.meta or {}).get("lineno", 0) - 1
-        account = _line_account(edits.get(number) or "")
-        own = leg.account == new and (named is leg or named is None or named.account != new)
-        if account is not None and (account == old or (own and account != new)):
-            return number
-    return None
+    assert row.changes.account is not None
+    claimed: dict[int, int] = {}
+    if row.ends is not None and not row.names_leg(entry):
+        for other in rows:
+            agrees = "=" in row.changes.account and other.ends == row.ends
+            if other.ends is not None and other.ends[0] == row.ends[0] and other.names_leg(entry) and not agrees:
+                assert other.changes.leg is not None
+                claimed[other.changes.leg] = other.number
+    retarget = _retarget_accounts(entry, options, row.changes, claimed)
+    if claimed and retarget.old != retarget.new:
+        lines = {(leg.meta or {}).get("lineno") for leg in _legs(entry, retarget.old)}
+        if len(lines | claimed.keys()) > 1:
+            holding = retarget.old == holding_account(options)
+            raise _doubled_legs(entry, retarget.old, holding=holding, claimed=claimed)
+    return retarget
 
 
-def _clash(
-    index: int, changes: _Changes, edits: dict[int, str | None], sharing: Iterable[_RowPlan], where: str
-) -> str | None:
-    """Why a row cannot write beside the rows already planned on its entry, or None.
-
-    Rows naming different posting lines of one entry write together (w1/476),
-    so they must ask the same of its header — a flag one row requests and
-    another row's flag would overwrite unseen — and must not retarget one
-    posting two ways, nor undo what another found moved already (`_undone`).
-    """
-    asked = _header_request(changes)
-    for other in sharing:
-        theirs = _header_request(other.changes)
-        if asked is not None and theirs is not None and asked != theirs:
-            return (
-                f"Row {index + 1} names another posting of the entry at {where} than row {other.index + 1} but "
-                "changes its header differently; give the flag, tags and narration on one of the two rows, "
-                "or the same on both."
-            )
-        if other.note is not None and (undone := _undone(other, edits)) is not None:
-            return (
-                f"Row {index + 1} retargets line {undone + 1} of the entry at {where} against row {other.index + 1} "
-                f"({other.changes.account}); keep one of the two rows."
-            )
-        number = next((n for n, line in edits.items() if n in other.edits and other.edits[n] != line), None)
-        if number is not None:
-            return (
-                f"Row {index + 1} retargets line {number + 1} of the entry at {where}, which row {other.index + 1} "
-                "retargets differently; merge them into one row."
-            )
-    return None
+def _listed(numbers: Iterable[int]) -> str:
+    """Rows by their 0-based numbers, as they are counted for the user: `row 1`, `row 1 and row 3`."""
+    names = [f"row {number + 1}" for number in numbers]
+    return names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
 
 
-def _split_beside_legs(
-    entry: Any, options: dict[str, Any], changes: _Changes, claims: Mapping[int | None, _RowPlan]
-) -> protocol.UsageError | None:
-    """The split refusal for a row naming the whole entry beside rows that name its legs, or None.
+def _none_written(number: int, others: Sequence[int], why: str) -> str:
+    """The reason of a row that is valid alone, where nothing tells it from the `others` of its entry it fails with."""
+    fate = "neither is" if len(others) == 1 else "none of them is"
+    return f"Row {number + 1}: fails together with {_listed(others)}, so {fate} written: {why}"
 
-    Rows naming different posting lines of one entry write together (w1/476).
-    A row naming that entry whole — its import-id, header, metadata, or a
-    posting not at the account it retargets — beside them was refused as
-    already targeted and told to "merge them into one row", which no row can
-    do when the entry posts to that account more than once (w1/478). It gets
-    the refusal it gets alone, listing only the legs no earlier row names.
-    """
-    if changes.account is None or not claims or None in claims:
+
+def _not_without(number: int, others: Sequence[int], why: str) -> str:
+    """The reason of a row that is valid only with `others`, which are rejected."""
+    fate = "which is" if len(others) == 1 else "which are"
+    return f"Row {number + 1}: not valid without {_listed(others)}, {fate} rejected: {why}"
+
+
+def _two_headers(row: _Row, other: _Row, entry: Any) -> str | None:
+    """Why two rows cannot both say what the header of their entry becomes, or None."""
+    asked, theirs = _header_request(row.changes), _header_request(other.changes)
+    if asked is None or theirs is None or asked == theirs:
         return None
-    holding = holding_account(options)
+    return (
+        f"Row {row.number + 1} changes the header of the entry at {_where(entry)} differently than row "
+        f"{other.number + 1}; give the flag, tags and narration on one of the two rows, or the same on both."
+    )
+
+
+def _two_accounts(row: _Row, other: _Row, moves: Mapping[int, _Retarget], entry: Any) -> str | None:
+    """Why two rows cannot both be written, as they move one posting to two accounts, or None."""
+    mine, theirs = moves.get(row.number), moves.get(other.number)
+    if mine is None or theirs is None or mine.new == theirs.new:
+        return None
+    if not any(_takes(mine, leg) and _takes(theirs, leg) for leg in entry.postings):
+        return None
+    legs, remedy = _legs(entry, mine.old), "keep one of them"
+    if len(legs) > 1 and None in (mine.leg, theirs.leg):
+        remedy += f", or name each posting by its own line as the id ({', '.join(map(_sized, legs))})"
+    elif len(legs) < len(entry.postings) and any("=" not in (one.changes.account or "") for one in (row, other)):
+        remedy += ", or write the one for another account of the entry as OLD=NEW"
+    return (
+        f"Row {row.number + 1} moves {mine.old} in the entry at {_where(entry)} to {mine.new}, and row "
+        f"{other.number + 1} to {theirs.new}; {remedy}."
+    )
+
+
+def _moves_again(
+    asking: Sequence[_Row],
+    wrong: Collection[int],
+    rows: Sequence[_Row],
+    moves: Mapping[int, _Retarget],
+    entry: Any,
+    options: dict[str, Any],
+) -> dict[int, str]:
+    """Those of `moves` to refuse, with the reason, as a second run would not find each row of `asking` finished.
+
+    The `rows` of one entry are read against it as it was before the run, and
+    a second run reads the entry they leave. By the entry's id, a swap or a
+    chain (`A=B` beside `B=C`) would then move a posting once more, as would a
+    row that undoes what another one finished (w1/806), and `B=C` where only
+    `A=B` brings a posting to B. Both rows are refused, so the result does not
+    depend on their order; but a finished row stays finished (w1/808).
+    `asking` has those that are `wrong` by themselves too, which the others
+    may not make right behind the user's back.
+    """
+    where = _where(entry)
+
+    def takes(retarget: _Retarget) -> list[Any]:
+        return [leg for leg in entry.postings if _takes(retarget, leg)]
+
+    def stirred(row: _Row, movers: Iterable[int]) -> bool:
+        """Whether the row, run again once `movers` have written, moves something, or is refused and was not."""
+        try:
+            left = _left_by(entry, [moves[number] for number in movers])
+            retarget = _retarget_beside(left, options, row, rows)
+        except protocol.UsageError:
+            return row.number not in wrong
+        return retarget.old != retarget.new
+
+    def refusal(number: int, other: _Row) -> str:
+        """Why the row `number` is refused for the sake of `other`."""
+        mine, them = moves[number], f"row {other.number + 1} ({other.changes.account})"
+        assert other.ends is not None
+        if other.number in moves:
+            pair = sorted([number, other.number])
+            legs = ", ".join(f"{_sized(leg)} in row {one + 1}" for one in pair for leg in takes(moves[one]))
+            return (
+                f"Row {number + 1} ({mine.old}={mine.new}) goes against {them} on the entry at {where}: the same "
+                "mapping run again would move a posting once more. Name each posting by its own line as the id: "
+                f"{legs}."
+            )
+        if other.number not in wrong:
+            line = next((leg for leg in takes(mine) if other.ends[1] == leg.account), takes(mine)[0]).meta["lineno"]
+            return (
+                f"Row {number + 1} retargets line {line} of the entry at {where} against {them}; "
+                "keep one of the two rows."
+            )
+        return (
+            f"Row {number + 1} moves {mine.old} in the entry at {where} to {mine.new}, and {them} would move it on "
+            f"when the same mapping runs again; write one row with the account it ends at: {mine.old}={other.ends[1]}."
+        )
+
+    refused: dict[int, str] = {}
+    by_number = {row.number: row for row in asking}
+    for row in asking:
+        if row.ends is None or not stirred(row, moves):
+            continue
+        others = [number for number in moves if number != row.number]
+        own = [row.number] if row.number in moves else []
+        # With none that does it beside this row alone, they do it together.
+        for number in [number for number in others if stirred(row, [*own, number])] or others:
+            refused.setdefault(number, refusal(number, row))
+            if own:
+                refused.setdefault(row.number, refusal(row.number, by_number[number]))
+    return refused
+
+
+def _together(
+    rows: Sequence[_Row], entry: Any, options: dict[str, Any], *, again: bool = False
+) -> tuple[dict[int, _Retarget], dict[int, str]]:
+    """What the rows of one entry move together, and the reason of each that is not written, by 0-based row.
+
+    Each row is read against the entry as it was before the run, so their
+    order decides nothing. A row that is wrong by itself leaves the others to
+    write: the corrected mapping finishes what they leave (w1/806). Two that
+    go against each other are both refused, so the entry does not get one half
+    by guess. What they leave is then put to all of them once more (`again`):
+    no second run of the mapping may move a posting.
+    """
+    refused: dict[int, str] = {}
+    asked: dict[Any, _Row] = {}
+    for row in rows:
+        first = asked.setdefault((row.changes.leg, row.changes.account, _header_request(row.changes)), row)
+        if first is not row:
+            # Written, it would hide that one of the two was meant for another entry.
+            refused[row.number] = (
+                f"Row {row.number + 1} repeats row {first.number + 1} for the entry at {_where(entry)}; leave it out, "
+                "or correct its id."
+            )
+    rows = list(asked.values())
+    moves: dict[int, _Retarget] = {}
+    for row in rows:
+        if row.changes.account is not None:
+            try:
+                retarget = _retarget_beside(entry, options, row, rows)
+            except protocol.UsageError as exc:
+                refused[row.number] = _row_reason(row.number, exc)
+            else:
+                if retarget.old != retarget.new:
+                    moves[row.number] = retarget
+    wrong = set(refused)
+    against = {
+        row.number: why
+        for row, other in permutations(rows, 2)
+        if (why := _two_headers(row, other, entry) or _two_accounts(row, other, moves, entry)) is not None
+    }
+    asking = list(rows)
+    while len(rows) > 1:
+        refused = against | refused
+        moves = {number: retarget for number, retarget in moves.items() if number not in against}
+        asking = [row for row in asking if row.number not in against]
+        if not (against := _moves_again(asking, wrong, rows, moves, entry, options)):
+            break
+    without = [row.number for row in rows if row.ends is not None and row.number in refused]
     try:
-        old, new = _old_new(changes.account) if "=" in changes.account else (holding, parse_account(changes.account))
-    except protocol.UsageError:
-        # The row's own plan names the bad account.
-        return None
-    named = _named_posting(entry, changes)
-    legs = _legs(entry, old)
-    if old == new or len(legs) < 2 or (named is not None and named.account in (old, new)):
-        return None
-    claimed = {line: plan.index for line, plan in claims.items() if line is not None}
-    if all((leg.meta or {}).get("lineno") in claimed for leg in legs):
-        return None
-    return _doubled_legs(entry, old, holding=old == holding, claimed=claimed)
+        _refuse_cancelling(entry, options, list(moves.values()))
+    except protocol.UsageError as exc:
+        for number in moves:
+            others, why = [other for other in moves if other != number], _batch_text(str(exc))
+            if others:
+                refused[number] = _none_written(number, others, why)
+            else:
+                refused[number] = _not_without(number, without, why) if without else _row_reason(number, exc)
+        return {}, refused
+    if without and not again and _together(rows, _left_by(entry, moves.values()), options, again=True)[0]:
+        why = "the same mapping run again would move a posting once more. Correct the rejected rows first."
+        return {}, refused | {number: _not_without(number, without, why) for number in moves}
+    return moves, refused
+
+
+def _plan_entry(
+    rows: Sequence[_Row],
+    entry: Any,
+    span: tuple[int, int],
+    options: dict[str, Any],
+    lines: list[str],
+    columns: PostingColumns,
+    target: Path,
+) -> tuple[dict[int, _RowPlan], dict[int, str]]:
+    """The rows that change one entry (`_together`), planned, and the reason of each other one, by 0-based row.
+
+    `entry` is the entry as its lines write it (`_as_written`).
+    """
+    moves, refused = _together(rows, entry, options)
+    plans: dict[int, _RowPlan] = {}
+    for row in rows:
+        if row.number in refused:
+            continue
+        try:
+            edits = plan_lines(lines, span, options, entry, row.changes, columns)
+        except protocol.UsageError as exc:
+            refused[row.number] = _row_reason(row.number, exc)
+            continue
+        plans[row.number] = _RowPlan(
+            index=row.number,
+            changes=row.changes,
+            entry=entry,
+            target=target,
+            lineno=span[0],
+            span=span,
+            moves=moves.get(row.number),
+            edits=edits,
+            summary=_summarize(entry, options, row.changes),
+            note=_nothing_at_old(entry, row.changes),
+            columns=columns,
+        )
+    return plans, refused
 
 
 def _plan_rows(
@@ -1684,25 +1915,18 @@ def _plan_rows(
     Returns the plans, each rejected row's reason by 0-based index, and
     whether any row failed its own shape (which earns the answer an example
     row). A row that resolves but changes nothing plans to no edits; it
-    reports `unchanged`, never rejected.
+    reports `unchanged`, never rejected. The rows of one entry are planned
+    together (`_plan_entry`).
     """
-    plans: list[_RowPlan] = []
+    plans: dict[int, _RowPlan] = {}
     reasons: dict[int, _Rejection] = {}
     schema_rejects = False
-    # Each entry's planned rows by the posting line their id names, None for
-    # a row naming the entry another way: rows naming different posting
-    # lines may share an entry, so a split receipt's legs can each take their
-    # own row (w1/476); any other row claims the entry whole.
-    seen: dict[tuple[str, int], dict[int | None, _RowPlan]] = {}
-    # Each entry's rows that found NEW and no OLD. They leave it to other rows:
-    # claimed, an entry with a row for each of its two accounts got the second
-    # one in no later run (w1/806).
-    moved: dict[tuple[str, int], list[_RowPlan]] = {}
     # One per file, so a file is measured for alignment once per batch.
     columns = {path: PostingColumns(lines) for path, lines in file_lines.items()}
+    entries: dict[tuple[Path, int], tuple[Any, list[_Row]]] = {}
 
-    def refuse(index: int, reason: str, *, schema: bool = False, entry: tuple[Path, int] | None = None) -> None:
-        reasons[index] = _Rejection(reason, [], entry)
+    def refuse(index: int, reason: str, *, schema: bool = False) -> None:
+        reasons[index] = _Rejection(reason, [])
         nonlocal schema_rejects
         schema_rejects = schema_rejects or schema
 
@@ -1720,56 +1944,46 @@ def _plan_rows(
         except protocol.UsageError as exc:
             refuse(index, _row_reason(index, exc))
             continue
-        target = _entry_file((entry.meta or {})["filename"])
-        key = (str(target), int((entry.meta or {})["lineno"]))
-        located = (target, key[1])
-        span = ledger.span(entry, len(file_lines[target]))
-        entry = _as_written(entry, file_lines[target], span)
-        claims = seen.get(key, {})
-        split = _split_beside_legs(entry, options, changes, claims)
-        if split is not None:
-            refuse(index, _row_reason(index, split), entry=located)
-            continue
-        rival = next(iter(claims.values()), None) if changes.leg is None else claims.get(changes.leg, claims.get(None))
-        if rival is not None:
-            refuse(
-                index,
-                f"Row {index + 1} targets {key[0]}:{key[1]}, already targeted by row {rival.index + 1}; "
-                "merge them into one row.",
-                entry=located,
-            )
-            continue
+        key = (_entry_file((entry.meta or {})["filename"]), int((entry.meta or {})["lineno"]))
+        entries.setdefault(key, (entry, []))[1].append(_row(index, changes, options))
+    for (target, lineno), (entry, named) in entries.items():
+        lines = file_lines[target]
+        span = ledger.span(entry, len(lines))
         try:
             _require_into(target, into)
-            summary = _summarize(entry, options, changes)
-            edits = plan_lines(file_lines[target], span, options, entry, changes, columns[target])
         except protocol.UsageError as exc:
-            refuse(index, _row_reason(index, exc), entry=located)
-            continue
-        clash = _clash(index, changes, edits, [*claims.values(), *moved.get(key, [])], f"{key[0]}:{key[1]}")
-        if clash is not None:
-            refuse(index, clash, entry=located)
-            continue
-        plan = _RowPlan(
-            index=index,
-            changes=changes,
-            entry=entry,
-            target=target,
-            lineno=key[1],
-            span=span,
-            edits=edits,
-            summary=summary,
-            note=_nothing_at_old(entry, changes),
-        )
-        # Only a row that plans claims its entry: a rejected one reserved it,
-        # and the valid row after it was refused as "already targeted"
-        # (w5/1051).
-        if plan.note is not None:
-            moved.setdefault(key, []).append(plan)
+            refused = {row.number: _row_reason(row.number, exc) for row in named}
         else:
-            seen.setdefault(key, {})[changes.leg] = plan
-        plans.append(plan)
-    return plans, reasons, schema_rejects
+            entry = _as_written(entry, lines, span)
+            planned, refused = _plan_entry(named, entry, span, options, lines, columns[target], target)
+            plans |= planned
+        reasons |= {index: _Rejection(reason, [], (target, lineno)) for index, reason in refused.items()}
+    return [plans[index] for index in sorted(plans)], reasons, schema_rejects
+
+
+def _by_entry(plans: Iterable[_RowPlan]) -> list[list[_RowPlan]]:
+    """The rows of each entry, in the order of its first row."""
+    entries: dict[tuple[Path, int], list[_RowPlan]] = {}
+    for plan in plans:
+        entries.setdefault((plan.target, plan.lineno), []).append(plan)
+    return list(entries.values())
+
+
+def _tell_partners(plans: Sequence[_RowPlan], reasons: dict[int, _Rejection]) -> None:
+    """Say in each rejected row's reason which rows still change its entry, which is then corrected in part (w1/808)."""
+    written: dict[tuple[Path, int], list[int]] = {}
+    entries = {plan.index: (plan.target, plan.lineno) for plan in plans}
+    for plan in plans:
+        if plan.edits and plan.index not in reasons:
+            written.setdefault(entries[plan.index], []).append(plan.index)
+    for index, rejection in reasons.items():
+        entry = rejection.entry or entries.get(index)
+        if entry is not None and (rows := written.get(entry)):
+            told, verb = _listed(rows), "is" if len(rows) == 1 else "are"
+            reasons[index] = rejection._replace(
+                reason=f"{rejection.reason} {told[0].upper()}{told[1:]} of the same entry {verb} written without it: "
+                "correct this row and run the same mapping again."
+            )
 
 
 def _rejection_lines(reasons: dict[int, _Rejection]) -> list[str]:
@@ -1798,12 +2012,25 @@ def _updated(
 
 
 def _merge_edits(plans: Sequence[_RowPlan]) -> dict[int, str | None]:
-    """Every planned line rewrite, by 0-based index.
+    """One file's planned line rewrites, by 0-based index.
 
-    Spans of different entries never overlap; rows retargeting two legs of one
-    entry rewrite different posting lines and plan its header alike, so none collide.
+    Spans of different entries never overlap. Rows of one entry rewrite
+    different posting lines, or one alike, and plan its header alike, so none
+    collide; the postings they move are aligned as the rows together leave
+    the file, where each row's own plan measured it without the others.
     """
-    return {number: line for plan in plans for number, line in plan.edits.items()}
+    merged = {number: line for plan in plans for number, line in plan.edits.items()}
+    for rows in _by_entry(plan for plan in plans if plan.moves is not None):
+        if len(rows) > 1:
+            own = {number: merged[number] for plan in rows for number in plan.edits}
+            posted = {
+                (leg.meta or {}).get("lineno", 0) - 1
+                for plan in rows
+                for leg in plan.entry.postings
+                if plan.moves is not None and _takes(plan.moves, leg)
+            }
+            merged.update(rows[0].columns.aligned(own, sorted(posted & own.keys())))
+    return merged
 
 
 def _combined_text(lines: list[str], edits: dict[int, str | None]) -> str:
@@ -1919,10 +2146,8 @@ def _stops_anywhere(plans: Sequence[_RowPlan], loaded: rewrites.Before, file_lin
         return False
     moves = []
     for plan in plans:
-        if plan.changes.account is not None:
-            old, new, _ = _retarget_accounts(plan.entry, loaded.options, plan.changes)
-            if old != new:
-                moves.append((plan.target, plan.entry.date, old, new))
+        if plan.moves is not None:
+            moves.append((plan.target, plan.entry.date, plan.moves.old, plan.moves.new))
     changed = {account for _, _, old, new in moves for account in (old, new)}
     files: dict[str, Path] = {}
     for entry in loaded.entries:
@@ -2092,8 +2317,8 @@ def _validate_plans(
 
 
 def _moved_by_row(plans: Iterable[_RowPlan]) -> dict[tuple[Path, int], dict[tuple[Path, int], tuple[str, str]]]:
-    """What each row's transaction moves to another account, as `rewrites.Before` takes it."""
-    return {(plan.target, plan.lineno): _account_moves([plan.edited]) for plan in plans}
+    """What the rows move to another account in each transaction, as `rewrites.Before` takes it."""
+    return {(rows[0].target, rows[0].lineno): _account_moves(row.edited for row in rows) for rows in _by_entry(plans)}
 
 
 def _gains_told(
@@ -2210,6 +2435,10 @@ def _judge_rows(
 ) -> tuple[list[_RowPlan], _State | None]:
     """One file's rows that write beside `earlier`, the rows kept before it; each other row gets its reason.
 
+    The rows of one entry are one change to it, tried, kept and refused
+    together (w1/808): a pair can hold only as a pair. Where it does not hold,
+    `standing` says which of them are written without the others.
+
     Trying every row alone cost a ledger load per row, so one bad row among
     500 cost 500 loads (w1/374). Instead, the rows whose lines the combined
     refusal locates are tried alone and the rest retried together (w5/123);
@@ -2266,81 +2495,126 @@ def _judge_rows(
                     quiet.add(key)
         return trials[key]
 
-    def partners(context: list[_RowPlan], plan: _RowPlan) -> list[_RowPlan]:
-        """The fewest rows of `context`, which loads, that `plan`, which loads alone, fails beside.
+    def flat(units: Iterable[list[_RowPlan]]) -> list[_RowPlan]:
+        return [plan for unit in units for plan in unit]
+
+    def partners(context: list[list[_RowPlan]], rows: list[_RowPlan]) -> list[_RowPlan]:
+        """The rows of the fewest entries of `context`, which loads, that `rows`, which load alone, fail beside.
 
         Each round halves for the shortest leading run of `context` the named
-        rows fail beside and names its last row, then searches the run before
-        that row until the named rows fail by themselves.
+        rows fail beside and names its last entry, then searches the run before
+        that one until the named rows fail by themselves.
         """
-        named = [plan]
+        named = list(rows)
         pool = context
         while trial(named) is None:
             # `named` with pool[:low] loads; `named` with pool[:high] does not.
             low, high = 0, len(pool)
             while high - low > 1:
                 middle = (low + high) // 2
-                if trial([*pool[:middle], *named]) is None:
+                if trial([*flat(pool[:middle]), *named]) is None:
                     low = middle
                 else:
                     high = middle
-            named.append(pool[low])
+            named.extend(pool[low])
             pool = pool[:low]
-        return sorted(named[1:], key=lambda partner: partner.index)
+        return sorted(named[len(rows) :], key=lambda partner: partner.index)
+
+    def standing(unit: list[_RowPlan], context: list[_RowPlan]) -> list[_RowPlan]:
+        """The rows of a `unit` that fails beside `context` which are written without its others.
+
+        Leaving one row out tells the one at fault. Where leaving out either
+        of two helps, nothing tells them apart, so neither stands, whatever
+        their order. Where more than one is at fault, those stand that pass
+        by themselves.
+        """
+        if len(unit) == 1:
+            return []
+        passing = [out for out in unit if trial([*context, *(plan for plan in unit if plan is not out)]) is None]
+        if len(passing) == 1:
+            return [plan for plan in unit if plan is not passing[0]]
+        left = [plan for plan in unit if plan not in passing] if passing else unit
+        left = [plan for plan in left if trial([*context, plan]) is None]
+        return left if left and trial([*context, *left]) is None else []
+
+    def reason(
+        plan: _RowPlan, unit: list[_RowPlan], stand: list[_RowPlan], context: list[list[_RowPlan]]
+    ) -> _Rejection:
+        """Why `plan` is refused, where of its `unit` the rows of `stand` are written beside `context`."""
+        alone, whole = trial([plan]), trial(unit)
+        others = [other.index for other in unit if other is not plan and other not in stand]
+        if alone is not None:
+            if whole is None and len(unit) > 1:
+                # The unit holds together, and fails beside other entries.
+                error = trial([*flat(context), *unit])
+                assert error is not None
+                holds_with = [other for other in unit if other is not plan]
+                return _together_rejection(plan.index, partners(context, unit), error, holds_with)
+            if others and whole is not None and _needs_others(alone, whole):
+                return _Rejection(_not_without(plan.index, others, _batch_text(str(alone))), list(alone.details))
+            return _ledger_rejection(plan.index, alone)
+        beside = [*context, stand] if stand else context
+        error = trial([*flat(beside), plan])
+        if error is not None:
+            return _together_rejection(plan.index, partners(beside, [plan]), error)
+        error = trial([*flat(context), *unit])
+        assert error is not None
+        return _Rejection(_none_written(plan.index, others, _batch_text(str(error))), list(error.details))
 
     refused: set[int] = set()
     searching = 0
 
-    def refuse_alone(plan: _RowPlan) -> bool:
-        alone = trial([plan])
-        if alone is not None:
-            reasons[plan.index] = _ledger_rejection(plan.index, alone)
-            refused.add(plan.index)
-        return alone is not None
-
-    def refuse(plan: _RowPlan, context: list[_RowPlan], together: protocol.LedgerError) -> None:
-        """Refuse `plan`, which meets `together` beside `context`, the rows kept before it."""
+    def refuse(unit: list[_RowPlan], context: list[list[_RowPlan]]) -> list[_RowPlan]:
+        """Refuse the rows at fault in `unit`, which fails beside `context`, and answer the rest of its rows."""
         nonlocal searching
-        if refuse_alone(plan):
-            return
+        trial(unit)
         before = len(trials)
-        reasons[plan.index] = _together_rejection(plan.index, partners(context, plan), together)
-        refused.add(plan.index)
+        stand = standing(unit, flat(context))
+        for plan in unit:
+            if plan not in stand:
+                reasons[plan.index] = reason(plan, unit, stand, context)
+                refused.add(plan.index)
         searching += len(trials) - before
+        return stand
 
-    rest = plans
-    error = trial([*earlier, *rest])
+    def refuse_alone(unit: list[_RowPlan]) -> bool:
+        if trial(unit) is None:
+            return False
+        refuse(unit, [])
+        return True
+
+    rest = _by_entry(plans)
+    error = trial([*earlier, *flat(rest)])
     while error is not None:
-        if not [plan for plan in _named_plans(error, rest, lines, target) if refuse_alone(plan)]:
+        named = {plan.index for plan in _named_plans(error, flat(rest), lines, target)}
+        if not [unit for unit in rest if named & {plan.index for plan in unit} and refuse_alone(unit)]:
             break
-        rest = [plan for plan in rest if plan.index not in refused]
-        error = trial([*earlier, *rest]) if rest else None
-    kept = list(earlier)
+        rest = _by_entry(plan for plan in plans if plan.index not in refused)
+        error = trial([*earlier, *flat(rest)]) if rest else None
+    kept = _by_entry(earlier)
     halvings = math.ceil(math.log2(max(len(rest), 2)))
     overspend = 0
     while rest and error is not None:
         if overspend > halvings + 1:
-            for plan in rest:
-                found = trial([*kept, plan])
-                if found is None:
-                    kept.append(plan)
-                else:
-                    refuse(plan, kept, found)
+            for unit in rest:
+                if stand := unit if trial([*flat(kept), *unit]) is None else refuse(unit, kept):
+                    kept.append(stand)
             break
         # `kept` with rest[:low] loads; `kept` with rest[:high] meets `error`.
         spent, searched = len(trials), searching
         low, high = 0, len(rest)
         while high - low > 1:
             middle = (low + high) // 2
-            found = trial([*kept, *rest[:middle]])
+            found = trial([*flat(kept), *flat(rest[:middle])])
             if found is None:
                 low = middle
             else:
                 high, error = middle, found
-        refuse(rest[low], [*kept, *rest[:low]], error)
         kept.extend(rest[:low])
+        if stand := refuse(rest[low], kept):
+            kept.append(stand)
         rest = rest[low + 1 :]
-        error = trial([*kept, *rest]) if rest else None
+        error = trial([*flat(kept), *flat(rest)]) if rest else None
         # Loads spent past the rows decided, floored, as `--partial` counts
         # them; naming a refused row's partners costs the same either way.
         overspend = max(0, overspend + len(trials) - spent - (searching - searched) - (low + 1))
@@ -2351,15 +2625,27 @@ def _judge_rows(
     return written, frozenset(texts_of(whole).items())
 
 
-def _together_rejection(index: int, partners: list[_RowPlan], together: protocol.LedgerError) -> _Rejection:
-    """A row valid alone that fails beside the kept `partners`, with the errors they meet (w1/388)."""
-    names = [f"row {plan.index + 1}" for plan in partners]
-    listed = names[0] if len(names) == 1 else f"{', '.join(names[:-1])} and {names[-1]}"
-    which = "which is kept" if len(names) == 1 else "which are kept"
+def _together_rejection(
+    index: int, partners: list[_RowPlan], together: protocol.LedgerError, holds_with: Sequence[_RowPlan] = ()
+) -> _Rejection:
+    """A row valid alone, or only with the rows `holds_with` of its entry, that fails beside the kept `partners`.
+
+    With the errors they meet (w1/388).
+    """
+    valid = f"together with {_listed(plan.index for plan in holds_with)}" if holds_with else "alone"
+    which = "which is kept" if len(partners) == 1 else "which are kept"
+    listed = _listed(plan.index for plan in partners)
     return _Rejection(
-        f"Row {index + 1}: valid alone, but fails together with {listed}, {which}: {_batch_text(str(together))}",
+        f"Row {index + 1}: valid {valid}, but fails together with {listed}, {which}: {_batch_text(str(together))}",
         list(together.details),
     )
+
+
+def _needs_others(alone: protocol.LedgerError, whole: protocol.LedgerError) -> bool:
+    """Whether a row fails `alone` in another place than the rows of its entry do together, which fail as a `whole`."""
+    if not isinstance(whole, refusals.CandidateRejected):
+        return False
+    return not isinstance(alone, refusals.CandidateRejected) or not set(alone.locations) & set(whole.locations)
 
 
 def _named_plans(error: protocol.LedgerError, plans: list[_RowPlan], lines: list[str], target: Path) -> list[_RowPlan]:
@@ -2402,6 +2688,12 @@ def _row_payload(
 ) -> list[dict[str, Any]]:
     """Every row's result, in input order: one JSON object per row."""
     by_index = {plan.index: plan for plan in plans}
+    written: dict[Path, list[_RowPlan]] = {}
+    for plan in plans:
+        if plan.index not in reasons:
+            written.setdefault(plan.target, []).append(plan)
+    # As the batch writes the lines: those of one entry are aligned together.
+    merged = {target: _merge_edits(group) for target, group in written.items()}
     payload = []
     for index, item in enumerate(rows):
         raw_id = item.get("id") if isinstance(item, dict) else None
@@ -2446,7 +2738,7 @@ def _row_payload(
                 "lineno": plan.lineno,
                 "changes": plan.summary,
                 **note,
-                "diff": differs[plan.target].diff(plan.edits),
+                "diff": differs[plan.target].diff({number: merged[plan.target][number] for number in plan.edits}),
             }
         )
     return payload
@@ -2580,6 +2872,7 @@ def _transactions(
             allow_errors=allow_errors,
             reread=reread,
         )
+        _tell_partners(plans, reasons)
         diffs = "".join(
             _file_diff(
                 file_texts[target],
@@ -2781,6 +3074,7 @@ def _transactions(
             if written_rows:
                 cut_short(exc)
             raise
+        _tell_partners(plans, reasons)
         row_payload = _row_payload(rows, plans, reasons, _differs(plans, before_texts, before_marks))
         unchanged_rows = [row["row"] - 1 for row in row_payload if row["status"] == "unchanged"]
         diffs = "".join(

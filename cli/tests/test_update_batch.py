@@ -196,12 +196,14 @@ class TestEngineBatch:
         assert caught.value.result == {"written": 0, "written_rows": [], "rejected_rows": []}
         assert ledger.read_text() == LEDGER
 
-    def test_second_row_for_one_entry_is_rejected(self, tmp_path: Path) -> None:
+    def test_a_row_repeated_for_one_entry_is_rejected(self, tmp_path: Path) -> None:
         ledger = _ledger(tmp_path)
-        completed = batch(ledger, [ROWS[0], {"id": "aaa", "flag": "*"}], "--apply")
+        completed = batch(ledger, [ROWS[0], ROWS[0]], "--apply")
         assert completed.returncode == 1, completed.stdout
         error = json.loads(completed.stdout)["error"]
-        assert "already targeted by row 1" in error["details"][0]
+        assert error["details"][0].startswith(
+            f"Row 2 repeats row 1 for the entry at {ledger}:7; leave it out, or correct its id."
+        )
         assert "Expenses:Groceries      9.99 USD" in ledger.read_text()
 
     def test_validation_failure_names_its_row(self, tmp_path: Path) -> None:
