@@ -10,10 +10,10 @@ import { stripBqlBlockComments } from "./bql-comments";
  * The engine parses an expression chain by recursive descent, and a long
  * enough FLAT chain (`1=1 AND 1=1 AND ...`, `NOT NOT NOT ...`) overflows the
  * WASM shadow stack long before anything else refuses it: rustledger's own
- * 128-level nesting cap counts parentheses, calls and subqueries, not chain
- * length. The overflow surfaces as `memory access out of bounds` and leaves
- * the instance poisoned, so a single query used to take out every later
- * request on the same worker thread.
+ * nesting limit (in 0.25, 60 parentheses or calls inside one another and at
+ * most 61 SELECTs) counts levels, not chain length. The overflow surfaces as
+ * `memory access out of bounds` and leaves the instance poisoned, so a single
+ * query used to take out every later request on the same worker thread.
  *
  * `engine-health.ts` contains that blast radius; this file removes the
  * trigger. Both matter: the probe cannot tell a hostile query from an unlucky
@@ -29,6 +29,9 @@ import { stripBqlBlockComments } from "./bql-comments";
  * The scan reads the query as the engine will, with its block comments
  * blanked (`bql-comments.ts`): a quote inside a comment opens no string, and
  * operators inside one do not count.
+ *
+ * SELECTs nested more than `MAX_NESTED_SELECTS` deep are refused here first,
+ * so no later stage reads a nesting the engine refuses anyway.
  *
  * Two limits are not about recursion. A SELECT whose `*` items stand for
  * more than `MAX_SELECT_COLUMNS` columns (`star-columns.ts`, w31-routine/383): each
@@ -62,6 +65,13 @@ import { stripBqlBlockComments } from "./bql-comments";
 export const MAX_OPERATOR_CHAIN = 500;
 /** Ceiling on operators anywhere in the query, as a backstop across clauses. */
 export const MAX_TOTAL_OPERATORS = 2000;
+/**
+ * Most SELECTs inside one another, the outermost included: a few more than the
+ * engine answers, which is 61 or fewer, depending on what else each holds
+ * (`scripts/verify-rustledger.ts` checks it). Plain parentheses do not count:
+ * the engine's own limit on them holds.
+ */
+export const MAX_NESTED_SELECTS = 64;
 
 const WORD = /[A-Za-z0-9_]/;
 const DIGIT = /[0-9]/;
@@ -149,6 +159,8 @@ export interface BqlComplexity {
   maxUnaryRun: number;
   /** Every operator occurrence in the query. */
   totalOperators: number;
+  /** Most SELECTs inside one another. */
+  nestedSelects: number;
 }
 
 /**
@@ -164,11 +176,14 @@ export interface BqlComplexity {
 export function measureBqlComplexity(raw: string): BqlComplexity {
   const query = stripBqlBlockComments(raw);
   // One set of class counters per open parenthesis: `(` pushes a fresh set,
-  // `)` pops back to the enclosing one. Nesting itself is rustledger's
-  // 128-level cap to police; what matters here is how long any one level's
-  // run of one operator class grows.
+  // `)` pops back to the enclosing one. Nested parentheses are rustledger's to
+  // limit; what matters here is how long any one level's run of one operator
+  // class grows.
   const fresh = () => new Array<number>(CLASS_COUNT).fill(0);
   const chains: number[][] = [fresh()];
+  // For each open parenthesis, the SELECTs open there, its own included.
+  const selects: number[] = [0];
+  let nestedSelects = 0;
   let maxChain = 0;
   let maxUnaryRun = 0;
   let unaryRun = 0;
@@ -218,13 +233,17 @@ export function measureBqlComplexity(raw: string): BqlComplexity {
 
     if (ch === "(") {
       chains.push(fresh());
+      selects.push(selects[selects.length - 1] as number);
       i += 1;
       afterOperand = false;
       continue;
     }
 
     if (ch === ")") {
-      if (chains.length > 1) chains.pop();
+      if (chains.length > 1) {
+        chains.pop();
+        selects.pop();
+      }
       i += 1;
       // A closed group is an operand: `(a) - (b)` is binary subtraction.
       afterOperand = true;
@@ -264,6 +283,11 @@ export function measureBqlComplexity(raw: string): BqlComplexity {
         chains[chains.length - 1] = fresh();
         unaryRun = 0;
         afterOperand = false;
+        if (word === "SELECT") {
+          const open = (selects[selects.length - 2] ?? 0) + 1;
+          selects[selects.length - 1] = open;
+          nestedSelects = Math.max(nestedSelects, open);
+        }
       } else {
         // An identifier, column, alias or function name — an operand.
         afterOperand = true;
@@ -297,7 +321,7 @@ export function measureBqlComplexity(raw: string): BqlComplexity {
     unaryRun = 0;
   }
 
-  return { maxChain, maxUnaryRun, totalOperators };
+  return { maxChain, maxUnaryRun, totalOperators, nestedSelects };
 }
 
 /**
@@ -305,7 +329,11 @@ export function measureBqlComplexity(raw: string): BqlComplexity {
  * is within every limit.
  */
 export function bqlComplexityRefusal(query: string): string | undefined {
-  const { maxChain, maxUnaryRun, totalOperators } = measureBqlComplexity(query);
+  const { maxChain, maxUnaryRun, totalOperators, nestedSelects } =
+    measureBqlComplexity(query);
+  if (nestedSelects > MAX_NESTED_SELECTS) {
+    return `Query refused: it nests ${nestedSelects} SELECTs inside one another, over the limit of ${MAX_NESTED_SELECTS}. Read a table in fewer steps, or split it into smaller queries.`;
+  }
   if (maxChain > MAX_OPERATOR_CHAIN) {
     return `Query refused: an expression chains ${maxChain} operators, over the limit of ${MAX_OPERATOR_CHAIN}. Split it into smaller expressions; for a long OR list of comparisons, use \`x IN (…)\`.`;
   }

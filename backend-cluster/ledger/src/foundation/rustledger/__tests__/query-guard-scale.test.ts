@@ -3,14 +3,16 @@ import type { DirectiveJson, LedgerOptions } from "@rustledger/wasm";
 // The engine refuses each query below with a syntax error, as rustledger
 // 0.24.0 does, so the time measured is the query guards' own. It answers the
 // probe that tells a ledger it can query (`refusesQueries`, w6/m14). Its
-// ledger holds one transaction with a posting for each indented line of the
+// ledger holds one transaction with a posting for each indented account of the
 // source, the rows a query reads.
 jest.mock("@/foundation/rustledger/loader", () => ({
   loadRustledger: async () => ({
     Ledger: {
       fromFiles: (files: Record<string, string>) => {
         const postings =
-          Object.values(files).join("\n").match(/^ +\S/gm)?.length ?? 0;
+          Object.values(files)
+            .join("\n")
+            .match(/^ +[A-Z]/gm)?.length ?? 0;
         return {
           isValid: () => true,
           getErrors: () => [],
@@ -65,7 +67,16 @@ import { rowWorkError } from "../row-work";
 import { selectColumnError } from "../star-columns";
 import { stringOutputError } from "../string-output";
 import { windowFromError } from "../window-from-guard";
-import { grown, SCALE, scaled } from "./growth";
+import { scaled } from "./growth";
+import {
+  atTheCap,
+  CAP,
+  filled,
+  LONG_QUERIES,
+  nested,
+  numbered,
+  type Sized,
+} from "./long-queries";
 
 /**
  * w31-routine/379: the query guards read a query in time that grows with its length
@@ -73,60 +84,17 @@ import { grown, SCALE, scaled } from "./growth";
  * 5.3 s on production, and each shape below took from seconds to minutes at
  * the 262,144 bytes backend-v2 lets a query hold (`MAX_BQL_QUERY_BYTES`).
  */
-const CAP = 262_144;
-
-/** A case's query, `size` characters long at most. */
-type Sized = (size: number) => string;
-
-/** `head`, then `unit` repeated, then `tail`. */
-const filled =
-  (head: string, unit: string, tail = ""): Sized =>
-  (size) =>
-    head +
-    unit.repeat(Math.floor((size - head.length - tail.length) / unit.length)) +
-    tail;
-
-/** `open` nested as deep as fits around `core`, each closed by `close`. */
-const nested =
-  (head: string, open: string, core: string, close: string): Sized =>
-  (size) => {
-    const depth = Math.floor(
-      (size - head.length - core.length) / (open.length + close.length),
-    );
-    return head + open.repeat(depth) + core + close.repeat(depth);
-  };
-
-/**
- * `run` of the case at the cap, timed against the case at a sixteenth of it
- * through `grown`. Time that grows with the length alone grows 9 to 23 times
- * here; the readings w31-routine/379 and w31-routine/381 replaced grew 116 to
- * 570 times. The cases took 40 to 350 ms at the cap on a laptop and three
- * times that on a shared CI runner, where the slowest missed the 1 s budget
- * it met on the laptop.
- */
-async function atTheCap<T>(sized: Sized, run: (query: string) => T) {
-  const [smaller, query] = [sized(CAP / SCALE), sized(CAP)];
-  return {
-    query,
-    ...(await grown(
-      () => run(smaller),
-      () => run(query),
-    )),
-  };
-}
 
 /** `unit` repeated to half of `size`: one list of a query that holds two. */
 const half = (size: number, unit: string) =>
   unit.repeat(Math.floor(size / 2 / unit.length));
 
-/** `item(0)`, `item(1)`, … up to `size` characters. */
-const numbered = (item: (index: number) => string, size: number) => {
-  let text = "";
-  for (let index = 0; text.length < size; index += 1) text += item(index);
-  return text;
-};
-
 const FILES = { "main.bean": "2026-01-01 open Assets:Cash USD\n" };
+
+/** A ledger whose queries read the copy a plugin's entries are written to. */
+const PLUGIN = {
+  "main.bean": `plugin "fava.plugins.forecast"\n${FILES["main.bean"]}`,
+};
 
 /** A ledger of 1,000 postings, two to a transaction. */
 const POSTINGS = {
@@ -362,6 +330,28 @@ describe("a query of string calls at the size cap", () => {
     expect(query.length).toBeGreaterThan(CAP - 64);
     expect(ms).toBeLessThan(limit);
     expect(value.errors[0]?.message).toMatch(message);
+  });
+});
+
+describe("a long query, through every guard of the worker's query path", () => {
+  it.each(LONG_QUERIES)("%s is read in linear time", async (_, sized) => {
+    for (const files of [FILES, PLUGIN]) {
+      const { query, ms, limit } = await atTheCap(sized, (text) =>
+        queryLedgerFilesResultInProcess(files, "main.bean", text),
+      );
+      expect(query.length).toBeGreaterThan(CAP - 512);
+      expect(query.length).toBeLessThanOrEqual(CAP);
+      expect(ms).toBeLessThan(limit);
+    }
+  });
+
+  it("reaches the guard only a copy's queries meet", async () => {
+    const answer = (files: Record<string, string>) =>
+      queryLedgerFilesResultInProcess(files, "main.bean", "SELECT filename");
+    expect((await answer(FILES)).errors[0]?.message).toMatch(/^syntax error/);
+    expect((await answer(PLUGIN)).errors[0]?.message).toMatch(
+      /^`filename` and `lineno` are not available/,
+    );
   });
 });
 

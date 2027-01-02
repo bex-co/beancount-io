@@ -89,6 +89,8 @@ const KEYWORDS: ReadonlySet<string> = new Set([
 ]);
 
 const NAME = /^[A-Za-z_][\w$]*$/;
+/** A bare or dotted column. */
+const COLUMN = /^([\w$]+)(?:\.([\w$]+))?$/;
 const NAME_CHAR = /[\w$]/;
 const SPACE = /\s/;
 const BETWEEN = /\bbetween\b/gi;
@@ -108,10 +110,13 @@ export function rewriteBqlBetween(query: string): string {
     /'[^']*'|"[^"]*"/g,
     (m) => m[0] + "x".repeat(m.length - 2) + m[0],
   );
+  const betweens = [...masked.matchAll(BETWEEN)];
+  if (betweens.length === 0) return query;
+  const groups = groupsOf(masked);
   let out = "";
   let cursor = 0;
-  for (const match of masked.matchAll(BETWEEN)) {
-    const edit = betweenEdit(query, masked, match.index as number);
+  for (const match of betweens) {
+    const edit = betweenEdit(query, masked, groups, match.index);
     // An operand that holds an earlier rewrite keeps its text.
     if (edit === undefined || edit.start < cursor) continue;
     out += query.slice(cursor, edit.start) + edit.text;
@@ -124,6 +129,7 @@ export function rewriteBqlBetween(query: string): string {
 function betweenEdit(
   query: string,
   masked: string,
+  groups: Groups,
   at: number,
 ): Edit | undefined {
   // Forward: two literal bounds (optionally parenthesized), then the end of the condition.
@@ -147,7 +153,7 @@ function betweenEdit(
   const word = wordBefore(masked, operandEnd);
   const negate = masked.slice(word, operandEnd).toLowerCase() === "not";
   if (negate) operandEnd = spaceBefore(masked, word);
-  const start = operandStart(masked, operandEnd);
+  const start = operandStart(masked, groups, operandEnd);
   if (start === undefined) return undefined;
   const before = wordOrMarkBefore(masked, start);
   if (before === undefined) return undefined;
@@ -193,21 +199,50 @@ function matchBound(
   return { end: i, literalStart };
 }
 
+/** A `)`'s pair: its `(`, and whether the two wrap just one operand. */
+type Group = { open: number; isOperand: boolean };
+type Groups = ReadonlyMap<number, Group>;
+
+/**
+ * The pair of each `)` that closes a `(`, by its offset. Read once, each pair
+ * after those inside it: reading back to a `(` for each BETWEEN costs time
+ * that grows with the square of the query's length.
+ */
+function groupsOf(masked: string): Groups {
+  const groups = new Map<number, Group>();
+  const opens: number[] = [];
+  for (const { 0: mark, index } of masked.matchAll(/[()]/g)) {
+    if (mark === "(") {
+      opens.push(index);
+      continue;
+    }
+    const open = opens.pop();
+    if (open === undefined) continue;
+    const isOperand = isOperandSpan(masked, groups, open + 1, index);
+    groups.set(index, { open, isOperand });
+  }
+  return groups;
+}
+
 /**
  * Where a bare or dotted column, a balanced call, or a parenthesized grouping
  * of one, ending at `end` starts.
  */
-function operandStart(masked: string, end: number): number | undefined {
+function operandStart(
+  masked: string,
+  groups: Groups,
+  end: number,
+): number | undefined {
   if (masked[end - 1] === ")") {
-    const open = openingParen(masked, end - 1);
-    if (open === undefined) return undefined;
-    const nameEnd = spaceBefore(masked, open);
+    const group = groups.get(end - 1);
+    if (group === undefined) return undefined;
+    const nameEnd = spaceBefore(masked, group.open);
     const nameStart = wordBefore(masked, nameEnd);
     const name = masked.slice(nameStart, nameEnd);
     if (isName(name)) {
       return masked[nameStart - 1] === "." ? undefined : nameStart;
     }
-    return isOperandSpan(masked, open + 1, end - 1) ? open : undefined;
+    return group.isOperand ? group.open : undefined;
   }
   const last = wordBefore(masked, end);
   if (!isName(masked.slice(last, end))) return undefined;
@@ -218,47 +253,28 @@ function operandStart(masked: string, end: number): number | undefined {
 }
 
 /**
- * Whether `masked.slice(start, end)` (trimmed) is a bare or dotted column, a
- * balanced call, or one wrapped in balanced grouping parentheses. Single
- * forward pass so deeply nested parentheses stay linear-time.
+ * Whether what a pair of parentheses holds, from `start` to `end`, is a bare
+ * or dotted column, a balanced call, or one wrapped in balanced grouping
+ * parentheses. `groups` has every pair inside it.
  */
-function isOperandSpan(masked: string, start: number, end: number): boolean {
-  let lo = spaceAfter(masked, start, end);
+function isOperandSpan(
+  masked: string,
+  groups: Groups,
+  start: number,
+  end: number,
+): boolean {
+  const lo = spaceAfter(masked, start);
   const hi = spaceBefore(masked, end);
-  if (lo >= hi) return false;
-
-  let depth = 0;
-  while (lo < hi && masked[lo] === "(") {
-    depth += 1;
-    lo = spaceAfter(masked, lo + 1, hi);
+  const inner = groups.get(hi - 1);
+  if (inner === undefined) {
+    const names = COLUMN.exec(masked.slice(lo, hi));
+    return (
+      names !== null && names.slice(1).every((name) => !name || isName(name))
+    );
   }
-
-  let i = lo;
-  while (i < hi && NAME_CHAR.test(masked[i] as string)) i += 1;
-  if (!isName(masked.slice(lo, i))) return false;
-
-  if (i < hi && masked[i] === ".") {
-    const secondStart = i + 1;
-    let j = secondStart;
-    while (j < hi && NAME_CHAR.test(masked[j] as string)) j += 1;
-    if (!isName(masked.slice(secondStart, j))) return false;
-    i = j;
-  } else {
-    const afterFirst = spaceAfter(masked, i, hi);
-    if (afterFirst < hi && masked[afterFirst] === "(") {
-      const close = closingParen(masked, afterFirst, hi);
-      if (close === undefined) return false;
-      i = close + 1;
-    }
-  }
-
-  while (depth > 0) {
-    i = spaceAfter(masked, i, hi);
-    if (i >= hi || masked[i] !== ")") return false;
-    depth -= 1;
-    i += 1;
-  }
-  return spaceAfter(masked, i, hi) === hi;
+  return inner.open === lo
+    ? inner.isOperand
+    : isName(masked.slice(lo, spaceBefore(masked, inner.open)));
 }
 
 /**
@@ -273,36 +289,6 @@ function wordOrMarkBefore(masked: string, start: number): string | undefined {
   if (mark === "(" || mark === ",") return mark;
   const word = masked.slice(wordBefore(masked, end), end).toLowerCase();
   return BEFORE_WORDS.has(word) ? word : undefined;
-}
-
-/** The `(` that the `)` at `close` closes. */
-function openingParen(masked: string, close: number): number | undefined {
-  let depth = 0;
-  for (let i = close; i >= 0; i -= 1) {
-    if (masked[i] === ")") depth += 1;
-    else if (masked[i] === "(") {
-      depth -= 1;
-      if (depth === 0) return i;
-    }
-  }
-  return undefined;
-}
-
-/** The `)` in `[open, end)` that the `(` at `open` opens. */
-function closingParen(
-  masked: string,
-  open: number,
-  end: number,
-): number | undefined {
-  let depth = 0;
-  for (let i = open; i < end; i += 1) {
-    if (masked[i] === "(") depth += 1;
-    else if (masked[i] === ")") {
-      depth -= 1;
-      if (depth === 0) return i;
-    }
-  }
-  return undefined;
 }
 
 function isName(word: string): boolean {
@@ -327,10 +313,10 @@ function spaceBefore(text: string, end: number): number {
   return i;
 }
 
-/** `start`, moved forward over any whitespace before `end`. */
-function spaceAfter(text: string, start: number, end = text.length): number {
+/** `start`, moved forward over any whitespace after it. */
+function spaceAfter(text: string, start: number): number {
   let i = start;
-  while (i < end && SPACE.test(text[i] as string)) i += 1;
+  while (i < text.length && SPACE.test(text[i] as string)) i += 1;
   return i;
 }
 

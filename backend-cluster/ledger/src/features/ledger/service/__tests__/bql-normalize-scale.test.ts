@@ -1,5 +1,15 @@
-import { grown, SCALE } from "@/foundation/rustledger/__tests__/growth";
+import {
+  atTheCap,
+  CAP,
+  filled,
+  LONG_QUERIES,
+  namesOverNestedStars,
+  numbered,
+  type Sized,
+} from "@/foundation/rustledger/__tests__/long-queries";
+import { planDiscrepancy } from "../bql-balances-discrepancy";
 import { bqlComplexityRefusal } from "../bql-complexity";
+import { unquoteBqlColumns } from "../bql-column-quotes";
 import { normalizeBqlQueryForEngine } from "../ledger-shell-service";
 
 /**
@@ -9,40 +19,28 @@ import { normalizeBqlQueryForEngine } from "../ledger-shell-service";
  * Before, at the 262,144 bytes backend-v2 lets a query hold
  * (`MAX_BQL_QUERY_BYTES`), the integer-literal routing read `GROUP BY 1,1,…`
  * in about 13 s and a run of `group by` or `order by` in about 7 s, and the
- * alias unquoting read a list of `AS "a"` aliases in about 3 s. Every query
- * here passes `bqlComplexityRefusal`, which runs first.
+ * alias unquoting read a list of `AS "a"` aliases in about 3 s.
  */
-const CAP = 262_144;
-
-/** A case's query, `size` characters long at most. */
-type Sized = (size: number) => string;
-
-/** `head`, then `unit` repeated, then `tail`. */
-const filled =
-  (head: string, unit: string, tail = ""): Sized =>
-  (size) =>
-    head +
-    unit.repeat(Math.floor((size - head.length - tail.length) / unit.length)) +
-    tail;
-
-/**
- * `normalizeBqlQueryForEngine` of the case at the cap, timed against the case
- * at a sixteenth of it through `grown`. A wall-clock second did not hold:
- * `GROUP BY 1,1,…` took 1,017 ms at the cap on a shared CI runner, about three
- * times its reading on a laptop.
- */
-async function atTheCap(sized: Sized) {
-  const [smaller, query] = [sized(CAP / SCALE), sized(CAP)];
-  return {
-    query,
-    ...(await grown(
-      () => normalizeBqlQueryForEngine(smaller),
-      () => normalizeBqlQueryForEngine(query),
-    )),
-  };
-}
+const normalized = (sized: Sized) =>
+  atTheCap(sized, normalizeBqlQueryForEngine);
 
 describe("normalizeBqlQueryForEngine at the size cap", () => {
+  it.each(LONG_QUERIES)("%s are read in linear time", async (_, sized) => {
+    const { query, ms, limit } = await normalized(sized);
+    expect(query.length).toBeGreaterThan(CAP - 512);
+    expect(ms).toBeLessThan(limit);
+  });
+
+  // Among the other stages' time, this one's over 64 levels hardly shows.
+  it("looks quoted names up once, not once for each nested SELECT *", async () => {
+    const { query, ms, limit } = await atTheCap(
+      namesOverNestedStars,
+      unquoteBqlColumns,
+    );
+    expect(bqlComplexityRefusal(query)).toBeUndefined();
+    expect(ms).toBeLessThan(limit);
+  });
+
   it.each([
     ["GROUP BY 1,1,…", filled("SELECT date GROUP BY ", "1,")],
     ["a run of group by", filled("SELECT x ", "group by ")],
@@ -70,7 +68,7 @@ describe("normalizeBqlQueryForEngine at the size cap", () => {
       ),
     ],
   ])("%s reads in linear time, unchanged", async (_, sized) => {
-    const { query, value, ms, limit } = await atTheCap(sized);
+    const { query, value, ms, limit } = await normalized(sized);
     expect(query.length).toBeGreaterThan(CAP - 32);
     expect(bqlComplexityRefusal(query)).toBeUndefined();
     expect(ms).toBeLessThan(limit);
@@ -78,7 +76,7 @@ describe("normalizeBqlQueryForEngine at the size cap", () => {
   });
 
   it('AS "a" aliases read in linear time, each unquoted', async () => {
-    const { query, value, ms, limit } = await atTheCap(
+    const { query, value, ms, limit } = await normalized(
       filled("SELECT ", 'x AS "a", ', "x"),
     );
     expect(query.length).toBeGreaterThan(CAP - 32);
@@ -106,7 +104,21 @@ describe("normalizeBqlQueryForEngine at the size cap", () => {
       },
     ],
   ])("quoted columns in %s read in linear time", async (_, sized) => {
-    const { ms, limit } = await atTheCap(sized);
+    const { ms, limit } = await normalized(sized);
     expect(ms).toBeLessThan(limit);
+  });
+});
+
+describe("planDiscrepancy at the size cap", () => {
+  it("reads many * beside many aliases of discrepancy in linear time", async () => {
+    const { query, value, ms, limit } = await atTheCap(
+      (size) =>
+        `SELECT x FROM (SELECT ${numbered((index) => `d AS a${index}, `, (size * 15) / 16)}${"*, ".repeat(size / 140)}x FROM (SELECT discrepancy AS d FROM balances))`,
+      planDiscrepancy,
+    );
+    expect(query.length).toBeGreaterThan(CAP * 0.9);
+    expect(bqlComplexityRefusal(query)).toBeUndefined();
+    expect(ms).toBeLessThan(limit);
+    expect(value).toEqual({ kind: "none" });
   });
 });

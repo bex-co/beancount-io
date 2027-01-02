@@ -259,6 +259,9 @@ export function planDiscrepancy(query: string): DiscrepancyPlan {
 
     const columns: number[] = [];
     const outNames = new Set<string>();
+    // The names whose output may have changed since the last `*`: one that no
+    // item names since stays as that `*` left it.
+    const unsettled = new Set<string>(taintedIn);
     let hasAny = false;
     let visibleWidth = 0;
     const unknownStarLayout = hasWildcard && table === undefined;
@@ -271,17 +274,17 @@ export function planDiscrepancy(query: string): DiscrepancyPlan {
           columns.push(visibleWidth + BALANCES_DISCREPANCY_OFFSET);
           visibleWidth += BALANCES_STAR_COLUMNS;
         } else {
-          if (inner !== undefined) {
-            for (const existing of [...outNames]) {
-              if (
-                !taintedIn.has(existing) &&
-                subqueryColumn(inner, existing, parsed) !== undefined
-              ) {
-                outNames.delete(existing);
-              }
+          for (const name of unsettled) {
+            if (taintedIn.has(name)) {
+              outNames.add(name);
+            } else if (
+              inner !== undefined &&
+              subqueryColumn(inner, name, parsed) !== undefined
+            ) {
+              outNames.delete(name);
             }
           }
-          for (const name of taintedIn) outNames.add(name);
+          unsettled.clear();
         }
         return;
       }
@@ -289,10 +292,14 @@ export function planDiscrepancy(query: string): DiscrepancyPlan {
       if (outName !== undefined) {
         hasAny = true;
         outNames.add(outName);
+        unsettled.add(outName);
         columns.push(visibleWidth);
       } else {
         const safeName = item.alias ?? columnName(item.expr);
-        if (safeName !== undefined) outNames.delete(safeName);
+        if (safeName !== undefined) {
+          outNames.delete(safeName);
+          unsettled.add(safeName);
+        }
       }
       visibleWidth += 1;
     });

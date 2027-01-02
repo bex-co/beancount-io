@@ -1,4 +1,6 @@
+import { nestedSelects } from "@/foundation/rustledger/__tests__/long-queries";
 import {
+  MAX_NESTED_SELECTS,
   MAX_OPERATOR_CHAIN,
   MAX_TOTAL_OPERATORS,
   bqlComplexityRefusal,
@@ -19,7 +21,12 @@ describe("measureBqlComplexity", () => {
         "SELECT account, sum(position) WHERE account ~ 'Assets' AND year = 2024 GROUP BY account ORDER BY account",
       ),
       // `~`, `AND` and `=`: three operators, but no class runs longer than one.
-    ).toEqual({ maxChain: 1, maxUnaryRun: 0, totalOperators: 3 });
+    ).toEqual({
+      maxChain: 1,
+      maxUnaryRun: 0,
+      totalOperators: 3,
+      nestedSelects: 1,
+    });
   });
 
   it("counts a flat AND chain by its length", () => {
@@ -80,6 +87,7 @@ describe("measureBqlComplexity", () => {
       maxChain: 1,
       maxUnaryRun: 0,
       totalOperators: 1,
+      nestedSelects: 1,
     });
   });
 
@@ -88,7 +96,12 @@ describe("measureBqlComplexity", () => {
       measureBqlComplexity(
         "SELECT 1 WHERE narration = ' AND AND AND NOT - + '",
       ),
-    ).toEqual({ maxChain: 1, maxUnaryRun: 0, totalOperators: 1 });
+    ).toEqual({
+      maxChain: 1,
+      maxUnaryRun: 0,
+      totalOperators: 1,
+      nestedSelects: 1,
+    });
   });
 
   it("reads past a block comment as the engine does", () => {
@@ -101,7 +114,12 @@ describe("measureBqlComplexity", () => {
       measureBqlComplexity(
         "SELECT 1 WHERE narration = 'x' /* AND AND - NOT NOT */",
       ),
-    ).toEqual({ maxChain: 1, maxUnaryRun: 0, totalOperators: 1 });
+    ).toEqual({
+      maxChain: 1,
+      maxUnaryRun: 0,
+      totalOperators: 1,
+      nestedSelects: 1,
+    });
     // A comment inside a string literal is text.
     expect(
       measureBqlComplexity("SELECT 1 WHERE narration = '/*' AND 1=1 AND 1=1"),
@@ -128,6 +146,21 @@ describe("measureBqlComplexity", () => {
     expect(measureBqlComplexity("SELECT 'a' || 'b'")).toMatchObject({
       totalOperators: 1,
     });
+  });
+
+  it("counts the SELECTs inside one another, and no others", () => {
+    const nests = (query: string) => measureBqlComplexity(query).nestedSelects;
+    expect(nests(nestedSelects(20))).toBe(20);
+    expect(nests(`SELECT (((${"(".repeat(90)}date`)).toBe(1);
+    expect(nests("SELECT date; SELECT date; BALANCES")).toBe(1);
+    expect(
+      nests(
+        "SELECT a FROM (SELECT a WHERE b IN (SELECT b) AND c IN (SELECT c))",
+      ),
+    ).toBe(3);
+    expect(nests("SELECT '(SELECT (SELECT' /* (SELECT */ FROM x")).toBe(1);
+    // An extra `)` closes no SELECT around it.
+    expect(nests("SELECT date)) FROM (SELECT date)")).toBe(2);
   });
 
   it("terminates on an unterminated string literal", () => {
@@ -180,6 +213,16 @@ describe("bqlComplexityRefusal", () => {
       MAX_OPERATOR_CHAIN,
     );
     expect(bqlComplexityRefusal(query)).toMatch(/operators, over the limit/);
+  });
+
+  it("refuses SELECTs nested past the limit, naming it", () => {
+    expect(bqlComplexityRefusal(nestedSelects(20))).toBeUndefined();
+    expect(
+      bqlComplexityRefusal(nestedSelects(MAX_NESTED_SELECTS)),
+    ).toBeUndefined();
+    expect(bqlComplexityRefusal(nestedSelects(MAX_NESTED_SELECTS + 1))).toMatch(
+      /^Query refused: it nests 65 SELECTs inside one another, over the limit of 64\./,
+    );
   });
 
   it("accepts the ordinary queries the shell actually runs", () => {

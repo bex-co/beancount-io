@@ -588,15 +588,15 @@ const DEFAULT_POSTINGS_STAR: ReadonlySet<string> = new Set([
   "position",
 ]);
 
+/** Columns `SELECT *` expands on `#postings`. */
+const POSTINGS_TABLE_STAR: ReadonlySet<string> = new Set([
+  ...(TABLE_COLUMNS.get("postings") ?? []),
+  "account_balance",
+]);
+
+const NO_COLUMNS: ReadonlySet<string> = new Set();
+
 const itemNamesOf = new WeakMap<Own[], ItemNames>();
-const starColumnsOf = new WeakMap<
-  SelectScope[],
-  Map<Own[], Map<string, boolean>>
->();
-const subqueryShadowedOf = new WeakMap<
-  SelectScope[],
-  Map<Own[], Map<string, boolean>>
->();
 
 function itemNames(own: Own[]): ItemNames {
   const known = itemNamesOf.get(own);
@@ -622,69 +622,115 @@ function itemNames(own: Own[]): ItemNames {
   return names;
 }
 
-/** Whether a `*` item in `own` (whose FROM is not a subquery) exports `name`. */
-function tableStarHas(own: Own[], significant: Token[], name: string): boolean {
+/** What a `*` item in `own` (whose FROM is not a subquery) stands for. */
+function tableStarColumns(
+  own: Own[],
+  significant: Token[],
+): ReadonlySet<string> {
   const rows = postingRowsOf(own, significant);
-  if (rows === "default") return DEFAULT_POSTINGS_STAR.has(name);
-  if (rows === "postings") {
-    return (
-      name === "account_balance" ||
-      TABLE_COLUMNS.get("postings")?.has(name) === true
-    );
-  }
+  if (rows === "default") return DEFAULT_POSTINGS_STAR;
+  if (rows === "postings") return POSTINGS_TABLE_STAR;
   const from = fromAt(own);
-  if (from === -1) return false;
   const first = own[from + 1]?.token;
   const table = first?.text === "#" ? own[from + 2]?.token : first;
-  return TABLE_COLUMNS.get(lower(table))?.has(name) === true;
+  return TABLE_COLUMNS.get(lower(table)) ?? NO_COLUMNS;
 }
 
 /**
- * Whether a `*` item in `scope` expands a column named `name` from its
- * underlying table or nested subquery, iterative and memoized per query so
- * deeply nested subqueries stay O(n).
+ * SELECTs that each read the one before in their `FROM (…)`, numbered from
+ * the innermost, which reads a table.
  */
-function starProvides(query: Query, scope: Own[], name: string): boolean {
-  let byScope = starColumnsOf.get(query.scopes);
-  if (byScope === undefined) {
-    byScope = new Map();
-    starColumnsOf.set(query.scopes, byScope);
+type Nest = {
+  /** What a `*` in the innermost SELECT stands for. */
+  table: ReadonlySet<string>;
+  /** For each name, the SELECTs with an item of that name, innermost first. */
+  outputs: Map<string, Output[]>;
+};
+
+/** A name the SELECT `level` outputs, and whether its column is retyped there. */
+type Output = { level: number; retyped: boolean };
+
+/**
+ * A SELECT's number in its nest, and how far in its rows come from: the
+ * innermost SELECT whose outputs reach it through each `*` between, or -1 when
+ * the table's columns do.
+ */
+type Place = { nest: Nest; level: number; reach: number };
+
+/**
+ * Each SELECT's place, found once. Following a nest of `SELECT *` again for
+ * each name that reads it, or keeping each SELECT's answer for each name,
+ * costs names times SELECTs in time and memory.
+ */
+const places = new WeakMap<Own[], Place>();
+
+function placeOf(query: Query, own: Own[]): Place {
+  const unplaced: Own[][] = [];
+  let inner: Own[] | undefined = own;
+  while (inner !== undefined && !places.has(inner)) {
+    unplaced.push(inner);
+    inner = subqueryOf(query, inner);
   }
-  const trail: Own[][] = [];
-  let current = scope;
-  let result: boolean;
-  for (;;) {
-    const cached = byScope.get(current)?.get(name);
-    if (cached !== undefined) {
-      result = cached;
-      break;
-    }
-    trail.push(current);
-    const deeper = subqueryOf(query, current);
-    if (deeper === undefined) {
-      result = tableStarHas(current, query.significant, name);
-      break;
-    }
-    const { columns, lastStar } = itemNames(deeper);
-    if (columns.has(name)) {
-      result = true;
-      break;
-    }
-    if (lastStar === -1) {
-      result = false;
-      break;
-    }
-    current = deeper;
+  for (const scope of unplaced.reverse()) {
+    places.set(
+      scope,
+      inner === undefined
+        ? tablePlace(query, scope)
+        : placeAround(query, inner),
+    );
+    inner = scope;
   }
-  for (const visited of trail) {
-    let byName = byScope.get(visited);
-    if (byName === undefined) {
-      byName = new Map();
-      byScope.set(visited, byName);
-    }
-    byName.set(name, result);
+  return places.get(own) as Place;
+}
+
+/** The place of `own`, whose FROM is not a subquery. */
+function tablePlace(query: Query, own: Own[]): Place {
+  const table = tableStarColumns(own, query.significant);
+  return { nest: { table, outputs: new Map() }, level: 0, reach: -1 };
+}
+
+/** The place of the SELECT that reads `inner`, whose outputs join the nest. */
+function placeAround(query: Query, inner: Own[]): Place {
+  const { nest, level, reach } = placeOf(query, inner);
+  const { columns, aliasedSelf, lastStar } = itemNames(inner);
+  for (const name of columns.keys()) {
+    const aliased =
+      subqueryColumn(inner, name, query) !== "passed" &&
+      aliasedSelf.get(name) !== true;
+    const retyped = aliased || isSubqueryShadowed(query, inner, name);
+    const known = nest.outputs.get(name);
+    if (known === undefined) nest.outputs.set(name, [{ level, retyped }]);
+    else known.push({ level, retyped });
   }
-  return result;
+  return { nest, level: level + 1, reach: lastStar === -1 ? level : reach };
+}
+
+/** The table's own columns, one level inside the SELECT that reads it. */
+const TABLE_OUTPUT: Output = { level: -1, retyped: false };
+
+/** The nearest output `name` inside `own` that reaches its rows. */
+function outputBelow(
+  query: Query,
+  own: Own[],
+  name: string,
+): Output | undefined {
+  const { nest, level, reach } = placeOf(query, own);
+  const outputs = nest.outputs.get(name) ?? [];
+  let low = 0;
+  let high = outputs.length;
+  while (low < high) {
+    const middle = (low + high) >>> 1;
+    if ((outputs[middle] as Output).level < level) low = middle + 1;
+    else high = middle;
+  }
+  const nearest =
+    outputs[low - 1] ?? (nest.table.has(name) ? TABLE_OUTPUT : undefined);
+  return nearest !== undefined && nearest.level >= reach ? nearest : undefined;
+}
+
+/** Whether a `*` item in `own` expands a column named `name`. */
+function starProvides(query: Query, own: Own[], name: string): boolean {
+  return outputBelow(query, own, name) !== undefined;
 }
 
 /** Whether the rows of the subquery `inner` have a column named `name`. */
@@ -731,47 +777,10 @@ export function subqueryColumn(
 /**
  * Whether `own` reads a `FROM (SELECT …)` subquery whose resolved `name`
  * column is retyped by a non-identity `AS <name>` alias (rather than passing
- * through the underlying base-table column `name`). Iterative and memoized per
- * query so deeply nested subqueries stay O(n) (w31-routine/612).
+ * through the underlying base-table column `name`) (w31-routine/612).
  */
 function isSubqueryShadowed(query: Query, own: Own[], name: string): boolean {
-  const inner = subqueryOf(query, own);
-  if (inner === undefined) return false;
-  let byScope = subqueryShadowedOf.get(query.scopes);
-  if (byScope === undefined) {
-    byScope = new Map();
-    subqueryShadowedOf.set(query.scopes, byScope);
-  }
-  const trail: Own[][] = [];
-  let current: Own[] | undefined = inner;
-  let result = false;
-  while (current !== undefined) {
-    const cached = byScope.get(current)?.get(name);
-    if (cached !== undefined) {
-      result = cached;
-      break;
-    }
-    trail.push(current);
-    const col = subqueryColumn(current, name, query);
-    if (col === undefined) {
-      result = false;
-      break;
-    }
-    if (col !== "passed" && itemNames(current).aliasedSelf.get(name) !== true) {
-      result = true;
-      break;
-    }
-    current = subqueryOf(query, current);
-  }
-  for (const visited of trail) {
-    let byName = byScope.get(visited);
-    if (byName === undefined) {
-      byName = new Map();
-      byScope.set(visited, byName);
-    }
-    byName.set(name, result);
-  }
-  return result;
+  return outputBelow(query, own, name)?.retyped === true;
 }
 
 /**

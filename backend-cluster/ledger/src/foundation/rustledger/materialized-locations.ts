@@ -1,5 +1,8 @@
 import type { QueryResult } from "@rustledger/wasm";
-import { blankCommentsAndStrings } from "./bql-guard-scans";
+import {
+  blankCommentsAndStrings,
+  withQuotedColumnsBare,
+} from "./bql-guard-scans";
 import type { DirectiveSourceLocation } from "./plugins/provenance";
 
 /**
@@ -24,100 +27,119 @@ import type { DirectiveSourceLocation } from "./plugins/provenance";
  * meta key named `location` (`entry_meta('location')`) is the user's own and
  * is read as written.
  */
-const NAMES = ["filename", "lineno", "location"] as const;
-const NAME = /^(?:filename|lineno|location)$/u;
+const NAMES: ReadonlySet<string> = new Set(["filename", "lineno", "location"]);
 /**
  * The meta keys the copy writes. `location` is a column, never a key the
  * engine writes, so `entry_meta('location')` reads the user's own key.
  */
 const LOCATION_KEY = /^(?:filename|lineno)$/u;
-/** `entry_meta('lineno')`, `getitem(meta, 'filename')`, `meta['lineno']` and their kin, up to the key. */
-const META_CALL_BEFORE_KEY =
-  /(?<![\w$])(?:(?:entry_meta|meta|any_meta|getitem)\s*\([^()]*|(?:entry\s*\.\s*)?meta\s*\[\s*)$/iu;
-/** A column whose value holds an entry's `meta`: `meta`, `entry`, `entry.meta`. */
-const WHOLE_META = /(?<![\w$.#])(?:entry\s*\.\s*meta|entry|meta)(?![\w$])/giu;
-/** The clause keywords; the last before a name says which clause holds it. */
-const CLAUSE = /\b(?:select|from|where|group|order|having|pivot|limit)\b/giu;
+/** At the `(` of `entry_meta('lineno')`, `getitem(meta, 'filename')` and their kin. */
+const KEY_CALL = /(?<=(?<![\w$])(?:entry_meta|meta|any_meta|getitem)\s*)\(/iuy;
+/** At the key of `meta['lineno']` or `entry.meta['lineno']`. */
+const KEY = /(?<=(?<![\w$])meta\s*\[\s*)'/iuy;
 /** The first top-level `ORDER BY`, `GROUP BY` or `HAVING`: past it, an alias names its item. */
-const ALIAS_CLAUSE = /\b(?:(?:order|group)\s+by|having)\b/giu;
-
+const ALIAS_CLAUSE = /[()]|\b(?:(?:order|group)\s+by|having)\b/giu;
 /**
- * `query` with comments and strings blanked, every offset kept, and a
- * double-quoted name (`"lineno"`, `AS "lineno"`) written bare, as stock and
- * the engine read it; and whether a quoted location name is the key of a meta
- * lookup.
+ * A parenthesis, a clause keyword (the last before a name says which clause
+ * holds it), or a column whose value holds an entry's `meta`: `meta`, `entry`,
+ * `entry.meta`.
  */
-function scanned(query: string): { text: string; readsKey: boolean } {
-  let text = blankCommentsAndStrings(query, true);
-  let readsKey = false;
-  for (let at = text.indexOf("'"); at !== -1;) {
-    const close = text.indexOf("'", at + 1);
-    if (close === -1) break;
-    const content = query.slice(at + 1, close);
-    if (NAME.test(content)) {
-      if (
-        LOCATION_KEY.test(content) &&
-        META_CALL_BEFORE_KEY.test(text.slice(0, at))
-      ) {
-        readsKey = true;
-      } else if (query[at] === '"') {
-        text = `${text.slice(0, at)} ${content} ${text.slice(close + 1)}`;
-      }
+const WHOLE_META =
+  /[()]|\b(?:select|from|where|group|order|having|pivot|limit)\b|(?<![\w$.#])(?<column>entry\s*\.\s*meta|entry|meta)(?![\w$])/giu;
+/** At the `(` of a subquery. */
+const SUBQUERY = /\(\s*select\b/iuy;
+/**
+ * Past a column that is not read whole: its key or argument, a field of
+ * `entry`, or whether there is one, which reads no key and 0.24 answered.
+ */
+const PART = /\s*(?:[([]|is\s+(?:not\s+)?null(?![\w$]))|(?<=entry)\s*\./iuy;
+/** At a column: the argument of `count(`, closed by {@link CLOSE}; 0.24 answered it too. */
+const COUNTED = /(?<=(?<![\w$])count\s*\(\s*)/iuy;
+const CLOSE = /\s*\)/uy;
+/** At a column: the first argument of `getitem(meta, 'k')`. */
+const GETITEM = /(?<=\bgetitem\s*\(\s*)/iuy;
+/** At and past a column that is a SELECT item of its own. */
+const ITEM_START = /(?<=(?:\bselect|\bdistinct|,)\s*)/iuy;
+const ITEM_END =
+  /\s*(?:,|\)|\b(?:as|from|where|group|order|having|pivot|limit)\b|$)/iuy;
+
+/** Whether the sticky `pattern` matches `text` at `at`. */
+function matchesAt(pattern: RegExp, text: string, at: number): boolean {
+  pattern.lastIndex = at;
+  return pattern.test(text);
+}
+
+/** Whether a quoted location name is the key of a meta lookup in `query`. */
+function readsLocationKey(query: string): boolean {
+  const text = blankCommentsAndStrings(query, true);
+  // Whether the last parenthesis opens a meta lookup's arguments.
+  let inKeyCall = false;
+  let open: number | undefined;
+  for (const { 0: mark, index } of text.matchAll(/[()']/gu)) {
+    if (mark !== "'") {
+      inKeyCall = matchesAt(KEY_CALL, text, index);
+    } else if (open === undefined) {
+      open = index;
+    } else {
+      const isKey = inKeyCall || matchesAt(KEY, text, open);
+      if (isKey && LOCATION_KEY.test(query.slice(open + 1, index))) return true;
+      open = undefined;
     }
-    at = text.indexOf("'", close + 1);
   }
-  return { text, readsKey };
+  return false;
 }
 
 /** The offset of the first `ORDER BY`, `GROUP BY` or `HAVING` outside parentheses, or the end. */
 function aliasClauseStart(text: string): number {
-  for (const match of text.matchAll(ALIAS_CLAUSE)) {
-    let depth = 0;
-    for (let at = 0; at < match.index; at += 1) {
-      if (text[at] === "(") depth += 1;
-      else if (text[at] === ")") depth -= 1;
-    }
-    if (depth === 0) return match.index;
+  let depth = 0;
+  for (const { 0: found, index } of text.matchAll(ALIAS_CLAUSE)) {
+    if (found === "(") depth += 1;
+    else if (found === ")") depth -= 1;
+    else if (depth === 0) return index;
   }
   return text.length;
 }
 
 /**
- * Whether the `meta`, `entry` or `entry.meta` at `[start, end)` of the
- * scanned `text` is read whole other than as a SELECT item of its own, whose
- * cell {@link withoutMaterializedLocations} cleans: in a call, a comparison,
- * an ordering. A field (`entry.date`), a key (`meta('k')`, `meta['k']`,
- * `getitem(meta, 'k')`, checked by name), a subquery's item, `count(meta)`
- * and `meta IS NULL` are not.
+ * Whether `text`, its strings blanked, reads a `meta`, `entry` or `entry.meta`
+ * that `isAlias` does not take, whole and other than as a SELECT item of its
+ * own, whose cell {@link withoutMaterializedLocations} cleans: in a call, a
+ * comparison, an ordering. A field (`entry.date`), a key (`meta('k')`,
+ * `meta['k']`, `getitem(meta, 'k')`, checked by name), a subquery's item,
+ * `count(meta)` and `meta IS NULL` are not.
  */
-function readsWholeMeta(text: string, start: number, end: number): boolean {
-  const word = text.slice(start, end).toLowerCase();
-  const after = text.slice(end);
-  if (/^\s*[([]/u.test(after)) return false;
-  if (word === "entry" && /^\s*\./u.test(after)) return false;
-  // Whether there is one, or how many, reads no key: 0.24 answered both.
-  if (/^\s*is\s+(?:not\s+)?null(?![\w$])/iu.test(after)) return false;
-  const before = text.slice(0, start);
-  if (/(?<![\w$])count\s*\(\s*$/iu.test(before) && /^\s*\)/u.test(after)) {
-    return false;
-  }
-  if (/\bgetitem\s*\(\s*$/iu.test(before)) return false;
-  let depth = 0;
-  for (let at = start - 1; at >= 0; at -= 1) {
-    if (text[at] === ")") depth += 1;
-    else if (text[at] === "(" && depth-- === 0) {
-      if (!/^\(\s*select\b/iu.test(text.slice(at))) return true;
-      break;
+function readsWholeMeta(
+  text: string,
+  isAlias: (name: string, at: number) => boolean,
+): boolean {
+  // Whether each parenthesis open here holds a subquery.
+  const subqueries: boolean[] = [];
+  let clause: string | undefined;
+  for (const { 0: found, index, groups } of text.matchAll(WHOLE_META)) {
+    if (found === "(") {
+      subqueries.push(matchesAt(SUBQUERY, text, index));
+    } else if (found === ")") {
+      subqueries.pop();
+    } else if (groups?.column === undefined) {
+      clause = found.toLowerCase();
+    } else if (!isAlias(found.toLowerCase(), index)) {
+      const end = index + found.length;
+      const isItem =
+        subqueries.at(-1) !== false &&
+        clause === "select" &&
+        matchesAt(ITEM_START, text, index) &&
+        matchesAt(ITEM_END, text, end);
+      if (
+        !isItem &&
+        !matchesAt(PART, text, end) &&
+        !(matchesAt(COUNTED, text, index) && matchesAt(CLOSE, text, end)) &&
+        !matchesAt(GETITEM, text, index)
+      ) {
+        return true;
+      }
     }
   }
-  const clause = [...before.matchAll(CLAUSE)].at(-1)?.[0].toLowerCase();
-  return !(
-    clause === "select" &&
-    /(?:\bselect|\bdistinct|,)\s*$/iu.test(before) &&
-    /^\s*(?:,|\)|\b(?:as|from|where|group|order|having|pivot|limit)\b|$)/iu.test(
-      after,
-    )
-  );
+  return false;
 }
 
 /**
@@ -129,8 +151,13 @@ function readsWholeMeta(text: string, start: number, end: number): boolean {
  * `#documents`, `filename` is the document's path, not a location.
  */
 function readsLocation(query: string): boolean {
-  const { text, readsKey } = scanned(query);
-  if (readsKey) return true;
+  if (readsLocationKey(query)) return true;
+  // A double-quoted name (`"lineno"`, `AS "lineno"`) is read bare, as stock and
+  // the engine read it.
+  const text = blankCommentsAndStrings(
+    withQuotedColumnsBare(query, NAMES),
+    true,
+  );
   const aliases = new Set(
     [...text.matchAll(/\bas\s+([A-Za-z_][\w$]*)/giu)].map((match) =>
       match[1]!.toLowerCase(),
@@ -146,14 +173,8 @@ function readsLocation(query: string): boolean {
     froms.every((match) => /^(?:#?documents|\()$/iu.test(match[1]!));
   const readsAlias = (name: string, at: number) =>
     aliases.has(name) && at >= clauses;
-  for (const match of unaliased.matchAll(WHOLE_META)) {
-    const name = match[0].toLowerCase();
-    if (readsAlias(name, match.index)) continue;
-    if (readsWholeMeta(unaliased, match.index, match.index + match[0].length)) {
-      return true;
-    }
-  }
-  return NAMES.some((name) => {
+  if (readsWholeMeta(unaliased, readsAlias)) return true;
+  return [...NAMES].some((name) => {
     if (name === "filename" && documentsOnly) return false;
     const mention = new RegExp(`(?<![\\w$.#])${name}(?![\\w$])`, "giu");
     return [...unaliased.matchAll(mention)].some(

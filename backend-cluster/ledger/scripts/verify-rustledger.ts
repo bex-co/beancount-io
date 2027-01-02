@@ -51,8 +51,12 @@ import {
   queryResultToText,
 } from "@/features/ledger/service/ledger-shell-mappers";
 import { stripBqlBlockComments } from "@/features/ledger/service/bql-comments";
-import { bqlComplexityRefusal } from "@/features/ledger/service/bql-complexity";
+import {
+  bqlComplexityRefusal,
+  MAX_NESTED_SELECTS,
+} from "@/features/ledger/service/bql-complexity";
 import { foldBqlWhitespace } from "@/features/ledger/service/bql-whitespace";
+import { nestedSelects } from "@/foundation/rustledger/__tests__/long-queries";
 import {
   extractSelectAliasHeads,
   extractSelectAliases,
@@ -3539,6 +3543,47 @@ async function verifyPoisonedWorkerRecovery(): Promise<void> {
     );
   } finally {
     await pool.close();
+  }
+}
+
+/**
+ * `MAX_NESTED_SELECTS` refuses no nesting the engine answers. An engine that
+ * reads SELECTs nested deeper fails here, and the limit can rise with it.
+ */
+async function verifyNestedSelects(): Promise<void> {
+  const files: FileMap = {
+    "main.bean": `2026-01-01 open Assets:Cash USD
+2026-01-01 open Income:Salary USD
+2026-01-02 * "Pay"
+  Assets:Cash  10 USD
+  Income:Salary
+`,
+  };
+  for (const select of ["SELECT *", "SELECT date"]) {
+    const query = nestedSelects(20, select);
+    assert(
+      bqlComplexityRefusal(query) === undefined,
+      `20 nested ${select} are admitted`,
+    );
+    const answered = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      normalizeBqlQueryForEngine(query),
+    );
+    deepStrictEqual(
+      answered.rows,
+      [["2026-01-02"], ["2026-01-02"]],
+      `20 nested ${select} are answered`,
+    );
+    const deepest = await queryLedgerFilesResult(
+      files,
+      "main.bean",
+      nestedSelects(MAX_NESTED_SELECTS, select),
+    );
+    assert(
+      deepest.errors.some(({ message }) => /nesting too deep/.test(message)),
+      `the engine refuses ${MAX_NESTED_SELECTS} nested ${select} itself`,
+    );
   }
 }
 
@@ -9546,6 +9591,7 @@ const CHECKS: Check[] = [
   verifyQueryWithBalanceDiagnostic,
   verifyIncludedFileParse,
   verifyPoisonedWorkerRecovery,
+  verifyNestedSelects,
   verifyWorkerHeapLimit,
   verifyTransactionLookups,
   verifyLookupCostAndPrice,
