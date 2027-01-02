@@ -1,0 +1,10 @@
+{
+  "mobile": {
+    "GHSA-42h4-gpjh-8xhf": "domutils: css-select, under react-native-svg, accepts only 3.x. The app does not import react-native-svg/css.",
+    "GHSA-67qx-9g9r-35qr": "domutils: as above.",
+    "GHSA-5p2g-fcmc-qvqq": "image-size: Metro accepts only 1.x and reads only our own images with it, while it builds.",
+    "GHSA-w3rx-r6r6-pgpr": "image-size: as above.",
+    "GHSA-mrhx-c7xc-m3w5": "zod 3: the Expo CLI accepts only 3.x and runs only while it builds. The app has a fixed 4.x.",
+    "GHSA-qr28-fpjm-wq7f": "decode-uri-component: query-string, under expo-router, accepts only 0.2.x."
+  }
+}
