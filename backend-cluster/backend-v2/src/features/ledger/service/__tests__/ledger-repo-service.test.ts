@@ -1005,6 +1005,57 @@ describe("LedgerRepoService", () => {
       expect(mockGetLedgerDirContent.mock.calls.length).toBeLessThanOrEqual(2);
     });
 
+    it("previews a large batch without reading the folder or the batch again for each file", async () => {
+      const size = 1_000;
+      let reads = 0;
+      const counted = <T extends object>(items: T[]): T[] =>
+        new Proxy(items, {
+          get(target, key, receiver) {
+            if (typeof key === "string" && /^\d+$/.test(key)) reads += 1;
+            return Reflect.get(target, key, receiver);
+          },
+        });
+      const old = Array.from({ length: size }, (_, i) => ({
+        path: `old${i}.bean`,
+        name: `old${i}.bean`,
+        type: "file",
+        sha: BLOB_SHA_1,
+      }));
+      mockGetLedgerDirContent.mockResolvedValue({
+        data: { success: true, data: counted(old) },
+      });
+      mockGetLedgerFilesContent.mockResolvedValue({
+        data: { success: true, data: counted(old) },
+      });
+      const operations = counted([
+        ...old.map(({ path, sha }) => ({
+          operation: "delete" as const,
+          path,
+          sha,
+        })),
+        ...old.map((_, i) => ({
+          operation: "create" as const,
+          path: `new${i}.bean`,
+          content: "",
+        })),
+      ]);
+      const keys = jest.spyOn(String.prototype, "normalize");
+      try {
+        await service.changeFiles({
+          ledgerId: LEDGER_ID,
+          identity: IDENTITY,
+          operations,
+          message: "bulk",
+          dryRun: true,
+        });
+        // A few passes over 4,000 items; one pass per item would be millions.
+        expect(reads).toBeLessThan(40 * size);
+        expect(keys.mock.calls.length).toBeLessThan(10 * size);
+      } finally {
+        keys.mockRestore();
+      }
+    });
+
     // w31-routine/085: case-, Unicode-, and invisible-character-colliding parent
     // folders in one batch must be refused upfront on dry-run and commit alike.
     it.each([

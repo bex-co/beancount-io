@@ -588,6 +588,11 @@ export class LedgerRepoService
       AUTHORIZATION_ACTIONS.LEDGER_FILES_WRITE,
       this.authDeps,
     );
+    const created = new Set(
+      operations
+        .filter((operation) => operation.operation === "create")
+        .map((operation) => operation.path),
+    );
     operations.forEach((operation, index) => {
       assertSafeRepoPath(operation.path, `operations[${index}].path`);
       // A new file's name has to work on every checkout; an existing one
@@ -595,13 +600,7 @@ export class LedgerRepoService
       if (operation.operation === "create")
         assertPortableRepoPath(operation.path, `operations[${index}].path`);
       // A batch that creates the path again keeps the entry point.
-      if (
-        operation.operation === "delete" &&
-        !operations.some(
-          (other) =>
-            other.operation === "create" && other.path === operation.path,
-        )
-      )
+      if (operation.operation === "delete" && !created.has(operation.path))
         assertKeepsEntryPoint(
           operation.path,
           "deleted",
@@ -684,18 +683,18 @@ export class LedgerRepoService
         if (taken) {
           throw fileExistsConflict(taken.path);
         }
+        const current = new Map(existing.map((file) => [file.path, file]));
         for (const [path, sha] of versioned) {
-          const current = existing.find((file) => file.path === path);
-          if (!current) throw new NotFoundError("File", path);
-          if (current.type === "dir") {
+          const file = current.get(path);
+          if (!file) throw new NotFoundError("File", path);
+          if (file.type === "dir") {
             throw new BadUserInputError(
               `${path} is a directory, not a file`,
               "path",
               DIRECTORY_NOT_FILE_HINT,
             );
           }
-          if (sha !== null && current.sha !== sha)
-            throw staleFileConflict(path);
+          if (sha !== null && file.sha !== sha) throw staleFileConflict(path);
         }
       }
       return {};

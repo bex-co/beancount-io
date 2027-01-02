@@ -200,3 +200,69 @@ describe("assertNoPrefixAmong", () => {
     ).not.toThrow();
   });
 });
+
+/** A batch reads a folder once, not once per path. Counted, not timed. */
+describe("a large batch", () => {
+  const SIZE = 3_000;
+  const named = (prefix: string) =>
+    Array.from({ length: SIZE }, (_, i) => `${prefix}${i}.bean`);
+
+  afterEach(() => jest.restoreAllMocks());
+
+  it("works out each listed name's key once, and each new path's once", async () => {
+    const root = [{ path: "txns", type: "dir" as const }];
+    const folder = named("txns/old").map((path) => ({ path }));
+    // Every portablePathKey call normalizes its path once.
+    const keys = jest.spyOn(String.prototype, "normalize");
+    for (const path of named("txns/new")) {
+      await assertNoPortableTwin(path, async (dir) => (dir ? folder : root));
+    }
+    expect(keys.mock.calls.length).toBeLessThanOrEqual(2 * SIZE + root.length);
+  });
+
+  it("still finds a twin after other paths were checked against the folder", async () => {
+    const folder = named("old").map((path) => ({ path }));
+    const list = async () => folder;
+    await assertNoPortableTwin("new.bean", list);
+    await expect(assertNoPortableTwin("OLD7.bean", list)).rejects.toThrow(
+      "OLD7.bean already exists as old7.bean",
+    );
+    await expect(
+      assertNoPortableTwin("old7.bean", list),
+    ).resolves.toBeUndefined();
+  });
+
+  it("lists a walked tree's folder without searching the tree for each file", async () => {
+    let reads = 0;
+    const files = new Proxy(named("txns/f"), {
+      get(target, key, receiver) {
+        if (typeof key === "string" && /^\d+$/.test(key)) reads += 1;
+        return Reflect.get(target, key, receiver);
+      },
+    });
+    expect(await listingOf(files)("txns")).toHaveLength(SIZE);
+    expect(reads).toBeLessThanOrEqual(2 * SIZE);
+  });
+
+  it("reads the deleted paths once for all the created ones", () => {
+    let reads = 0;
+    const deleted = {
+      *[Symbol.iterator]() {
+        for (const path of named("gone/f")) {
+          reads += 1;
+          yield path;
+        }
+      },
+    };
+    for (const path of named("new/f")) {
+      assertNotBlockedByDeleted(path, deleted, "hint");
+    }
+    expect(() =>
+      assertNotBlockedByDeleted("gone/f7.bean/x", deleted, "hint"),
+    ).toThrow("gone/f7.bean is a file, not a folder");
+    expect(() => assertNotBlockedByDeleted("gone", deleted, "hint")).toThrow(
+      "existing folder",
+    );
+    expect(reads).toBe(SIZE);
+  });
+});
