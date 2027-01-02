@@ -1528,39 +1528,29 @@ def answer(
     ]
     closes = [item for item in included if isinstance(item, Close)]
 
-    from bea_engine.ledger.adding import ImportOrder, import_at_totals, import_order, rows_noted, rows_told, told_apart
+    from bea_engine.ledger.adding import import_at_totals, rows_noted, rows_told, told_apart
 
     seeded = ledger_write.new_include_seed(snapshot, target) + original
 
-    def settled(written: list[str]) -> tuple[ImportOrder, _Checked]:
-        """The order to write these texts of the rows in, and what the ledger says of them so."""
-        checked: dict[tuple[int, ...], _Checked] = {}
-
-        def check(order: Sequence[int]) -> _Checked:
-            """What the ledger says of the rows written in this order; it is loaded once for each."""
-            key = tuple(order)
-            if key not in checked:
-                # Told by the preview too, before anything is written (w1/772).
-                found = checked[key] = _Checked(gains=proposal.Gains(written=apply))
-                try:
-                    found.warnings = commit.validate_append(
-                        file,
-                        [written[position] for position in key],
-                        allow_errors=allow_errors,
-                        into=into,
-                        snapshot=snapshot,
-                        inspect=found.take,
-                        swapped=found.swapped,
-                        gains=found.gains,
-                        imported=True,
-                    )
-                except LedgerError as refused:
-                    found.error = refused
-            return checked[key]
-
-        # The ledger is held once, whatever other orders were tried.
-        placed = import_order(file, written, check, seeded=seeded, into=into)
-        return placed, check(placed.rows)
+    def check(written: list[str]) -> _Checked:
+        """What the ledger says of these texts of the rows, in this order."""
+        # Told by the preview too, before anything is written (w1/772).
+        found = _Checked(gains=proposal.Gains(written=apply))
+        try:
+            found.warnings = commit.validate_append(
+                file,
+                written,
+                allow_errors=allow_errors,
+                into=into,
+                snapshot=snapshot,
+                inspect=found.take,
+                swapped=found.swapped,
+                gains=found.gains,
+                imported=True,
+            )
+        except LedgerError as refused:
+            found.error = refused
+        return found
 
     of_row = {id(row): entry for row, entry in row_entries}
     left_open = {
@@ -1570,7 +1560,13 @@ def answer(
     }
     exact = texts
     texts, placed, judged = import_at_totals(
-        file, exact, {at: text for at, (_, text) in left_open.items()}, settled, seeded=seeded, into=into
+        file,
+        exact,
+        {at: text for at, (_, text) in left_open.items()},
+        check,
+        before=_Checked(gains=proposal.Gains(written=apply), entries=existing, options=options),
+        seeded=seeded,
+        into=into,
     )
     gains, rejected = judged.gains, judged.error
     unsure = [_unsure_line([kept[position] for position in day]) for day in placed.unsure]
