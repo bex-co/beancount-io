@@ -18,7 +18,7 @@ const router = {};
 const isHere = () => true;
 
 /** An alert the screen raised, with its buttons. */
-export type RaisedAlert = { title: string; buttons: any[] };
+export type RaisedAlert = { title: string; message?: string; buttons: any[] };
 
 export function loadScreen(
   name: "edit-transaction-screen" | "transaction-detail-screen",
@@ -32,8 +32,8 @@ export function loadScreen(
       react,
       "react-native": {
         Alert: {
-          alert: (title: string, _message?: string, buttons: any[] = []) =>
-            onAlert({ title, buttons }),
+          alert: (title: string, message?: string, buttons: any[] = []) =>
+            onAlert({ title, message, buttons }),
         },
         Platform: { OS: "ios" },
         StyleSheet: { create: (styles: unknown) => styles },

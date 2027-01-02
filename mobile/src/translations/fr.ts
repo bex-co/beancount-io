@@ -491,6 +491,9 @@ export const fr: Translations = {
     "Si vous trouvez l'écriture précédente, corrigez-la à cet endroit. Sinon, enregistrez à nouveau dans une minute, ou enregistrez celle-ci comme une autre écriture.",
   earlierSaveCheck: "Vérifier le grand livre",
   earlierSaveAnother: "Enregistrer comme une autre écriture",
+  saveAnywayHint:
+    "Si l'écriture est correcte telle quelle, vous pouvez l'enregistrer quand même.",
+  saveAnyway: "Enregistrer quand même",
   ledgerDeleteOffline: "Vous êtes hors ligne. Rien n'a été supprimé.",
   ledgerDeleteUnconfirmed:
     "Le serveur n'a pas confirmé la suppression. Vérifiez avant de réessayer.",
@@ -659,6 +662,9 @@ export const fr: Translations = {
   deleteFailed: "Échec de la suppression de la transaction",
   deleteTransactionChanged:
     "Cette transaction a été modifiée ailleurs. Revenez en arrière et rouvrez-la pour la supprimer.",
+  deleteAnywayHint:
+    "Si la transaction doit être supprimée, vous pouvez la supprimer quand même.",
+  deleteAnyway: "Supprimer quand même",
   editSuccess: "Transaction enregistrée",
   editFailed: "Échec de l'enregistrement de la transaction",
   editTransactionEmpty:

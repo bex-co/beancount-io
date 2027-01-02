@@ -436,6 +436,8 @@ export const zh: Translations = {
     "如果找到之前的记录，请在那里更正。如果没有，请过一分钟再保存，或将这条保存为另一条记录。",
   earlierSaveCheck: "查看账本",
   earlierSaveAnother: "保存为另一条记录",
+  saveAnywayHint: "如果这个条目本来就是对的，你仍然可以保存。",
+  saveAnyway: "仍然保存",
   ledgerDeleteOffline: "你已离线，未删除任何内容。",
   ledgerDeleteUnconfirmed: "服务器未确认删除。请先检查，再重试。",
   ledgerWriteRateLimited: "更改过于频繁，请稍后再试。",
@@ -584,6 +586,8 @@ export const zh: Translations = {
   deleteFailed: "删除交易失败",
   deleteTransactionChanged:
     "此交易已在别处被更改。请返回并重新打开它，再删除。",
+  deleteAnywayHint: "如果这笔交易确实应该删除，你仍然可以删除。",
+  deleteAnyway: "仍然删除",
   editSuccess: "交易已保存",
   editFailed: "保存交易失败",
   editTransactionEmpty:

@@ -3,6 +3,7 @@ import {
   Alert,
   Platform,
   Pressable,
+  ScrollView,
   StyleSheet,
   Text,
   useWindowDimensions,
@@ -26,6 +27,7 @@ import {
 import { useThemeStyle } from "@/common/hooks";
 import { useEntrySourceWrite } from "@/common/entry-source-write";
 import { useLedgerWrite } from "@/common/hooks/use-ledger-write";
+import { mayBeMadeAnyway } from "@/common/ledger-refusal";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useUnsavedChangesGuard } from "@/common/hooks/use-unsaved-changes-guard";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
@@ -124,6 +126,12 @@ const getStyles = (theme: ColorTheme) =>
       color: theme.error,
       padding: 24,
       textAlign: "center",
+    },
+    // What the ledger says to correct can run to fifteen lines; whole, they
+    // left the text no room above the keyboard (w31-routine/808).
+    error: {
+      flexGrow: 0,
+      maxHeight: 140,
     },
     errorText: {
       fontSize: fontSizes.sm,
@@ -376,6 +384,7 @@ const EditTransactionBody = ({
   // the detail screen is re-keyed on the way back instead.
   const [updateMutation] = useUpdateLedgerEntrySourceSliceMutation();
   const writeSource = useEntrySourceWrite();
+  const editorRef = useRef<CodeEditorRef>(null);
   const saveInFlightRef = useRef(false);
   // The same, for Back: it waits while a save is on its way (w23-routine/401).
   const [saving, setSaving] = useState(false);
@@ -492,6 +501,8 @@ const EditTransactionBody = ({
           // would repeat it with the file's line numbers (w21/507).
           failureMessageFor: (error) =>
             saveToastMessage(error, i18n, t(wording.saveFailed)),
+          // The question below is headed by what the toast would say.
+          quietFailure: mayBeMadeAnyway,
           // We navigate back ourselves (only when the save covered the latest
           // edit) because runLedgerWrite's own goBack would fire while the
           // draft still reads dirty and trip the unsaved-changes guard.
@@ -536,6 +547,24 @@ const EditTransactionBody = ({
           } else {
             // The toast says "couldn't save"; the inline message says why.
             setSaveError(failure.message);
+            if (failure.kind === "refused") {
+              Alert.alert(
+                t(wording.saveFailed),
+                `${failure.message}\n\n${t("saveAnywayHint")}`,
+                [
+                  { text: t("ledgerEditorKeepEditing"), style: "cancel" },
+                  {
+                    text: t("saveAnyway"),
+                    // The editor sends its text again. If that is not what was
+                    // refused, it is checked again, and asked about again.
+                    onPress: () => {
+                      writeSource.allowRefused();
+                      editorRef.current?.requestSave();
+                    },
+                  },
+                ],
+              );
+            }
           }
           return false;
         }
@@ -628,6 +657,7 @@ const EditTransactionBody = ({
       router,
       t,
       updateMutation,
+      writeSource,
       wording,
     ],
   );
@@ -650,8 +680,6 @@ const EditTransactionBody = ({
   const editorKeyboardInset = isKeyboardVisible
     ? keyboardOverlap + (showAccessory ? KEYBOARD_ACCESSORY_BAR_HEIGHT : 0)
     : 0;
-
-  const editorRef = useRef<CodeEditorRef>(null);
 
   const handleInsert = (text: string, cursorOffset?: number) => {
     if (locked) return;
@@ -765,7 +793,9 @@ const EditTransactionBody = ({
         {t("editTransactionSource")}
       </Text>
       {saveError ? (
-        <InlineError style={styles.errorText} message={saveError} />
+        <ScrollView style={styles.error} scrollsToTop={false}>
+          <InlineError style={styles.errorText} message={saveError} />
+        </ScrollView>
       ) : null}
 
       <View style={styles.editorWrapper}>

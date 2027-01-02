@@ -7,6 +7,16 @@ import { formatLedgerSize, formatLedgerSizeOver } from "./ledger-size";
 import { groupThousands } from "./number-utils";
 
 /**
+ * How the ledger's errors say to make a write as it is, in words for an API
+ * caller (`statement-balances.ts` and `unheld-lot-corrections.ts` in
+ * `backend-cluster/ledger/src/features/ledger/utils/`).
+ */
+const SEND_ANYWAY = /\bsend this write with allowInvalid\b/g;
+
+/** The errors of text that the ledger cannot read, as `newLedgerErrors` lists them. */
+const UNREADABLE = /(?:^|; )(?:parse errors?|invalid (?:date|number|flag))\b/i;
+
+/**
  * What a refused write says it would break, or null when the error is anything
  * else. The server refuses a write that would add bean-check errors — a second
  * `open` for an account already open — as `VALIDATION_FAILED`, naming each new
@@ -22,6 +32,18 @@ function newLedgerErrorDetail(error: unknown): string | null {
     if (detail) return detail;
   }
   return null;
+}
+
+/**
+ * Whether the user may have a refused write made all the same, once they have
+ * read what it would break: the ledger cannot always tell a right entry from a
+ * wrong one (w31-routine/808, as w31-routine/807 on the dashboard). Not text
+ * that the ledger cannot read: saved, it would be no entry any more. Nor an
+ * imbalance, which has an answer of its own (`UNBALANCED`).
+ */
+export function mayBeMadeAnyway(error: unknown): boolean {
+  const detail = newLedgerErrorDetail(error);
+  return detail !== null && !UNREADABLE.test(detail);
 }
 
 /** The ` (file:line)` a refusal's message ends with. */
@@ -84,6 +106,8 @@ export type RefusalContext = {
    * transaction's: a pad has no Delete to point to (w23-routine/343).
    */
   emptyKey?: string;
+  /** What the screen asks the user to do anyway ({@link mayBeMadeAnyway}). */
+  anyway?: "save" | "delete";
 };
 
 /** How many lines past an entry a citation still reads as "near this entry". */
@@ -187,7 +211,9 @@ function headerQuotesUnbalanced(draft: string): boolean {
  * translator rather than importing it, so jest-lite can require this file.
  * An imbalance is said in the user's language with its residual, and cited in
  * the editor's lines like any other refusal: its message is the server's
- * English, citing the file's line (w23-routine/447).
+ * English, citing the file's line (w23-routine/447). It never tells the user
+ * to send `allowInvalid` (w31-routine/808): where the screen does not ask, Files
+ * takes what it is given.
  */
 export function describeLedgerRefusal(
   error: unknown,
@@ -202,8 +228,14 @@ export function describeLedgerRefusal(
     const detail = `${i18n.t("ledgerRefusalUnbalanced", { residual })}${cited}`;
     return i18n.t("ledgerWouldBreak", { detail });
   }
-  const raw = newLedgerErrorDetail(error);
-  if (!raw) return null;
+  const named = newLedgerErrorDetail(error);
+  if (!named) return null;
+  const raw = named.replace(
+    SEND_ANYWAY,
+    context.anyway && mayBeMadeAnyway(error)
+      ? `${context.anyway} this anyway`
+      : "make this change in Files",
+  );
   const detail = tidyRefusalDetail(raw, i18n, context.where, leadingBlank);
   const message = i18n.t("ledgerWouldBreak", { detail });
   if (

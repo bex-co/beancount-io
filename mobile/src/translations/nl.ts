@@ -483,6 +483,8 @@ export const nl: Translations = {
     "Vind je de eerdere boeking, corrigeer haar dan daar. Zo niet, sla dan over een minuut opnieuw op, of sla deze op als een andere boeking.",
   earlierSaveCheck: "Grootboek bekijken",
   earlierSaveAnother: "Opslaan als andere boeking",
+  saveAnywayHint: "Als de boeking zo klopt, kun je haar toch opslaan.",
+  saveAnyway: "Toch opslaan",
   ledgerDeleteOffline: "Je bent offline. Er is niets verwijderd.",
   ledgerDeleteUnconfirmed:
     "De server heeft het verwijderen niet bevestigd. Controleer het voordat je het opnieuw probeert.",
@@ -652,6 +654,8 @@ export const nl: Translations = {
   deleteFailed: "Verwijderen van transactie mislukt",
   deleteTransactionChanged:
     "Deze transactie is elders gewijzigd. Ga terug en open haar opnieuw om haar te verwijderen.",
+  deleteAnywayHint: "Als de transactie weg moet, kun je haar toch verwijderen.",
+  deleteAnyway: "Toch verwijderen",
   editSuccess: "Transactie opgeslagen",
   editFailed: "Opslaan van transactie mislukt",
   editTransactionEmpty:

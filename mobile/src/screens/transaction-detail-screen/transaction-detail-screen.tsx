@@ -646,40 +646,53 @@ const TransactionDetailImpl = ({
 
   const handleDelete = useCallback(() => {
     if (!canWrite || !sha256sum || deleteFlight.busy()) return;
+    const remove = () =>
+      void deleteFlight.run(() =>
+        deleteTransaction({
+          confirmWrite,
+          perform: () =>
+            writeSource(
+              { input: { entryHash, sha256sum }, ledgerId },
+              (variables) => deleteMutation({ variables }),
+            ),
+          // The server's reason is more useful than "delete failed".
+          describeFailure: (e) =>
+            ledgerWriteFailureMessage(e, i18n, { anyway: "delete" }, "delete"),
+          showRefusal: (title, message) => Alert.alert(title, message),
+          askAnyway: (title, message) =>
+            Alert.alert(title, `${message}\n\n${t("deleteAnywayHint")}`, [
+              { text: t("cancel"), style: "cancel" },
+              {
+                text: t("deleteAnyway"),
+                style: "destructive",
+                onPress: () => {
+                  writeSource.allowRefused();
+                  remove();
+                },
+              },
+            ]),
+          messages: {
+            loading: t("deleting"),
+            success: t("deleteSuccess"),
+            failure: t("deleteFailed"),
+            changed: t("deleteTransactionChanged"),
+          },
+          afterSuccess: () => invalidateLedgerData(client, "entries"),
+          // The entry moved on elsewhere: reload it, so a removed one
+          // shows its state and a changed one deletes on the fresh copy
+          // instead of failing the same way again (w21/250).
+          onStale: async () => {
+            void invalidateLedgerData(client, "entries");
+            await waitForReadBack(refetchContext());
+          },
+        }),
+      );
     Alert.alert(t("deleteTransactionTitle"), t("deleteTransactionMessage"), [
       { text: t("cancel"), style: "cancel" },
       {
         text: t("deleteTransaction"),
         style: "destructive",
-        onPress: () =>
-          void deleteFlight.run(() =>
-            deleteTransaction({
-              confirmWrite,
-              perform: () =>
-                writeSource(
-                  { input: { entryHash, sha256sum }, ledgerId },
-                  (variables) => deleteMutation({ variables }),
-                ),
-              // The server's reason is more useful than "delete failed".
-              describeFailure: (e) =>
-                ledgerWriteFailureMessage(e, i18n, undefined, "delete"),
-              showRefusal: (title, message) => Alert.alert(title, message),
-              messages: {
-                loading: t("deleting"),
-                success: t("deleteSuccess"),
-                failure: t("deleteFailed"),
-                changed: t("deleteTransactionChanged"),
-              },
-              afterSuccess: () => invalidateLedgerData(client, "entries"),
-              // The entry moved on elsewhere: reload it, so a removed one
-              // shows its state and a changed one deletes on the fresh copy
-              // instead of failing the same way again (w21/250).
-              onStale: async () => {
-                void invalidateLedgerData(client, "entries");
-                await waitForReadBack(refetchContext());
-              },
-            }),
-          ),
+        onPress: remove,
       },
     ]);
   }, [

@@ -496,6 +496,9 @@ export const de: Translations = {
     "Wenn Sie den früheren Eintrag finden, korrigieren Sie ihn dort. Wenn nicht, speichern Sie in einer Minute noch einmal oder speichern Sie diesen als weiteren Eintrag.",
   earlierSaveCheck: "Hauptbuch prüfen",
   earlierSaveAnother: "Als weiteren Eintrag speichern",
+  saveAnywayHint:
+    "Wenn der Eintrag so stimmt, können Sie ihn trotzdem speichern.",
+  saveAnyway: "Trotzdem speichern",
   ledgerDeleteOffline: "Sie sind offline. Es wurde nichts gelöscht.",
   ledgerDeleteUnconfirmed:
     "Der Server hat das Löschen nicht bestätigt. Prüfen Sie nach, bevor Sie es erneut versuchen.",
@@ -666,6 +669,9 @@ export const de: Translations = {
   deleteFailed: "Transaktion konnte nicht gelöscht werden",
   deleteTransactionChanged:
     "Diese Transaktion wurde an anderer Stelle geändert. Gehen Sie zurück und öffnen Sie sie erneut, um sie zu löschen.",
+  deleteAnywayHint:
+    "Wenn die Transaktion gelöscht werden soll, können Sie sie trotzdem löschen.",
+  deleteAnyway: "Trotzdem löschen",
   editSuccess: "Transaktion gespeichert",
   editFailed: "Transaktion konnte nicht gespeichert werden",
   editTransactionEmpty:

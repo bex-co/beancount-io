@@ -493,6 +493,9 @@ export const ca: Translations = {
     "Si trobeu l'entrada anterior, corregiu-la allà. Si no, torneu a desar d'aquí a un minut o deseu aquesta com una altra entrada.",
   earlierSaveCheck: "Comprova el llibre",
   earlierSaveAnother: "Desa com una altra entrada",
+  saveAnywayHint:
+    "Si l'entrada és correcta tal com és, la podeu desar igualment.",
+  saveAnyway: "Desa igualment",
   ledgerDeleteOffline: "No teniu connexió. No s'ha suprimit res.",
   ledgerDeleteUnconfirmed:
     "El servidor no ha confirmat la supressió. Comproveu-ho abans de tornar-ho a provar.",
@@ -662,6 +665,9 @@ export const ca: Translations = {
   deleteFailed: "No s'ha pogut eliminar la transacció",
   deleteTransactionChanged:
     "Aquesta transacció s'ha canviat en un altre lloc. Torneu enrere i obriu-la de nou per eliminar-la.",
+  deleteAnywayHint:
+    "Si la transacció s'ha d'eliminar, la podeu eliminar igualment.",
+  deleteAnyway: "Elimina igualment",
   editSuccess: "Transacció desada",
   editFailed: "No s'ha pogut desar la transacció",
   editTransactionEmpty:

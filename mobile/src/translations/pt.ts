@@ -489,6 +489,9 @@ export const pt: Translations = {
     "Se encontrar o lançamento anterior, corrija-o lá. Se não, salve novamente daqui a um minuto ou salve este como outro lançamento.",
   earlierSaveCheck: "Verificar o livro",
   earlierSaveAnother: "Salvar como outro lançamento",
+  saveAnywayHint:
+    "Se o lançamento estiver certo como está, você pode salvá-lo mesmo assim.",
+  saveAnyway: "Salvar mesmo assim",
   ledgerDeleteOffline: "Você está offline. Nada foi excluído.",
   ledgerDeleteUnconfirmed:
     "O servidor não confirmou a exclusão. Verifique antes de tentar novamente.",
@@ -658,6 +661,9 @@ export const pt: Translations = {
   deleteFailed: "Falha ao excluir a transação",
   deleteTransactionChanged:
     "Esta transação foi alterada noutro local. Volte atrás e abra-a novamente para a eliminar.",
+  deleteAnywayHint:
+    "Se a transação deve ser excluída, você pode excluí-la mesmo assim.",
+  deleteAnyway: "Excluir mesmo assim",
   editSuccess: "Transação salva",
   editFailed: "Falha ao salvar a transação",
   editTransactionEmpty:

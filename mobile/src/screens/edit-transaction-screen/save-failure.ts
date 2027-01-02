@@ -6,12 +6,16 @@ import { isEntryGone } from "../transaction-detail-screen/selectors/select-entry
 import {
   isLedgerWriteUnconfirmed,
   ledgerWriteFailureMessage,
+  mayBeMadeAnyway,
   type RefusalContext,
 } from "../../common/ledger-refusal";
 import type { LedgerWriteOutcome } from "../../common/ledger-write";
 
 export type SaveFailure =
-  { kind: "conflict" } | { kind: "rejected"; message: string | null };
+  | { kind: "conflict" }
+  | { kind: "rejected"; message: string | null }
+  /** The ledger would get an error, and the entry may be right all the same. */
+  | { kind: "refused"; message: string };
 
 /**
  * What Edit Transaction reports when a save is rejected. A stale checksum can
@@ -53,8 +57,16 @@ export function selectOutcomeFailure(
   if (isConflictFailure(outcome.error)) return { kind: "conflict" };
   // The app's own words for a refusal are never read again for "conflict":
   // they name accounts and amounts (w21/387).
-  const shown = ledgerWriteFailureMessage(outcome.error, i18n, context);
-  if (shown !== null) return { kind: "rejected", message: shown };
+  const shown = ledgerWriteFailureMessage(outcome.error, i18n, {
+    ...context,
+    anyway: "save",
+  });
+  if (shown !== null) {
+    return {
+      kind: mayBeMadeAnyway(outcome.error) ? "refused" : "rejected",
+      message: shown,
+    };
+  }
   return selectSaveFailure(outcome.message);
 }
 

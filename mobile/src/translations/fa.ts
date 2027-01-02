@@ -474,6 +474,9 @@ export const fa: Translations = {
     "اگر ورودی پیشین را پیدا کردید، آن را همان‌جا اصلاح کنید. اگر نه، یک دقیقهٔ دیگر دوباره ذخیره کنید یا این را به‌عنوان ورودی دیگری ذخیره کنید.",
   earlierSaveCheck: "بررسی دفتر",
   earlierSaveAnother: "ذخیره به‌عنوان ورودی دیگر",
+  saveAnywayHint:
+    "اگر ورودی به همین شکل درست است، می‌توانید در هر صورت آن را ذخیره کنید.",
+  saveAnyway: "ذخیره در هر صورت",
   ledgerDeleteOffline: "آفلاین هستید. چیزی حذف نشد.",
   ledgerDeleteUnconfirmed:
     "سرور حذف را تأیید نکرد. پیش از تلاش دوباره بررسی کنید.",
@@ -637,6 +640,9 @@ export const fa: Translations = {
   deleteFailed: "حذف تراکنش ناموفق بود",
   deleteTransactionChanged:
     "این تراکنش در جای دیگری تغییر کرده است. برگردید و آن را دوباره باز کنید تا حذفش کنید.",
+  deleteAnywayHint:
+    "اگر این تراکنش باید حذف شود، می‌توانید در هر صورت آن را حذف کنید.",
+  deleteAnyway: "حذف در هر صورت",
   editSuccess: "تراکنش ذخیره شد",
   editFailed: "ذخیرهٔ تراکنش ناموفق بود",
   editTransactionEmpty:

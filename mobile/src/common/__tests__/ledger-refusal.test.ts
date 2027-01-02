@@ -2,6 +2,7 @@ import {
   describeLedgerRefusal,
   ledgerOwnerLimit,
   ledgerWriteFailureMessage,
+  mayBeMadeAnyway,
   ownerLimitMessage,
 } from "../ledger-refusal";
 import { runLedgerWrite, type LedgerWriteDeps } from "../ledger-write";
@@ -70,6 +71,80 @@ describe("describeLedgerRefusal", () => {
       describeLedgerRefusal(new Error("Network request failed"), i18n),
     ).toBe(null);
     expect(describeLedgerRefusal(undefined, i18n)).toBe(null);
+  });
+});
+
+// The ledger words its advice for an API caller, and cannot always tell a right
+// entry from a wrong one (w31-routine/808). The texts are the services' own.
+describe("a refusal that the user may overrule", () => {
+  const SPOILS_A_BALANCE =
+    "That balance has to change too: delete it and the pad first, and add the balance above after this write. Or send this write with allowInvalid and do that next (main.bean:16)";
+  const TAKES_A_LOT =
+    "That entry has to change too: send this write with allowInvalid and correct that entry next, or delete that entry first and add it again after (main.bean:14)";
+  const NAMES_NO_LOT =
+    "Assets:Broker -4 QAACME @ 110 USD names no lot, and Assets:Broker holds QAACME at cost (main.bean:14)";
+
+  it("says to press what the screen offers, and never to send allowInvalid", () => {
+    const named = wouldBreak(`${TAKES_A_LOT}; ${SPOILS_A_BALANCE}`);
+    const says = (words: string) =>
+      `Would break: That entry has to change too: ${words} and correct that entry next, or delete that entry first and add it again after (main.bean:14); That balance has to change too: delete it and the pad first, and add the balance above after this write. Or ${words} and do that next (main.bean:16)`;
+    for (const [anyway, words] of [
+      ["save", "save this anyway"],
+      ["delete", "delete this anyway"],
+      // No question on this screen; Files takes what it is given.
+      [undefined, "make this change in Files"],
+    ] as const) {
+      expect(describeLedgerRefusal(named, i18n, { anyway })).toBe(says(words));
+      expect(ledgerWriteFailureMessage(named, i18n, { anyway })).toBe(
+        says(words),
+      );
+    }
+  });
+
+  it("is any that names an error the ledger would get", () => {
+    for (const named of [
+      SPOILS_A_BALANCE,
+      TAKES_A_LOT,
+      NAMES_NO_LOT,
+      `${NAMES_NO_LOT}; Transaction does not balance: residual -40.00 USD (main.bean:13)`,
+      "Balance failed for Assets:Cash: expected 49.75 USD, got 73.25 USD (main.bean:87)",
+      "Account Assets:Bank:Savings was never opened (main.bean:11)",
+      'Invalid account name "Bank:Checking": account must start with one of: Assets, Liabilities, Equity, Income, Expenses (main.bean:11)',
+      'Not enough units in Assets:Broker: requested 4, available 3; not enough to reduce (2024-06-03, "parse error") (main.bean:14)',
+    ]) {
+      expect(mayBeMadeAnyway(wouldBreak(named))).toBe(true);
+    }
+  });
+
+  // The service wrote each of these under `allowInvalid`, and read no entry there.
+  it("is not one of text that the ledger cannot read", () => {
+    for (const named of [
+      "parse error: unexpected input: invalid token 'usd' (main.bean:12)",
+      "parse errors in main.bean",
+      "invalid date: day 30 out of range for 2026-02 (main.bean:11)",
+      `${SPOILS_A_BALANCE}; parse error: unexpected input (main.bean:12)`,
+    ]) {
+      const refused = wouldBreak(named);
+      expect(mayBeMadeAnyway(refused)).toBe(false);
+      expect(
+        describeLedgerRefusal(refused, i18n, { anyway: "save" })?.includes(
+          "save this anyway",
+        ),
+      ).toBe(false);
+    }
+  });
+
+  it("is not an imbalance, nor any other failure", () => {
+    for (const error of [
+      refusal({ code: "UNBALANCED", residual: "0.45 USD" }),
+      refusal({ code: "VALIDATION_FAILED", field: "requestId" }),
+      refusal({ code: "CONFLICT" }),
+      refusal({ code: "NOT_FOUND" }),
+      new Error("Network request failed"),
+      undefined,
+    ]) {
+      expect(mayBeMadeAnyway(error)).toBe(false);
+    }
   });
 });
 
@@ -1056,7 +1131,9 @@ describe("ledgerWriteFailureMessage for a delete", () => {
         "screens",
         "transaction-detail-screen",
         "transaction-detail-screen.tsx",
-      ).includes('ledgerWriteFailureMessage(e,i18n,undefined,"delete")'),
+      ).includes(
+        'ledgerWriteFailureMessage(e,i18n,{anyway:"delete"},"delete")',
+      ),
     ).toBe(true);
     expect(
       read("screens", "ledger-file-browser-screen", "index.tsx").includes(

@@ -51,6 +51,8 @@ function harness(
     backs: 0,
     refreshed: 0,
     dialogs: [] as { title: string; message: string }[],
+    /** The dialogs that also offer to delete it anyway. */
+    asked: [] as { title: string; message: string }[],
     stale: [] as string[],
   };
   const run = deleteTransaction({
@@ -72,6 +74,7 @@ function harness(
     perform,
     describeFailure: (error) => ledgerWriteFailureMessage(error, i18n),
     showRefusal: (title, message) => record.dialogs.push({ title, message }),
+    askAnyway: (title, message) => record.asked.push({ title, message }),
     messages: {
       loading: "Deleting...",
       success: "Transaction deleted",
@@ -93,19 +96,21 @@ function harness(
 }
 
 describe("deleteTransaction", () => {
-  it("keeps the entry on screen and shows a refusal in a dialog", async () => {
+  it("keeps the entry on screen and asks about a refusal in a dialog", async () => {
     const { run, record } = harness(async () => {
       throw refused;
     });
 
     expect(await run).toBe(false);
-    expect(record.dialogs).toEqual([
+    expect(record.asked).toEqual([
       {
         title: "Failed to delete transaction",
         message: `This would add an error to your ledger: ${BALANCE_FAILED}`,
       },
     ]);
-    expect(record.toasts.includes("Transaction deleted")).toBe(false);
+    expect(record.dialogs).toEqual([]);
+    // No toast says it again behind the dialog.
+    expect(record.toasts).toEqual(["Deleting..."]);
     expect(record.backs).toBe(0);
     expect(record.refreshed).toBe(0);
   });
@@ -118,6 +123,7 @@ describe("deleteTransaction", () => {
 
     expect(await run).toBe(false);
     expect(record.dialogs[0]?.message).toBe("ledgerWriteUnconfirmed");
+    expect(record.asked).toEqual([]);
   });
 
   it("confirms, refreshes and returns on success with no dialog", async () => {
@@ -344,7 +350,8 @@ describe("a refused delete that names Shares", () => {
     );
     expect(await run).toBe(false);
     expect(record.stale).toEqual([]);
-    expect(record.dialogs).toEqual([
+    expect(record.dialogs).toEqual([]);
+    expect(record.asked).toEqual([
       {
         title: "Failed to delete transaction",
         message: `This would add an error to your ledger: ${detail}`,

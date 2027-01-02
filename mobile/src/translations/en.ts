@@ -475,6 +475,8 @@ export const en = {
     "If you find the earlier entry, correct it there. If not, save again in a minute, or save this as another entry.",
   earlierSaveCheck: "Check ledger",
   earlierSaveAnother: "Save as another entry",
+  saveAnywayHint: "If the entry is right as it is, you can save it anyway.",
+  saveAnyway: "Save anyway",
   ledgerDeleteOffline: "You're offline. Nothing was deleted.",
   ledgerDeleteUnconfirmed:
     "The server didn't confirm the delete. Check before trying again.",
@@ -669,6 +671,9 @@ export const en = {
   deleteFailed: "Failed to delete transaction",
   deleteTransactionChanged:
     "This transaction was changed elsewhere. Go back and open it again to delete it.",
+  deleteAnywayHint:
+    "If the transaction should be deleted, you can delete it anyway.",
+  deleteAnyway: "Delete anyway",
   editSuccess: "Transaction saved",
   editFailed: "Failed to save transaction",
   editTransactionEmpty:

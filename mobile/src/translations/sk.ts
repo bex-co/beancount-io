@@ -489,6 +489,9 @@ export const sk: Translations = {
     "Ak predchádzajúci záznam nájdete, opravte ho tam. Ak nie, uložte znova o minútu alebo uložte tento ako ďalší záznam.",
   earlierSaveCheck: "Skontrolovať knihu",
   earlierSaveAnother: "Uložiť ako ďalší záznam",
+  saveAnywayHint:
+    "Ak je záznam správny tak, ako je, môžete ho napriek tomu uložiť.",
+  saveAnyway: "Napriek tomu uložiť",
   ledgerDeleteOffline: "Ste offline. Nič sa neodstránilo.",
   ledgerDeleteUnconfirmed:
     "Server nepotvrdil odstránenie. Skontrolujte to skôr, než to skúsite znova.",
@@ -654,6 +657,9 @@ export const sk: Translations = {
   deleteFailed: "Transakciu sa nepodarilo odstrániť",
   deleteTransactionChanged:
     "Táto transakcia bola zmenená inde. Vráťte sa späť a otvorte ju znova, aby ste ju vymazali.",
+  deleteAnywayHint:
+    "Ak má byť transakcia odstránená, môžete ju napriek tomu odstrániť.",
+  deleteAnyway: "Napriek tomu odstrániť",
   editSuccess: "Transakcia uložená",
   editFailed: "Transakciu sa nepodarilo uložiť",
   editTransactionEmpty:

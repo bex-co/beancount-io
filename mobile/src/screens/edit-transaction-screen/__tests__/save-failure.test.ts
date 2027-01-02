@@ -64,8 +64,31 @@ describe("selectOutcomeFailure", () => {
         i18n,
       ),
     ).toEqual({
-      kind: "rejected",
+      kind: "refused",
       message: `This would add an error to your ledger: ${BALANCE_FAILED}`,
+    });
+  });
+
+  // w31-routine/808: saved, text that the ledger cannot read is no entry.
+  it("does not ask about text the ledger cannot read", () => {
+    const newLedgerErrors =
+      "parse error: unexpected input: invalid token 'usd' (main.bean:12)";
+    const error = Object.assign(new Error("Validation failed for entry"), {
+      graphQLErrors: [
+        {
+          message: "Validation failed",
+          extensions: { code: "VALIDATION_FAILED", newLedgerErrors },
+        },
+      ],
+    });
+    expect(
+      selectOutcomeFailure(
+        { ok: false, message: "Couldn't save", error },
+        i18n,
+      ),
+    ).toEqual({
+      kind: "rejected",
+      message: `This would add an error to your ledger: ${newLedgerErrors}`,
     });
   });
 

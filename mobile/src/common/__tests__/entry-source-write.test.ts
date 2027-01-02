@@ -8,7 +8,7 @@ import { createEntrySourceWrite } from "../entry-source-write";
  * always names the first one left, answered with the server's rules for a
  * `requestId`: it repeats the answer of a write that landed under the same id.
  */
-type Variables = { ledgerId: string; input: Record<string, string> };
+type Variables = { ledgerId: string; input: Record<string, any> };
 type Answer = "ok" | "lost" | "busy" | string;
 
 const refusal = (code: string, more: object = {}) =>
@@ -140,6 +140,92 @@ describe("a new delete or edit", () => {
       await write(remove, send);
       expect(new Set(state.ids).size).toBe(2);
     }
+  });
+});
+
+// w31-routine/808: the ledger refuses a write for an error it would add, and the
+// write may be right all the same.
+describe("a write that would add an error to the ledger", () => {
+  /** A ledger that refuses every write without `allowInvalid`, and what it got. */
+  function strict(newLedgerErrors = "Balance failed (main.bean:12)") {
+    const sent: Variables["input"][] = [];
+    const answers: Answer[] = [];
+    const landed = new Set<string>();
+    const send = async ({ input }: Variables) => {
+      sent.push(input);
+      if (!input.allowInvalid) {
+        throw refusal("VALIDATION_FAILED", { newLedgerErrors });
+      }
+      const answer = answers.shift() ?? "ok";
+      if (answer !== "ok" && answer !== "lost") throw refusal(answer);
+      landed.add(input.requestId);
+      if (answer === "lost") throw offline();
+      return "commit";
+    };
+    return { sent, answers, landed, send };
+  }
+  const flags = (sent: Variables["input"][]) =>
+    sent.map(({ allowInvalid = false }) => allowInvalid);
+
+  it("is made once the user says so, and only then", async () => {
+    for (const variables of [remove, edit("5.50")]) {
+      const { sent, send } = strict();
+      const write = createEntrySourceWrite(noWait);
+      await failure(write(variables, send));
+      await failure(write(variables, send));
+      write.allowRefused();
+      expect(await write(variables, send)).toBe("commit");
+      expect(flags(sent)).toEqual([false, false, true]);
+      const { requestId, allowInvalid, ...rest } = sent[2];
+      expect(rest).toEqual(variables.input);
+      // Another request than the refused one, which the server may hold.
+      expect(requestId === sent[1].requestId).toBe(false);
+    }
+  });
+
+  it("is checked again once it is another write, or was made", async () => {
+    const { sent, send } = strict();
+    const write = createEntrySourceWrite(noWait);
+    await failure(write(edit("5.50"), send));
+    write.allowRefused();
+    await failure(write(edit("6.00"), send));
+    await write(edit("5.50"), send);
+    await failure(write(edit("5.50"), send));
+    expect(flags(sent)).toEqual([false, false, true, false]);
+  });
+
+  it("is the same write again after its answer was lost", async () => {
+    const { sent, answers, landed, send } = strict();
+    const write = createEntrySourceWrite(noWait);
+    await failure(write(remove, send));
+    write.allowRefused();
+    answers.push("lost", "SERVICE_UNAVAILABLE");
+    await failure(write(remove, send));
+    await failure(write(remove, send));
+    expect(await write(remove, send)).toBe("commit");
+    expect(flags(sent)).toEqual([false, true, true, true]);
+    expect(landed.size).toBe(1);
+  });
+
+  it("is not made on the word given for another refusal", async () => {
+    const { sent, send } = strict();
+    const write = createEntrySourceWrite(noWait);
+    await failure(write(remove, send));
+    await failure(
+      write(remove, async () => {
+        throw offline();
+      }),
+    );
+    write.allowRefused();
+    await failure(write(remove, send));
+    expect(flags(sent)).toEqual([false, false]);
+
+    const unreadable = strict("parse error: unexpected input (main.bean:12)");
+    const again = createEntrySourceWrite(noWait);
+    await failure(again(edit("5,50"), unreadable.send));
+    again.allowRefused();
+    await failure(again(edit("5,50"), unreadable.send));
+    expect(flags(unreadable.sent)).toEqual([false, false]);
   });
 });
 

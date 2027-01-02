@@ -3,6 +3,7 @@ import type {
   LedgerWriteSpec,
 } from "../../common/ledger-write";
 import { isConflictFailure } from "../../common/ledger-conflict";
+import { mayBeMadeAnyway } from "../../common/ledger-refusal";
 import { isEntryGone } from "./selectors/select-entry-gone";
 
 export type DeleteTransactionDeps = {
@@ -14,6 +15,12 @@ export type DeleteTransactionDeps = {
   describeFailure: (error: unknown) => string | null;
   /** A dialog the user dismisses; a toast is gone before a refusal is read. */
   showRefusal: (title: string, message: string) => void;
+  /**
+   * The same dialog, asking whether to delete it anyway: the ledger would get
+   * the error it names, and the deletion may be right all the same
+   * (w31-routine/808).
+   */
+  askAnyway: (title: string, message: string) => void;
   /** `loading` is shown while the delete runs (w21/197). */
   messages: {
     loading?: string;
@@ -66,9 +73,10 @@ export async function deleteTransaction(
     afterSuccess: deps.afterSuccess,
     // An entry changed or removed elsewhere is explained by the screen's own
     // state or the dialog below; the generic toast over it read as the app
-    // breaking (w21/385).
+    // breaking (w21/385). The question below says what a toast would repeat.
     quietFailure: (error) =>
-      deps.onStale !== undefined && classifyStaleDelete(error) !== null,
+      mayBeMadeAnyway(error) ||
+      (deps.onStale !== undefined && classifyStaleDelete(error) !== null),
   });
   if (!outcome.ok && !outcome.signedOut) {
     const stale = classifyStaleDelete(outcome.error);
@@ -81,7 +89,10 @@ export async function deleteTransaction(
       }
       return false;
     }
-    deps.showRefusal(deps.messages.failure, outcome.message);
+    const show = mayBeMadeAnyway(outcome.error)
+      ? deps.askAnyway
+      : deps.showRefusal;
+    show(deps.messages.failure, outcome.message);
   }
   return outcome.ok;
 }

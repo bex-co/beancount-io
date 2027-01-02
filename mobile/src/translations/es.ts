@@ -489,6 +489,9 @@ export const es: Translations = {
     "Si encuentras la entrada anterior, corrígela allí. Si no, vuelve a guardar dentro de un minuto o guarda esta como otra entrada.",
   earlierSaveCheck: "Revisar el libro",
   earlierSaveAnother: "Guardar como otra entrada",
+  saveAnywayHint:
+    "Si la entrada es correcta tal como está, puedes guardarla de todos modos.",
+  saveAnyway: "Guardar de todos modos",
   ledgerDeleteOffline: "Estás sin conexión. No se eliminó nada.",
   ledgerDeleteUnconfirmed:
     "El servidor no confirmó la eliminación. Comprueba antes de volver a intentarlo.",
@@ -659,6 +662,9 @@ export const es: Translations = {
   deleteFailed: "Error al eliminar la transacción",
   deleteTransactionChanged:
     "Esta transacción se cambió en otro lugar. Vuelve atrás y ábrela de nuevo para eliminarla.",
+  deleteAnywayHint:
+    "Si la transacción debe eliminarse, puedes eliminarla de todos modos.",
+  deleteAnyway: "Eliminar de todos modos",
   editSuccess: "Transacción guardada",
   editFailed: "Error al guardar la transacción",
   editTransactionEmpty:

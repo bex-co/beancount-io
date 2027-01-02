@@ -1,5 +1,6 @@
 import { useRef } from "react";
 import { graphQLErrorCodes } from "./graphql-error-codes";
+import { mayBeMadeAnyway } from "./ledger-refusal";
 import { createRetrySafeWrite } from "./retry-safe-write";
 
 /**
@@ -23,22 +24,50 @@ export function isEntrySourceUnsettled(error: unknown): boolean {
 
 type EntrySourceVariables = { ledgerId: string; input: object };
 
-/** Sends deletes and edits, each as a {@link createRetrySafeWrite}. */
+/**
+ * Sends deletes and edits, each as a {@link createRetrySafeWrite}.
+ *
+ * `allowRefused` is the user's word that what the ledger last refused, for the
+ * errors it would add, is right all the same. The same delete or edit then goes
+ * out with `allowInvalid` until it is made, under one id of its own, so that a
+ * lost answer does not ask again. Anything else is checked as ever
+ * (w31-routine/808).
+ */
 export function createEntrySourceWrite(
   wait?: Parameters<typeof createRetrySafeWrite>[1],
 ) {
   const write = createRetrySafeWrite(isEntrySourceUnsettled, wait);
-  return <V extends EntrySourceVariables, T>(
+  let refused: string | null = null;
+  let allowed: string | null = null;
+  const writeSource = async <V extends EntrySourceVariables, T>(
     variables: V,
     send: (variables: V) => Promise<T>,
-  ): Promise<T> =>
-    write(variables, (requestId) =>
-      send(
-        requestId === undefined
-          ? variables
-          : { ...variables, input: { ...variables.input, requestId } },
-      ),
-    );
+  ): Promise<T> => {
+    const content = JSON.stringify(variables);
+    const sent =
+      content === allowed
+        ? { ...variables, input: { ...variables.input, allowInvalid: true } }
+        : variables;
+    try {
+      const result = await write(sent, (requestId) =>
+        send(
+          requestId === undefined
+            ? sent
+            : { ...sent, input: { ...sent.input, requestId } },
+        ),
+      );
+      allowed = null;
+      return result;
+    } catch (error) {
+      refused = mayBeMadeAnyway(error) ? content : null;
+      throw error;
+    }
+  };
+  return Object.assign(writeSource, {
+    allowRefused: () => {
+      allowed = refused;
+    },
+  });
 }
 
 /** {@link createEntrySourceWrite} for as long as the screen is mounted. */
