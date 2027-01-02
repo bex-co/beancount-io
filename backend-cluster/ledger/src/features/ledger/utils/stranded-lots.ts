@@ -14,6 +14,13 @@ import { notHad } from "./written-entries";
  * an update that does so (`stranded_by` in its `unheld_lots.py`), and so do the
  * edits, deletions and moves here.
  *
+ * An entry that is added with an earlier date does the same where it takes all
+ * that the account has left of the commodity (w31-routine/805). `bea` writes it
+ * with a warning, as a transfer that is recorded late is right and the sale can
+ * name the new account only after it. Here it is an error, which `allowInvalid`
+ * records: a write has nowhere to put a warning, and one that leaves the sale a
+ * part of its units was refused already, by booking.
+ *
  * The entry is not judged by how it reads, as one that a write brings is
  * (`unheld-lots.ts`): it took a lot before the write, and takes none after it.
  * So what the ledger had already is left alone.

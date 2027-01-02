@@ -19,7 +19,7 @@ export interface LedgerFiles {
   repoPaths?: readonly string[];
 }
 
-/** The ledger that an edit finds, and the lines there of what it replaces. */
+/** The ledger that a write finds, and the lines there of what an edit replaces. */
 export interface ReplacedEntries {
   ledger: LedgerFiles;
   lines: readonly ReplacedSourceRange[];

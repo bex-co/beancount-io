@@ -1,5 +1,6 @@
 import { withLotErrors } from "./unnamed-lots";
 import { withBalanceErrors } from "./statement-balances";
+import type { LedgerFiles } from "./written-entries";
 
 /**
  * `errors` of the ledger a write would leave, with those that bean-check does
@@ -10,3 +11,20 @@ import { withBalanceErrors } from "./statement-balances";
  */
 export const withEntryErrors: typeof withLotErrors = async (errors, ...write) =>
   withBalanceErrors(await withLotErrors(errors, ...write), ...write);
+
+/**
+ * The same for entries that are added to the ledger `found`, which replace none
+ * of its lines. The balances that they leave to their pad are not looked for
+ * (w31-routine/806).
+ */
+export const withAddedEntryErrors = async (
+  errors: Parameters<typeof withLotErrors>[0],
+  ledger: LedgerFiles,
+  written: Parameters<typeof withLotErrors>[2],
+  found: LedgerFiles,
+): ReturnType<typeof withLotErrors> =>
+  withBalanceErrors(
+    await withLotErrors(errors, ledger, written, { ledger: found, lines: [] }),
+    ledger,
+    written,
+  );

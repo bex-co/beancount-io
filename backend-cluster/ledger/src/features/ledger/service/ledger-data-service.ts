@@ -74,7 +74,8 @@ import {
   inTradingOrder,
   type AddedEntry,
 } from "@/features/ledger/utils/trading-order";
-import { withEntryErrors } from "@/features/ledger/utils/entry-errors";
+import { withAddedEntryErrors } from "@/features/ledger/utils/entry-errors";
+import type { LedgerFiles } from "@/features/ledger/utils/written-entries";
 import { decodeProjectedText } from "@/features/gitea/utils/gitea-file-content";
 import {
   toAttributesPublic,
@@ -433,8 +434,10 @@ export class LedgerDataService {
    * that takes in a lot they move and states no date, is one too, and so is a
    * sale whose gain no posting takes, or whose lot its account does not hold,
    * a lot dated after its entry, and a balance that only a pad makes hold on its
-   * closing day or without its sign ({@link withEntryErrors}); a file write,
-   * which gives none, is not judged by it.
+   * closing day or without its sign. And so is an entry that the ledger has and
+   * they take the lot from, as a sale below a transfer that is recorded late
+   * ({@link withAddedEntryErrors}). A file write, which gives no lines, is not
+   * judged by it.
    */
   async checkProjectedErrors(
     params: AtCommitParams & {
@@ -444,7 +447,7 @@ export class LedgerDataService {
       written?: readonly ReplacedSourceRange[];
     },
   ): Promise<BeancountErrorPublic[]> {
-    const { projected, entryPoint, repoPaths, managedPrices } =
+    const { projected, entryPoint, repoPaths, managedPrices, found } =
       await this.projectFileMap(params);
     // The engine throws on a missing entry point, which reached callers as an
     // outage; a projection that removes it is a ledger that will not load,
@@ -467,10 +470,11 @@ export class LedgerDataService {
       withManagedPriceCauses(snapshot.errors, managedPrices),
     );
     return params.written
-      ? withEntryErrors(
+      ? withAddedEntryErrors(
           errors,
           { files: projected, entryPoint, repoPaths },
           params.written,
+          found,
         )
       : errors;
   }
@@ -533,7 +537,8 @@ export class LedgerDataService {
   /**
    * The repository's file map with `overlays` applied (`null` deletes), the
    * paths of the tree the commit would leave (`repoPaths`), `addedFiles`
-   * included, and the status of its managed price includes.
+   * included, the status of its managed price includes, and the ledger as it was
+   * `found`.
    */
   private async projectFileMap(
     params: AtCommitParams & {
@@ -546,6 +551,7 @@ export class LedgerDataService {
     entryPoint: string;
     repoPaths: string[];
     managedPrices: ManagedPriceSource[];
+    found: LedgerFiles;
   }> {
     const { ledgerId, userId, overlays, enforceInputLimits = true } = params;
     // No file-count cap here: the commit accepts any number of files, so a
@@ -567,6 +573,7 @@ export class LedgerDataService {
         ledgerName,
         { ref: params.ref },
       );
+    const found = { files, entryPoint, repoPaths };
     // The committed files alone: the managed feeds are resolved again below,
     // over the includes the projection holds.
     const projected: Record<string, string> = Object.assign(
@@ -628,6 +635,7 @@ export class LedgerDataService {
         entryPoint,
         repoPaths: projectedPaths,
         managedPrices: [],
+        found,
       };
     }
     // A write that adds an include of a committed file the load never reached
@@ -652,6 +660,7 @@ export class LedgerDataService {
       entryPoint,
       repoPaths: projectedPaths,
       managedPrices,
+      found,
     };
   }
 

@@ -7,6 +7,7 @@ import { discoverDocuments } from "@/foundation/rustledger/document-discovery";
 import { reconcileDocumentErrors } from "@/foundation/rustledger/document-validation";
 import { reportUrlIncludes } from "@/foundation/rustledger/url-include-errors";
 import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
+import { bookedLedger } from "@/features/ledger/utils/__tests__/booked-ledger";
 
 jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
   loadCachedFileMapForRepo: jest.fn(),
@@ -567,6 +568,72 @@ describe("checkProjectedErrors", () => {
     });
     expect(error.code).toBeNull();
     expect(error.hint).toBeNull();
+  });
+
+  // w31-routine/805: a transfer that is recorded late takes the lot of a sale
+  // that the ledger has.
+  it("holds the entries a write adds against the ledger it finds", async () => {
+    const lot = "{100 USD, 2024-03-01}";
+    const entry = (date: string, name: string, ...postings: string[]) =>
+      `${[`${date} * "${name}"`, ...postings].join("\n  ")}\n`;
+    const main = [
+      entry(
+        "2024-03-01",
+        "buy",
+        "Assets:Broker 10 ACME {100 USD}",
+        "Assets:Cash -1000 USD",
+      ),
+      entry(
+        "2026-08-24",
+        "sell",
+        `Assets:Broker -10 ACME ${lot} @ 120 USD`,
+        "Assets:Cash 1200 USD",
+        "Income:Gains -200 USD",
+      ),
+    ].join("");
+    const late = entry(
+      "2025-05-05",
+      "transfer",
+      `Assets:Broker -10 ACME ${lot}`,
+      `Assets:Other 10 ACME ${lot}`,
+    );
+    committed({ "main.bean": main }, {});
+    parseMock.mockImplementation(
+      async (
+        files: Record<string, string>,
+        _entryPoint: string,
+        { includeSourceDetails }: { includeSourceDetails?: boolean },
+      ) => {
+        const { directives } = bookedLedger(
+          files["main.bean"]!,
+          includeSourceDetails === true,
+        );
+        directives.sort((a, b) => a.date.localeCompare(b.date));
+        return { directives, errors: [] };
+      },
+    );
+    const check = (written?: object[]) =>
+      service().checkProjectedErrors({
+        ledgerId: "alice/main",
+        userId: "user-1",
+        overlays: [{ path: "main.bean", content: b64(main + late) }],
+        ...(written && { written: written as never }),
+      });
+    const startLine = main.split("\n").length - 1;
+
+    expect(
+      await check([{ file: "main.bean", startLine, lineCount: 3 }]),
+    ).toEqual([
+      expect.objectContaining({
+        code: "UNHELD_LOT",
+        message: expect.stringContaining(
+          'takes the lot from under the entry of 2026-08-24 "sell"',
+        ),
+        source: { filename: "main.bean", lineno: 5 },
+      }),
+    ]);
+    // A file write and an import give no lines, and are not judged.
+    expect(await check()).toEqual([]);
   });
 
   it("refuses unsafe paths and oversized projections", async () => {

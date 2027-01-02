@@ -325,13 +325,15 @@ function blankReader(files: FileMap) {
  * gives units up closes a lot, or reads as a short ({@link unheldLots}).
  *
  * The entries not judged are left as they are, but for the postings
- * `stranded`, which are reported with what to send instead.
+ * `stranded`, which are reported with what to send instead. `isAdd` says that
+ * those judged are added, and replace none.
  */
 function readLots(
   { directives }: LedgerSnapshot,
   { files, entryPoint }: LedgerFiles,
   judged: (entry: Transaction) => boolean,
   stranded: ReadonlySet<PostingJson> = new Set(),
+  isAdd = false,
 ): Reading {
   const source = files[entryPoint];
   const lineOf = lineReader(files);
@@ -344,6 +346,8 @@ function readLots(
   const lost: Reading["lost"] = [];
   const lacks: Lack[] = [];
   const causes: Reading["causes"] = new Map();
+  /** What the entries that a write adds give up, by {@link keyOf}. */
+  const takenByAdd = new Set<string>();
   const explained = new Set<
     Correction["kind"] | "undated" | "untaken" | "unheld" | "late" | "stranded"
   >();
@@ -698,6 +702,7 @@ function readLots(
   ): UnheldCorrection[] =>
     correctionsOf(unheld, sent, around, {
       stranded: isStranded ? named(entry) : undefined,
+      isTakenByAdd: (leg) => takenByAdd.has(keyOf(leg)),
       statesDate: (leg) => statesDate(lineOf(entry, leg)),
       isTotal: (leg) =>
         postingAmounts(lineOf(entry, leg))?.price?.total === true,
@@ -815,6 +820,7 @@ function readLots(
     );
     const lack =
       !refused && given.length > 0 ? lackingOf(entry, isJudged) : undefined;
+    if (isJudged && isAdd) given.forEach((leg) => takenByAdd.add(keyOf(leg)));
     if (!isJudged && !isGeneratedDirective(entry)) {
       for (const leg of given) {
         const kind = lackOf(entry, leg, lack);
@@ -937,8 +943,8 @@ async function strandedIn(
  * one is mostly the gain it lacks. Where an entry finds no lot, its error names
  * the one that is the reason.
  *
- * `written` are the lines of the entries the write brings. Where entries are
- * replaced, deleted or moved, `replaced` is the ledger and the lines they had: a
+ * `written` are the lines of the entries the write brings. `replaced` is the
+ * ledger that it finds, and the lines there of the entries that it replaces: a
  * posting that had the same error there is not new, and one of another entry
  * that gave up a lot there and finds none now is an error as well.
  */
@@ -960,9 +966,16 @@ export async function withLotErrors(
   if (stranded.size > 0) {
     stranded = await strandedIn(snapshot, ledger, replaced, parsePlaced);
   }
-  const own = readLots(snapshot, ledger, startsIn(written), stranded);
+  const replaces = replaced !== undefined && replaced.lines.length > 0;
+  const own = readLots(
+    snapshot,
+    ledger,
+    startsIn(written),
+    stranded,
+    !replaces,
+  );
   let { found } = own;
-  if (found.length > 0 && replaced) {
+  if (found.length > 0 && replaces) {
     const was = await parsePlaced(replaced.ledger);
     const before = readLots(was, replaced.ledger, startsIn(replaced.lines));
     found = notHad(found, before.found);

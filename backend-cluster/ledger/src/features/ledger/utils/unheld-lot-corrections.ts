@@ -27,6 +27,11 @@ export interface Told {
 interface Reader {
   /** The entry, where a write took its lot and left it as it was. */
   stranded: string | undefined;
+  /**
+   * Whether that write adds an entry that gives up the units of a posting: it
+   * may be the same trade again.
+   */
+  isTakenByAdd: (leg: Leg) => boolean;
   /** Whether the cost of a posting names a date. */
   statesDate: (leg: Leg) => boolean;
   /** Whether the price of a posting is a total (`@@`). */
@@ -395,9 +400,14 @@ function correctionOf(
   const isMany = group.length > 1;
   const need = sumOf(group.map((one) => one.leg.units)).abs();
 
+  const isTakenByAdd = read.isTakenByAdd(leg);
+  const ifTwice = "If both record the same, leave the new one out";
+
   /** What became of the lot that a write took from the entry, and what to do. */
   const whereGone = (isFirst: boolean): string[] => {
-    const day = read.comesInOn(group[0]!);
+    // What an added entry takes is gone for good: a purchase below it covers
+    // the short, and is booked at the lot too.
+    const day = isTakenByAdd ? undefined : read.comesInOn(group[0]!);
     if (day === date) {
       return [
         `${giver} takes that lot in on the same day, but further down, and Beancount books a day in the order of its lines. Keep that entry below it`,
@@ -408,15 +418,23 @@ function correctionOf(
         ...whereFrom(),
         ...(day ? [`${giver} would take that lot in only on ${day}`] : []),
         ...(isFirst
-          ? ["Leave the lot as it was, or correct or delete that entry first"]
+          ? [
+              isTakenByAdd
+                ? `${ifTwice}. Otherwise correct or delete that entry first`
+                : "Leave the lot as it was, or correct or delete that entry first",
+            ]
           : []),
       ];
     }
+    const lead =
+      isTakenByAdd && isDone
+        ? `${ifTwice}. Otherwise`
+        : "That entry has to change too:";
     return [
       ...whereFrom(),
       ...(isFirst
         ? [
-            `That entry has to change too: send this write with allowInvalid and ${isDone ? "delete that entry next" : "correct that entry next, or delete that entry first and add it again after"}`,
+            `${lead} send this write with allowInvalid and ${isDone ? "delete that entry next" : "correct that entry next, or delete that entry first and add it again after"}`,
           ]
         : []),
     ];

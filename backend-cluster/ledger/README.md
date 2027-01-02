@@ -1481,6 +1481,14 @@ to equity is judged here, and so is one whose purchase comes to stand below it o
 its day, which stock books as a short that the purchase covers.
 `scripts/stranded-lots.ts` does what each message says on the engine.
 
+An entry that is added is held against them too (w31-routine/805): one with an
+earlier date can take all that a later sale was to give up. `bea add` writes it
+with a warning, as a transfer that is recorded late is right and the sale can name
+the new account only after it. Here it is the same error, so that it needs no
+field of its own on three surfaces, and `allowInvalid` records it. An entry that
+takes a part of those units was refused before, by booking. Imports do not ask for
+the check.
+
 It finds a lot dated after the entry that buys it as well, with the code
 `LATE_LOT` (w1/549, the hosted half of `bea`'s `late_lots`). A lot's date is
 the day its units were acquired, so one later than its entry cannot happen;

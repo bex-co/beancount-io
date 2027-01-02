@@ -9,9 +9,13 @@
  * says has to leave no account short, and so has deleting the sale first, with
  * which the write is taken as sent.
  *
+ * An entry that is added with an earlier date answers the same through the real
+ * data service, which checks an add (w31-routine/805).
+ *
  * Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
 import { deepStrictEqual, match, rejects } from "node:assert";
+import { LedgerDataService } from "@/features/ledger/service/ledger-data-service";
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { UNHELD_LOT_CODE } from "@/features/ledger/utils/unheld-lots";
 import { bookedCostPerUnit, parseLedgerFiles } from "@/foundation/rustledger";
@@ -51,6 +55,19 @@ const TAKEN: [name: string, written: string | undefined, told?: string][] = [
   ["deleted", undefined],
 ];
 
+/** Entries added with an earlier date, and the posting that the message gives the sale. */
+const ADDED: [name: string, added: string, told?: string][] = [
+  [
+    "a transfer that is recorded late",
+    entry("2025-05-05", "transfer", `Assets:Broker  -10 ACME ${LOT}`, `Assets:Broker2  10 ACME ${LOT}`),
+    `Assets:Broker2 -10 ACME ${LOT} @ 120 USD`,
+  ],
+  [
+    "a sale of the same units",
+    entry("2025-05-05", "sold", `Assets:Broker  -10 ACME ${LOT} @ 110 USD`, "Assets:Cash  1100 USD", "Income:Gains"),
+  ],
+];
+
 /** A ledger of `entries`, and the writes to them by their narration. */
 async function ledgerOf(...entries: string[]) {
   const files: Record<string, string> = {
@@ -59,6 +76,7 @@ async function ledgerOf(...entries: string[]) {
   };
   const { factory, commits } = committingRepo(files);
   const journal = new LedgerJournalService(factory as never, {} as never);
+  const data = new LedgerDataService(factory as never, {} as never);
   const params = { ledgerId: "synthetic/stranded-lots", userId: "usr_1" };
   const named = async (name: string) => {
     const { data } = await journal.getJournal({
@@ -93,6 +111,29 @@ async function ledgerOf(...entries: string[]) {
         entries: await all(names),
         toPath: "later.bean",
       }),
+    /** The errors with `added` at the end, which an import does not ask about. */
+    errorsWith: async (added: string, isImport = false) => {
+      const main = files["main.bean"]!;
+      return data.checkProjectedErrors({
+        ...params,
+        userId: undefined,
+        overlays: [
+          {
+            path: "main.bean",
+            content: Buffer.from(`${main}\n${added}\n`).toString("base64"),
+          },
+        ],
+        ...(!isImport && {
+          written: [
+            {
+              file: "main.bean",
+              startLine: main.split("\n").length,
+              lineCount: added.split("\n").length,
+            },
+          ],
+        }),
+      });
+    },
   };
 }
 
@@ -173,4 +214,45 @@ export async function verifyStrandedLots(): Promise<void> {
   await earlier.move("buy");
   deepStrictEqual(await wrongIn(earlier.files), []);
   console.log("✓ a write that takes the lot from under a sale names that sale (w31-routine/803)");
+  await verifyAdded();
+}
+
+async function verifyAdded(): Promise<void> {
+  for (const [name, added, told] of ADDED) {
+    const ledger = await ledgerOf(buy(), SALE);
+    const line = ledger.files["main.bean"]!.split(SALE)[0]!.split("\n").length + 1;
+    const errors = await ledger.errorsWith(added);
+    deepStrictEqual(
+      errors.map(({ code, source }) => [code, source?.lineno]),
+      [[UNHELD_LOT_CODE, line]],
+      `the error and its line: ${name}`,
+    );
+    const { message } = errors[0]!;
+    match(message, /takes the lot from under .* 2026-08-24 "sell"/);
+    deepStrictEqual(
+      [...message.matchAll(/`([^`]*)`/gu)].map(([, quoted]) => quoted),
+      told ? [told] : [],
+      `what to send: ${name}`,
+    );
+    deepStrictEqual(await ledger.errorsWith(added, true), [], `imported: ${name}`);
+    await ledger.remove("sell");
+    deepStrictEqual(await ledger.errorsWith(added), [], `sale first: ${name}`);
+
+    const recorded = await ledgerOf(buy(), SALE);
+    recorded.files["main.bean"] += `\n${added}\n`;
+    deepStrictEqual(await wrongIn(recorded.files), ["Assets:Broker ACME"], `bean-check: ${name}`);
+    if (!told) continue;
+    await recorded.write("sell", sell(told));
+    deepStrictEqual(await wrongIn(recorded.files), [], `as told: ${name}`);
+  }
+
+  // One that leaves the sale a part of its units was an error before, by booking.
+  const ledger = await ledgerOf(buy(), SALE);
+  const [, sold] = ADDED[1]!;
+  const part = await ledger.errorsWith(sold.replace("-10", "-5").replace("1100", "550"));
+  deepStrictEqual(part.map(({ code }) => code), ["E4002"]);
+  // And one that leaves it all of them is written.
+  const more = await ledgerOf(buy(), buy().replace('"buy"', '"more"'), SALE);
+  deepStrictEqual(await more.errorsWith(sold), []);
+  console.log("✓ so does an entry that is added with an earlier date (w31-routine/805)");
 }

@@ -1324,7 +1324,7 @@ export interface EntryAddBulkEntriesRequest {
   base?: string | null;
   /**
    * Checklots
-   * Count a posting that names no lot, or no cost for a purchase, while its account holds the commodity at cost as a new error (`UNNAMED_LOT`), one that takes in a lot its entry moves and states no date (`UNDATED_LOT`), a sale that leaves its gain in the cash posting with no amount (`UNTAKEN_GAIN`), one that gives up a lot its account does not hold (`UNHELD_LOT`), one that opens or adds to a lot dated after its entry (`LATE_LOT`), and a balance that only a pad makes hold, on its closing day (`CLOSING_DAY_BALANCE`) or without the sign of a debt (`UNSIGNED_BALANCE`), none of which bean-check reports. A balance that fails for the same reason says so in its `hint`. Left out by a caller whose rows cannot state a cost, such as a bank import.
+   * Count a posting that names no lot, or no cost for a purchase, while its account holds the commodity at cost as a new error (`UNNAMED_LOT`), one that takes in a lot its entry moves and states no date (`UNDATED_LOT`), a sale that leaves its gain in the cash posting with no amount (`UNTAKEN_GAIN`), one that gives up a lot its account does not hold, also in an entry of the ledger that the new ones take the lot from (`UNHELD_LOT`), one that opens or adds to a lot dated after its entry (`LATE_LOT`), and a balance that only a pad makes hold, on its closing day (`CLOSING_DAY_BALANCE`) or without the sign of a debt (`UNSIGNED_BALANCE`), none of which bean-check reports. A balance that fails for the same reason says so in its `hint`. Left out by a caller whose rows cannot state a cost, such as a bank import.
    */
   checkLots?: boolean | null;
 }
@@ -3808,7 +3808,7 @@ export interface LedgerCheckProjectedFilesOptions {
   files: ProjectedFileOverlay[];
   /**
    * Written
-   * Where the entries that the files add start. A posting of theirs that names no lot, or no cost for a purchase, while its account holds the commodity at cost is an error too (`UNNAMED_LOT`), and so are one that takes in a lot its entry moves and states no date (`UNDATED_LOT`), a sale that leaves its gain in the cash posting with no amount (`UNTAKEN_GAIN`), one that gives up a lot its account does not hold (`UNHELD_LOT`), one that opens or adds to a lot dated after its entry (`LATE_LOT`), and a balance that only a pad makes hold, on its closing day (`CLOSING_DAY_BALANCE`) or without the sign of a debt (`UNSIGNED_BALANCE`), none of which bean-check reports. A balance that fails for the same reason says so in its `hint`. Left out, as for a file write, no entry is judged.
+   * Where the entries that the files add start. A posting of theirs that names no lot, or no cost for a purchase, while its account holds the commodity at cost is an error too (`UNNAMED_LOT`), and so are one that takes in a lot its entry moves and states no date (`UNDATED_LOT`), a sale that leaves its gain in the cash posting with no amount (`UNTAKEN_GAIN`), one that gives up a lot its account does not hold, also in an entry of the ledger that the new ones take the lot from (`UNHELD_LOT`), one that opens or adds to a lot dated after its entry (`LATE_LOT`), and a balance that only a pad makes hold, on its closing day (`CLOSING_DAY_BALANCE`) or without the sign of a debt (`UNSIGNED_BALANCE`), none of which bean-check reports. A balance that fails for the same reason says so in its `hint`. Left out, as for a file write, no entry is judged.
    */
   written?: SourceLineLocation[] | null;
 }

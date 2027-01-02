@@ -1,5 +1,6 @@
 import { parseLedgerFiles } from "@/foundation/rustledger";
 import { markGeneratedDirective } from "@/foundation/rustledger/plugins/provenance";
+import { withAddedEntryErrors } from "../entry-errors";
 import { withLotErrors } from "../unnamed-lots";
 import { bookedLedger } from "./booked-ledger";
 
@@ -84,15 +85,28 @@ const errorsOf = (
   const after = entries.flatMap((one, at) =>
     at === index ? (written ?? []) : one,
   );
-  return withLotErrors(
-    [],
-    ledgerOf(after),
-    written === undefined ? [] : linesOf(after, index),
-    { ledger: ledgerOf(entries), lines: linesOf(entries, index) },
-  );
+  // A deletion names no lines, before or after.
+  const linesIn = (ledger: readonly string[]) =>
+    written === undefined ? [] : linesOf(ledger, index);
+  return withLotErrors([], ledgerOf(after), linesIn(after), {
+    ledger: ledgerOf(entries),
+    lines: linesIn(entries),
+  });
 };
 const messagesOf = async (...edit: Parameters<typeof errorsOf>) =>
   (await errorsOf(...edit)).map(({ message }) => message);
+/** The errors of `entries` once `added` stands below them. */
+const errorsWith = (entries: readonly string[], added: string) => {
+  const after = [...entries, added];
+  return withAddedEntryErrors(
+    [],
+    ledgerOf(after),
+    linesOf(after, entries.length),
+    ledgerOf(entries),
+  );
+};
+const messagesWith = async (...add: Parameters<typeof errorsWith>) =>
+  (await errorsWith(...add)).map(({ message }) => message);
 const toldBy = (message: string) =>
   [...message.matchAll(/`([^`]*)`/gu)].map(([, quoted]) => quoted);
 
@@ -165,9 +179,12 @@ describe("an entry whose lot a write takes", () => {
       );
     const books = [buy(), first(5), SALE];
     expect(await messagesOf(books, first(4), 1)).toEqual([]);
-    expect(await messagesOf(books, first(10), 1)).toEqual([
-      expect.stringContaining('the entry of 2026-08-24 "sell"'),
-    ]);
+    const [message, ...more] = await messagesOf(books, first(10), 1);
+    expect(more).toEqual([]);
+    expect(message).toContain('the entry of 2026-08-24 "sell"');
+    expect(message).toMatch(
+      /Leave the lot as it was, or correct or delete that entry first$/u,
+    );
   });
 
   it("is not the one below it that had none before", async () => {
@@ -200,7 +217,9 @@ describe("an entry whose lot a write takes", () => {
     );
     expect(toldBy(message!)).toEqual([]);
     expect(message).toContain("so that entry has nothing to move");
-    expect(message).toContain("and delete that entry next");
+    expect(message).toContain(
+      "That entry has to change too: send this write with allowInvalid and delete that entry next",
+    );
   });
 
   it("leaves no units where a transfer of it went", async () => {
@@ -304,5 +323,119 @@ describe("what a write leaves as it was", () => {
   it("is asked of the ledger before only where a lot is missing after", async () => {
     await errorsOf([buy(), SALE], buy());
     expect(parseLedgerFiles).toHaveBeenCalledTimes(1);
+  });
+});
+
+// w31-routine/805: an entry that is added with an earlier date does it too.
+describe("an entry that is added above a sale by its date", () => {
+  const sold = (units: number, date = "2025-05-05") =>
+    entry(
+      date,
+      "sold",
+      `Assets:Broker -${units} ACME ${LOT} @ 110 USD`,
+      `Assets:Cash ${units * 110} USD`,
+      "Income:Gains",
+    );
+
+  it("names the sale, and the posting for the account that has the lot", async () => {
+    expect(await errorsWith([buy(), SALE], MOVE)).toEqual([
+      {
+        code: "UNHELD_LOT",
+        severity: "error",
+        source: { filename: "main.bean", lineno: 8 },
+        message:
+          'This write takes the lot from under the entry of 2026-08-24 "sell": Assets:Broker -5 ACME {100 USD, 2024-03-01} @ 120 USD gives up what Assets:Broker would not hold then. Beancount would open a short of 5 ACME there instead. Assets:Other holds 10 ACME {100 USD, 2024-03-01}. To sell from there, send `Assets:Other -5 ACME {100 USD, 2024-03-01} @ 120 USD`. That entry has to change too: send this write with allowInvalid and correct that entry next, or delete that entry first and add it again after',
+      },
+    ]);
+  });
+
+  it("may be the same sale twice, where no account has the lot then", async () => {
+    expect(await messagesWith([buy(), SALE], sold(10))).toEqual([
+      'This write takes the lot from under the entry of 2026-08-24 "sell": Assets:Broker -5 ACME {100 USD, 2024-03-01} @ 120 USD gives up what Assets:Broker would not hold then. Beancount would open a short of 5 ACME there instead. If both record the same, leave the new one out. Otherwise correct or delete that entry first',
+    ]);
+  });
+
+  it("may be the same transfer twice, where the units are there already", async () => {
+    const [message, ...more] = await messagesWith(
+      [buy(), MOVE],
+      MOVE.replace("2025-05-05", "2025-04-04"),
+    );
+    expect(more).toEqual([]);
+    expect(message).toMatch(
+      /so that entry has nothing to move\. If both record the same, leave the new one out\. Otherwise send this write with allowInvalid and delete that entry next$/u,
+    );
+  });
+
+  it.each(["2026-08-24", "2026-09-01"])(
+    "is not told that a purchase of %s brings the lot, which covers the short",
+    async (date) => {
+      // Booking gives it the lot of the short that it covers.
+      const cover = buy(`Assets:Broker 10 ACME ${LOT}`, date);
+      expect(await messagesWith([buy(), SALE, cover], sold(10))).toEqual([
+        expect.stringMatching(
+          /there instead\. If both record the same, leave the new one out\. /u,
+        ),
+      ]);
+    },
+  );
+
+  it("says that a day changed its order, where the entry only moved the lines", async () => {
+    // A line above it in its own file puts a purchase below the sale in another.
+    const tea = entry(
+      "2025-05-05",
+      "tea",
+      "Assets:Cash -5 USD",
+      "Expenses:Food",
+    );
+    const daySale = SALE.replaceAll("2024-03-01", "2026-08-24");
+    const day = [buy(undefined, "2026-08-24"), daySale];
+    const after = [tea, ...day.toReversed()];
+    const [error, ...more] = await withAddedEntryErrors(
+      [],
+      ledgerOf(after),
+      linesOf(after, 0),
+      ledgerOf(day),
+    );
+    expect(more).toEqual([]);
+    expect(error?.message).toMatch(/Keep that entry below it$/u);
+  });
+
+  it.each([
+    ["leaves the sale its units", [buy(), SALE], sold(5)],
+    ["comes after the sale", [buy(), SALE], sold(5, "2026-09-01")],
+    ["brings units", [buy(), SALE], buy(undefined, "2024-02-01")],
+    [
+      "meets a sale that had no lot before",
+      [buy("Assets:Other 10 ACME {100 USD}"), SALE],
+      MOVE.replaceAll("Broker", "Away")
+        .replace("Assets:Other", "Assets:Broker")
+        .replace("Assets:Away", "Assets:Other")
+        .replace("2025-05-05", "2026-09-01"),
+    ],
+  ])("is written as before where it %s", async (_, entries, added) => {
+    expect(await messagesWith(entries, added)).toEqual([]);
+  });
+
+  it("is judged by its own postings as well, in the words for those", async () => {
+    const wrong = sold(5).replace("Assets:Broker", "Assets:Other");
+    const [message, ...more] = await messagesWith([buy(), SALE], wrong);
+    expect(more).toEqual([]);
+    expect(message).toContain("a lot that Assets:Other does not hold");
+    expect(message).not.toContain("leave the new one out");
+    // It names no date, so a later purchase at its cost may be the one.
+    const undated = wrong.replace(LOT, "{100 USD}");
+    const late = buy("Assets:Other 10 ACME {100 USD}", "2026-09-01");
+    expect(await messagesWith([buy(), SALE, late], undated)).toEqual([
+      expect.stringContaining("takes that lot in only on 2026-09-01"),
+    ]);
+  });
+
+  it("needs the ledger before it only where a lot is missing after", async () => {
+    const unnamed = sold(5).replace(` ${LOT}`, "");
+    expect(await messagesWith([buy(), SALE], unnamed)).toEqual([
+      expect.stringContaining("names no lot"),
+    ]);
+    // Twice with the entry: as its errors are found, and with its lines.
+    expect(parseLedgerFiles).toHaveBeenCalledTimes(2);
   });
 });

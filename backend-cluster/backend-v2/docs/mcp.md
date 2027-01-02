@@ -3925,9 +3925,17 @@ lot, and the posting to give it where another account has the lot. To change
 both, send the first write with `allowInvalid` and correct the other entry next,
 or delete the sale first and add it again after. `deleteEntrySources` takes both
 in one call. An entry that gave up nothing its account held before the write is
-not reported. `addLedgerEntries` and `appendLedgerText` are not checked for this:
-an entry that they add with an earlier date can still take the lot of a later
-sale.
+not reported.
+
+An entry that is added with an earlier date can do it as well: a transfer that
+is recorded late, or a sale of the units that a later one sells.
+`addLedgerEntries` and `appendLedgerText`, with their REST and GraphQL twins,
+refuse that with the same code and message (w31-routine/805). The transfer may be
+right, so record it with `allowInvalid` and correct the sale next, with the posting
+that the message gives: the sale can name the new account only once the lot is
+there. Where no account has the lot then, the message asks first whether both
+entries record the same trade. An entry that leaves every later sale its units is
+written as before, and bank and receipt imports are not checked.
 
 A lot's date is the day its units were acquired, so one dated after the entry
 that buys it — `{100 USD, 2026-06-01}` on a 2025-06-01 purchase, a mistyped
