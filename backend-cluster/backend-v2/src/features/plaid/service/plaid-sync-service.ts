@@ -43,11 +43,7 @@ import {
 } from "@/features/ledger/operations/routed-entry-files";
 import type { IPlaidClient } from "./plaid-client";
 import { readBankToken } from "../utils/read-bank-token";
-import type { TransactionToCategorize } from "@/features/llm/types";
-import {
-  mapToCategorizationFormat,
-  buildBeancountTransaction,
-} from "../utils/plaid-mapper";
+import { buildBeancountTransaction } from "../utils/plaid-mapper";
 import { stagedRowCurrency } from "../utils/bank-currency";
 import { importIdsInLedger } from "../utils/booked-entries";
 import { isoDay, lookalikesInLedger } from "../utils/lookalike-entries";
@@ -158,10 +154,6 @@ export interface IPlaidSyncService {
    * @throws BankStateUnknownError when Plaid does not say either
    */
   getBankError(item: PlaidItem): Promise<PlaidError | null>;
-  getUnsyncedTransactionsForCategorization(
-    identity: Identity,
-    accountId: string,
-  ): Promise<TransactionToCategorize[]>;
   submitTransactionsToLedger(
     identity: Identity,
     ledgerOwner: string,
@@ -981,46 +973,6 @@ export class PlaidSyncService implements IPlaidSyncService {
         earlier.plaidAccountId,
       );
     });
-  }
-
-  async getUnsyncedTransactionsForCategorization(
-    identity: Identity,
-    accountId: string,
-  ): Promise<TransactionToCategorize[]> {
-    assertBankId(accountId, "accountId"); // w23-routine/218, w1/189
-    const { userId } = identity;
-    const account = await this.models.plaidAccount.getById(this.db, accountId);
-    if (!account) {
-      throw new BadUserInputError("PlaidAccount not found");
-    }
-
-    const item = await this.models.plaidItem.getById(
-      this.db,
-      account.plaidItemId,
-    );
-    if (!item || item.userId !== userId) {
-      throw new BadUserInputError("Unauthorized access to PlaidAccount");
-    }
-    const ledgerId = await this.resolveLedgerId(item.ledgerRepoId);
-    await this.authorizeBankAction(
-      identity,
-      AUTHORIZATION_ACTIONS.BANK_TRANSACTION_CATEGORIES_SUGGEST,
-      ledgerId,
-      item.id,
-    );
-
-    const transactions =
-      await this.models.plaidTransaction.getUnsyncedByAccountId(
-        this.db,
-        accountId,
-      );
-
-    syncLogger.debug("Fetched unsynced transactions for categorization", {
-      count: transactions.length,
-      accountId,
-    });
-
-    return mapToCategorizationFormat(transactions);
   }
 
   async submitTransactionsToLedger(

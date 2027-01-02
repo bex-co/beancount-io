@@ -52,11 +52,6 @@ jest.mock("../../utils/encryption", () => ({
 
 // Mock plaid-mapper
 jest.mock("../../utils/plaid-mapper", () => ({
-  mapToCategorizationFormat: jest
-    .fn()
-    .mockImplementation((txs: Array<{ name: string }>) =>
-      txs.map((tx, i) => ({ rowIndex: i, description: tx.name })),
-    ),
   buildBeancountTransaction: jest.fn().mockReturnValue({
     date: "2024-01-15",
     narration: "Coffee Shop",
@@ -108,7 +103,6 @@ const mockPlaidAccountModel = {
 const mockPlaidTransactionModel = {
   getByTransactionId: jest.fn(),
   getByTransactionIds: jest.fn(),
-  getUnsyncedByAccountId: jest.fn(),
   create: jest.fn(),
   update: jest.fn(),
   delete: jest.fn(),
@@ -572,86 +566,6 @@ describe("PlaidSyncService", () => {
           "owner/ledger",
         ),
       ).rejects.toThrow(ForbiddenError);
-    });
-  });
-
-  describe("getUnsyncedTransactionsForCategorization", () => {
-    const userId = "user_test";
-    const accountId = "pacc_1";
-
-    const mockAccount = {
-      id: accountId,
-      plaidItemId: "pitm_test123",
-      accountId: "account-ext-1",
-    };
-    const mockItem = { id: "pitm_test123", userId };
-
-    it("should return mapped transactions", async () => {
-      mockPlaidAccountModel.getById.mockResolvedValue(mockAccount);
-      mockPlaidItemModel.getById.mockResolvedValue(mockItem);
-
-      const mockTransactions = [
-        {
-          id: "ptxn_1",
-          transactionId: "tx_1",
-          name: "Coffee Shop",
-          amount: "12.50",
-          date: new Date("2024-01-15"),
-        },
-      ];
-      mockPlaidTransactionModel.getUnsyncedByAccountId.mockResolvedValue(
-        mockTransactions,
-      );
-
-      const result = await service.getUnsyncedTransactionsForCategorization(
-        systemIdentity(userId),
-        accountId,
-      );
-
-      expect(result).toHaveLength(1);
-      expect(result[0]).toMatchObject({
-        rowIndex: 0,
-        description: "Coffee Shop",
-      });
-    });
-
-    it("should return empty array when no unsynced transactions", async () => {
-      mockPlaidAccountModel.getById.mockResolvedValue(mockAccount);
-      mockPlaidItemModel.getById.mockResolvedValue(mockItem);
-      mockPlaidTransactionModel.getUnsyncedByAccountId.mockResolvedValue([]);
-
-      const result = await service.getUnsyncedTransactionsForCategorization(
-        systemIdentity(userId),
-        accountId,
-      );
-
-      expect(result).toEqual([]);
-    });
-
-    it("should throw when account is not found", async () => {
-      mockPlaidAccountModel.getById.mockResolvedValue(null);
-
-      await expect(
-        service.getUnsyncedTransactionsForCategorization(
-          systemIdentity(userId),
-          accountId,
-        ),
-      ).rejects.toThrow("PlaidAccount not found");
-    });
-
-    it("should throw when user is unauthorized", async () => {
-      mockPlaidAccountModel.getById.mockResolvedValue(mockAccount);
-      mockPlaidItemModel.getById.mockResolvedValue({
-        ...mockItem,
-        userId: "other-user",
-      });
-
-      await expect(
-        service.getUnsyncedTransactionsForCategorization(
-          systemIdentity(userId),
-          accountId,
-        ),
-      ).rejects.toThrow("Unauthorized access to PlaidAccount");
     });
   });
 

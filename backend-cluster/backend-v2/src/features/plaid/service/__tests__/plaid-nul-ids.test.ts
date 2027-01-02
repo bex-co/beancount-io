@@ -111,11 +111,6 @@ const callsWith = (BAD: string) =>
       "itemId",
     ],
     [
-      "getUnsyncedTransactionsForCategorization",
-      () => sync.getUnsyncedTransactionsForCategorization(identity, BAD),
-      "accountId",
-    ],
-    [
       "deleteTransactions",
       () => sync.deleteTransactions(identity, LEDGER, ["ok", BAD]),
       "transactionIds",

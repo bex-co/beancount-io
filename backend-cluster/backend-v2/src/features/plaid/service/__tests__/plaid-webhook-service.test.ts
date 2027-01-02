@@ -61,7 +61,6 @@ function buildMockSyncService(): jest.Mocked<IPlaidSyncService> {
       errorCode: "ITEM_LOGIN_REQUIRED",
       errorMessage: "Login required",
     }),
-    getUnsyncedTransactionsForCategorization: jest.fn(),
     submitTransactionsToLedger: jest.fn(),
     deleteTransactions: jest.fn(),
   };
