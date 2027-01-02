@@ -100,6 +100,8 @@ CLEAN = {
     CLAWHUB_PATH: CLAWHUB,
     "scripts/skills/clawhub/package.json": json.dumps({"dependencies": {"clawhub": "0.23.3"}}),
     "scripts/skills/clawhub/package-lock.json": "{}",
+    ".mcp.json": json.dumps({"mcpServers": {"web": {"command": "npx", "args": ["-y", "@scope/tool@1.2.3", "--flag"]}}}),
+    ".codex/config.toml": '[mcp_servers.web]\ncommand = "npx"\nargs = [\n  "-y",\n  "@scope/tool@1.2.3",\n]\n',
     "docs/guide.md": "See [the doc](./other.md) and `.internal/qa-2026/` for scratch.\n",
     "docs/adrs/README.md": ADR_README,
     "docs/adrs/ADR001-cli-one.md": "# One\n\n- Status: Done\n- Status notes: shipped\n",
@@ -215,6 +217,16 @@ class RepoRulesTest(unittest.TestCase):
         self.assertWorkflowFails("npx eas-cli@16.32.0", "npx eas-cli@16", "eas-cli@16 floats")
         files = dict(CLEAN, **{"mobile/deploy.sh": 'EAS_CLI="eas-cli@latest"\n'})
         self.assertFails(rules.run(self.repo(files)), "mobile/deploy.sh: eas-cli@latest floats")
+
+    def test_floating_agent_tool_fails(self) -> None:
+        for path in (".mcp.json", ".codex/config.toml"):
+            for floating in ("@scope/tool@latest", "@scope/tool@1", "@scope/tool"):
+                with self.subTest(path=path, floating=floating):
+                    files = dict(CLEAN, **{path: CLEAN[path].replace("@scope/tool@1.2.3", floating)})
+                    self.assertFails(rules.run(self.repo(files)), f"{path}: server 'web' runs '{floating}', which floats")
+        remote = json.dumps({"mcpServers": {"api": {"type": "http", "url": "https://example.com/mcp"}}})
+        self.assertEqual(rules.run(self.repo(dict(CLEAN, **{".mcp.json": remote}))), [])
+        self.assertFails(rules.run(self.repo(dict(CLEAN, **{".mcp.json": "{"}))), ".mcp.json: cannot be read")
 
     def test_package_without_lockfile_fails(self) -> None:
         files = {k: v for k, v in CLEAN.items() if k != "backend-cluster/backend-v2/yarn.lock"}

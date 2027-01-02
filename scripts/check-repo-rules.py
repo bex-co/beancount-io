@@ -25,6 +25,8 @@ instruction. Run from anywhere: `python3 scripts/check-repo-rules.py`.
    yarn, npm, pnpm or bun install in a workflow, composite action or Dockerfile
    is frozen to it (`--frozen-lockfile`, `--immutable` or `npm ci`), global
    installs included. The only exceptions are the UNLOCKED_PACKAGES.
+8. Agent tools are fixed: an MCP server that .mcp.json or .codex/config.toml
+   starts from a package registry names an exact version.
 """
 
 from __future__ import annotations
@@ -35,6 +37,7 @@ import os
 import re
 import subprocess
 import sys
+import tomllib
 import unicodedata
 from collections import Counter
 from pathlib import Path
@@ -83,6 +86,10 @@ UNLOCKED_PACKAGES = (
     "backend-cluster/idl/beancount-ledger-cli",
     "backend-cluster/idl/gitea-cli",
 )
+# The MCP servers a checkout starts for an agent, by the key that lists them.
+AGENT_CONFIGS = {".mcp.json": "mcpServers", ".codex/config.toml": "mcp_servers"}
+PACKAGE_RUNNERS = ("npx", "pnpx", "bunx", "uvx")
+EXACT_PACKAGE = re.compile(r".(?:@|==)\d+\.\d+\.\d+(?:[-+.\w]*)$")
 DOCKERFILE = re.compile(r"(?:^|/)(?:Dockerfile(?:\.[^/]+)?|[^/]+\.[Dd]ockerfile)$")
 COMMAND_BREAK = re.compile(r"\n|&&|\|\||[;|]")
 # A package manager in command position: a line, a 'run:' value or a RUN
@@ -417,6 +424,27 @@ def check_locked_installs(root: Path, files: list[str], errors: list[str]) -> No
                 )
 
 
+def check_agent_tools(root: Path, files: list[str], errors: list[str]) -> None:
+    for path, key in AGENT_CONFIGS.items():
+        if path not in files:
+            continue
+        try:
+            text = (root / path).read_text(encoding="utf-8")
+            config = tomllib.loads(text) if path.endswith(".toml") else json.loads(text)
+        except (OSError, ValueError) as error:
+            errors.append(f"{path}: cannot be read ({error}), so its servers' versions are unchecked.")
+            continue
+        for name, server in config.get(key, {}).items():
+            if os.path.basename(server.get("command", "")) not in PACKAGE_RUNNERS:
+                continue
+            package = next((arg for arg in server.get("args", []) if not arg.startswith("-")), "")
+            if not EXACT_PACKAGE.search(package):
+                errors.append(
+                    f"{path}: server '{name}' runs '{package}', which floats: every session downloads and runs "
+                    "whatever was published last, with the developer's own access. Name an exact version (pkg@1.2.3)."
+                )
+
+
 def blank(match: re.Match[str]) -> str:
     """The match as spaces, so line numbers after it still hold."""
     return re.sub(r"[^\n]", " ", match.group(0))
@@ -529,6 +557,7 @@ CHECKS = (
     check_ci_inputs,
     check_heading_links,
     check_locked_installs,
+    check_agent_tools,
 )
 
 
@@ -546,7 +575,7 @@ def main() -> int:
         print(f"FAIL: {error}", file=sys.stderr)
     if errors:
         return 1
-    print("OK: package boundaries, GPL containment, scratch, ADR index, CI inputs, heading links, locked installs")
+    print("OK: package boundaries, GPL containment, scratch, ADR index, CI inputs, heading links, locked installs, agent tools")
     return 0
 
 
