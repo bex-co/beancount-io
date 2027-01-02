@@ -15,16 +15,17 @@ instruction. Run from anywhere: `python3 scripts/check-repo-rules.py`.
    `- Status:` line holding Draft, Proposed, Done or Rejected, and the README
    index lists every record with the same status (and its counts add up).
 5. CI inputs are fixed: actions are pinned to commit SHAs, every workflow
-   declares its default token permissions, a downloaded archive is verified
-   before it is unpacked, no job holding a write token runs npm code, and
-   eas-cli is called by exact version.
+   declares its default token permissions, a checkout leaves no token behind, a
+   downloaded archive is verified before it is unpacked, no job holding a write
+   token runs npm code, and eas-cli is called by exact version.
 6. Heading links resolve: a Markdown link to `#heading`, in the same file or
    another tracked one, names an anchor GitHub generates or an explicit `id`.
    The `.pm/` board is exempt: its closed items describe the tree of their day.
 7. Installs are locked: every package.json has a lockfile beside it, and every
    yarn, npm, pnpm or bun install in a workflow, composite action or Dockerfile
    is frozen to it (`--frozen-lockfile`, `--immutable` or `npm ci`), global
-   installs included. The only exceptions are the UNLOCKED_PACKAGES.
+   installs included. The only exceptions are the UNLOCKED_PACKAGES. No
+   .yarnrc.yml turns off Yarn's own limits on what an install may run or fetch.
 8. Agent tools are fixed: an MCP server that .mcp.json or .codex/config.toml
    starts from a package registry names an exact version.
 9. Nothing in a file is invisible: a character that draws nothing or reorders the
@@ -74,6 +75,9 @@ ADR_STATUSES = ("Draft", "Proposed", "Done", "Rejected")
 WORKFLOW = re.compile(r"^\.github/workflows/[^/]+\.ya?ml$")
 ACTION_REF = re.compile(r"\buses:\s*['\"]?([^\s'\"]+)")
 PINNED_REF = re.compile(r"@[0-9a-f]{40}$|^docker://.+@sha256:[0-9a-f]{64}$")
+CHECKOUT = re.compile(r"\buses:\s*['\"]?actions/checkout@")
+STEP = re.compile(r"^\s*- ", re.MULTILINE)
+NO_TOKEN_LEFT = re.compile(r"\bpersist-credentials:\s*['\"]?false\b")
 JOB_KEY = re.compile(r"^  ([\w-]+):[ \t]*$", re.MULTILINE)
 TOP_PERMISSIONS = re.compile(r"^permissions:(.*\n(?:[ \t]+.*\n)*)", re.MULTILINE)
 JOB_PERMISSIONS = re.compile(r"^    permissions:(.*\n(?: {5,}.*\n)*)", re.MULTILINE)
@@ -104,6 +108,12 @@ PACKAGE_MANAGER = re.compile(
     r"((?:npm|yarn|pnpm|bun)(?![\w.-]).*)"
 )
 FROZEN = ("--frozen-lockfile", "--immutable")
+# What a .yarnrc.yml must not say, with what Yarn 4 does when it says nothing.
+YARN_LOOSENED = (
+    (re.compile(r"^enableScripts:\s*['\"]?true\b.*", re.MULTILINE), "runs no dependency's install scripts"),
+    (re.compile(r"^npmMinimalAgeGate:\s*['\"]?0.*", re.MULTILINE), "waits a day before it takes a new release"),
+    (re.compile(r"^approvedGitRepositories:[^*\n]*(?:\n[\s-][^*\n]*)*\*.*", re.MULTILINE), "fetches from no Git repository"),
+)
 HIDDEN = (
     "[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f\\xad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f"
     "\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ue000-\\uf8ff\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb"
@@ -373,6 +383,14 @@ def check_ci_inputs(root: Path, files: list[str], errors: list[str]) -> None:
                         f"{path}: '{ref}' is not pinned. Use the full commit SHA with the version in a comment "
                         "(owner/action@<40-hex sha> # v1.2.3); Dependabot moves both together."
                     )
+            steps = [step.start() for step in STEP.finditer(text)] + [len(text)]
+            for start, end in zip(steps, steps[1:]):
+                if CHECKOUT.search(text, start, end) and not NO_TOKEN_LEFT.search(text, start, end):
+                    line = text.count("\n", 0, CHECKOUT.search(text, start, end).start()) + 1
+                    errors.append(
+                        f"{path}:{line}: this checkout leaves the job's token in .git/config, where any later step can "
+                        "read it. Add 'persist-credentials: false' under its 'with:'; a step that pushes brings its own."
+                    )
         if not is_workflow:
             continue
         top = TOP_PERMISSIONS.search(text)
@@ -424,6 +442,20 @@ def check_locked_installs(root: Path, files: list[str], errors: list[str]) -> No
             f"{path}: has no lockfile beside it, so every install resolves whatever versions are newest. "
             "Run the package's install and commit the lockfile it writes (yarn.lock for Yarn)."
         )
+    for path in files:
+        if os.path.basename(path) != ".yarnrc.yml":
+            continue
+        try:
+            text = re.sub(r"(?:^|(?<=\s))#.*", "", (root / path).read_text(encoding="utf-8"), flags=re.MULTILINE)
+        except OSError:
+            continue
+        for setting, default in YARN_LOOSENED:
+            if found := setting.search(text):
+                errors.append(
+                    f"{path}: '{' '.join(found.group(0).split())}' drops a supply-chain limit: by default Yarn {default}. "
+                    "Delete it, and allow the one package or repository that needs it instead (dependenciesMeta.<name>.built, "
+                    "npmPreapprovedPackages, or its exact URL)."
+                )
     for path in files:
         if not (WORKFLOW.match(path) or os.path.basename(path) in ("action.yml", "action.yaml") or DOCKERFILE.search(path)):
             continue

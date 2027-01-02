@@ -2,10 +2,11 @@ name: CI (repo rules)
 
 # Repo-wide rules from the root AGENTS.md, checked on every change: package
 # independence, GPL containment, no tracked or cited scratch, the ADR index, CI
-# inputs (pinned actions, token permissions, verified downloads), Markdown
-# links to headings, locked installs (a committed lockfile per package,
-# frozen installs in workflows and Dockerfiles), agent tools (MCP servers
-# started at an exact version), and characters a reviewer cannot see.
+# inputs (pinned actions, token permissions, checkouts that leave no token
+# behind, verified downloads), Markdown links to headings, locked installs (a
+# committed lockfile per package, frozen installs in workflows and Dockerfiles,
+# Yarn's own limits left on), agent tools (MCP servers started at an exact
+# version), and characters a reviewer cannot see.
 on:
   push:
     branches: [main]

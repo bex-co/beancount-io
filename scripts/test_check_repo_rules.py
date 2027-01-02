@@ -37,6 +37,8 @@ jobs:
     steps:
       # A comment may say uses: actions/checkout@v4, npx eas-cli@16 or yarn install.
       - uses: actions/checkout@{SHA} # v4.4.0
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@{SHA} # v7.2.0
         with:
           cache: yarn
@@ -95,6 +97,7 @@ CLEAN = {
     "backend-cluster/ledger/src/engine.ts": "import wasm from '@rustledger/wasm';\n",
     "backend-cluster/backend-v2/package.json": json.dumps({"dependencies": {"express": "5"}}),
     "backend-cluster/backend-v2/yarn.lock": "",
+    "dashboard/.yarnrc.yml": "# enableScripts: true\nenableStrictSsl: true\napprovedGitRepositories:\n  - https://github.com/a/b.git\nsupportedArchitectures:\n  os: ['*']\n",
     DOCKERFILE_PATH: DOCKERFILE,
     "backend-cluster/idl/gitea-cli/package.json": json.dumps({"dependencies": {"commander": "12"}}),
     CLAWHUB_PATH: CLAWHUB,
@@ -217,6 +220,23 @@ class RepoRulesTest(unittest.TestCase):
         self.assertWorkflowFails("npx eas-cli@16.32.0", "npx eas-cli@16", "eas-cli@16 floats")
         files = dict(CLEAN, **{"mobile/deploy.sh": 'EAS_CLI="eas-cli@latest"\n'})
         self.assertFails(rules.run(self.repo(files)), "mobile/deploy.sh: eas-cli@latest floats")
+
+    def test_checkout_that_keeps_its_token_fails(self) -> None:
+        kept = "leaves the job's token in .git/config"
+        self.assertWorkflowFails("          persist-credentials: false\n", "          fetch-depth: 0\n", f"{WORKFLOW_PATH}:12: this checkout {kept}")
+        self.assertWorkflowFails("persist-credentials: false", "persist-credentials: true", kept)
+        # The next step's setting is not this one's, and a name may come first.
+        named = f"- name: Code\n        uses: actions/checkout@{SHA}\n      - uses: actions/checkout@{SHA}"
+        self.assertWorkflowFails(f"- uses: actions/checkout@{SHA}", named, f"{WORKFLOW_PATH}:13: this checkout {kept}")
+
+    def test_loosened_yarn_settings_fail(self) -> None:
+        path = "dashboard/.yarnrc.yml"
+        for setting in ("enableScripts: true", "npmMinimalAgeGate: 0", "npmMinimalAgeGate: '0d'", 'approvedGitRepositories: ["**"]',
+                        'approvedGitRepositories:\n  - https://github.com/a/b.git\n  - "**"', "approvedGitRepositories:\n- 'https://*/**'"):
+            with self.subTest(setting=setting):
+                errors = rules.run(self.repo(dict(CLEAN, **{path: f"nodeLinker: node-modules\n{setting}\nhttpTimeout: 1\n"})))
+                self.assertFails(errors, f"{path}: '{' '.join(setting.split())}' drops a supply-chain limit")
+                self.assertEqual(len(errors), 1, errors)
 
     def test_floating_agent_tool_fails(self) -> None:
         for path in (".mcp.json", ".codex/config.toml"):
