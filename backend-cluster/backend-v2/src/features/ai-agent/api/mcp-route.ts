@@ -29,7 +29,9 @@ import type { McpRequestContext } from "./mcp-context";
 import { API_SCOPES, resolveIdentity } from "@/server/api/identity";
 import { setRouteRateLimitPolicy } from "@/server/api/rate-limit";
 import { requestOpId } from "@/server/api/rest-op-id";
+import { prefersGzip } from "@/server/middleware/compression-middleware";
 import { envelopeFromThrown, McpRequestFailure } from "./mcp-errors";
+import { gzipEventStream } from "./mcp-gzip";
 import { mcpRateLimitPolicy } from "./mcp-rate-policy";
 
 const mcpLogger = logger.child({ module: "mcp-handler" });
@@ -394,10 +396,16 @@ async function handleMcpRequest(
   try {
     await server.connect(transport);
     answerParamsFaults(transport, paramsRefusals);
+    ctx.vary("Accept-Encoding");
     ctx.respond = false;
+    const res = ctx.res as ServerResponse;
     // ctx.request.body requires koa-bodyparser (or equivalent) middleware
     // upstream; `body` is it, less any `params` or `_meta` `checkBody` refused.
-    await transport.handleRequest(ctx.req, ctx.res as ServerResponse, body);
+    await transport.handleRequest(
+      ctx.req,
+      prefersGzip(ctx) ? gzipEventStream(res) : res,
+      body,
+    );
   } catch (err) {
     mcpLogger.error("MCP request failed", {
       error: err instanceof Error ? err.message : String(err),

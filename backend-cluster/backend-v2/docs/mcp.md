@@ -518,6 +518,10 @@ subscription channel. Authenticated non-POST requests (`GET`, `DELETE`,
 This is compatible with the optional GET stream in the
 [Streamable HTTP specification](https://modelcontextprotocol.io/specification/2025-11-25/basic/transports).
 
+Send `Accept-Encoding: gzip`, as most HTTP libraries do, and the event stream is
+gzipped, each event flushed as it is written. A 1.3 MB file read is then about
+0.2 MB.
+
 `notifications/cancelled` is accepted and ignored, whether it arrives alone or
 in a batch with the request it names. A call runs to completion once the server
 has it, and its POST still gets its result, so a write the client cancels still

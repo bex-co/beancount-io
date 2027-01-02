@@ -16,6 +16,7 @@ import { readSelfHost } from "@/config/self-host";
 import { checkPlaceholderSecrets } from "@/config/placeholder-secrets";
 import { asyncContextMiddleware } from "./middleware/async-context-middleware";
 import { bodyParserMiddleware } from "./middleware/body-parser-middleware";
+import { compressionMiddleware } from "./middleware/compression-middleware";
 import { corsMiddleware } from "./middleware/cors-middleware";
 import { nosniffMiddleware } from "./middleware/nosniff-middleware";
 import { koaErrorListener } from "./koa-error-listener";
@@ -68,6 +69,8 @@ export async function startServer(): Promise<void> {
   trustProxyHops(app, config.server.trustedProxyHops);
   // First, so a body the parser refuses is covered too.
   app.use(nosniffMiddleware);
+  // Around everything that sets a body.
+  app.use(compressionMiddleware(config));
   app.use(bodyParserMiddleware());
 
   // Add async context middleware (must be early in the chain)
