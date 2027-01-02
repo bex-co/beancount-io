@@ -6,7 +6,11 @@ import * as path from "path";
 const runner = path.join(process.cwd(), "scripts/jest-lite-runner.js");
 
 /** Runs the test runner over one file, in a project of its own. */
-function runFile(source: string, env: Record<string, string> = {}) {
+function runFile(
+  source: string,
+  env: Record<string, string> = {},
+  args: string[] = [],
+) {
   const project = fs.mkdtempSync(path.join(os.tmpdir(), "jest-lite-"));
   try {
     fs.mkdirSync(path.join(project, "src"));
@@ -15,7 +19,7 @@ function runFile(source: string, env: Record<string, string> = {}) {
     // This test runs in a worker; the runner it starts must not be one.
     delete childEnv.JEST_LITE_WORKER;
     delete childEnv.JEST_LITE_TARGET;
-    const result = spawnSync(process.execPath, [runner], {
+    const result = spawnSync(process.execPath, [runner, ...args], {
       cwd: project,
       env: childEnv,
       encoding: "utf8",
@@ -100,5 +104,27 @@ describe("the test runner", () => {
     `);
     expectOutput(output, "✗ src/sample.test.ts stopped before");
     expect(status).toBe(1);
+  });
+
+  it("runs the directories and files it is given, each test file once", () => {
+    for (const args of [
+      ["src"],
+      ["src/sample.test.ts"],
+      ["src", "./src/sample.test.ts"],
+    ]) {
+      const { status, output } = runFile(`it("one", () => {});`, {}, args);
+      expectOutput(output, "Test Summary: 1 passed\n");
+      expect(status).toBe(0);
+    }
+  });
+
+  it("fails when a path it is given names no test", () => {
+    for (const wrong of ["src/smaple.test.ts", "scr", "src/sample"]) {
+      for (const args of [[wrong], ["src", wrong]]) {
+        const { status, output } = runFile(`it("one", () => {});`, {}, args);
+        expectOutput(output, `No test files found in ${wrong}.`);
+        expect(status).toBe(1);
+      }
+    }
   });
 });

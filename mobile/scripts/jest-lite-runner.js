@@ -41,9 +41,16 @@ async function orchestrate() {
   const searchRoots = cliRoots.length > 0 ? cliRoots : defaultRoots;
   const collectedFiles = collectAllTestFiles(searchRoots, projectRoot);
 
-  if (collectedFiles.length === 0) {
-    console.log("No test files found.");
-    return;
+  // A path that names no test is a mistake, never a run that passed.
+  const empty = cliRoots.filter(
+    (root) => collectAllTestFiles([root], projectRoot).length === 0,
+  );
+  if (empty.length > 0 || collectedFiles.length === 0) {
+    console.error(
+      `No test files found in ${(empty.length > 0 ? empty : searchRoots).join(", ")}. ` +
+        `Name a directory or a file ending in ${testFilePatterns.join(", ")}, relative to ${projectRoot}.`,
+    );
+    process.exit(1);
   }
 
   const maxWorkers = determineMaxWorkers(collectedFiles.length);
@@ -217,11 +224,19 @@ function collectAllTestFiles(searchRoots, projectRoot) {
   const files = [];
   for (const root of searchRoots) {
     const absoluteRoot = path.resolve(projectRoot, root);
-    if (fs.existsSync(absoluteRoot)) {
+    const stats = fs.statSync(absoluteRoot, { throwIfNoEntry: false });
+    if (stats?.isDirectory()) {
       collectTestFilesRecursively(absoluteRoot, files);
+    } else if (stats?.isFile() && isTestFile(absoluteRoot)) {
+      files.push(absoluteRoot);
     }
   }
-  return files;
+  // Paths may overlap; each file runs once.
+  return [...new Set(files)];
+}
+
+function isTestFile(file) {
+  return testFilePatterns.some((pattern) => file.endsWith(pattern));
 }
 
 function collectTestFilesRecursively(directory, accumulator) {
@@ -243,7 +258,7 @@ function collectTestFilesRecursively(directory, accumulator) {
       continue;
     }
 
-    if (testFilePatterns.some((pattern) => entry.name.endsWith(pattern))) {
+    if (isTestFile(entry.name)) {
       accumulator.push(absolutePath);
     }
   }
