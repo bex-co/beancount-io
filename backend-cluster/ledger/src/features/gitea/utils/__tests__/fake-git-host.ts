@@ -118,7 +118,12 @@ export function fakeGitHost(files: Record<string, string>) {
             sha: ref,
             truncated: false,
             tree: [...commits.find(({ sha }) => sha === ref)!.files].map(
-              ([path, text]) => ({ path, type: "blob", sha: blob(text) }),
+              ([path, text]) => ({
+                path,
+                type: "blob",
+                sha: blob(text),
+                size: Buffer.byteLength(text),
+              }),
             ),
           },
         }),

@@ -1103,6 +1103,40 @@ describe("source scan follows include order, not alphabetical (#2)", () => {
   });
 });
 
+describe("files named like a member of every object", () => {
+  const NAMES = ["__proto__", "constructor", "toString", "valueOf"];
+  // As a file map reaches a worker: an ordinary object with its own keys.
+  const fileMap = (files: [string, string][]): FileMap =>
+    Object.fromEntries(files);
+
+  it.each(NAMES)("loads %s where the ledger has it, and only there", (name) => {
+    const main = `include "${name}"\n`;
+    const missing = fileMap([["main.bean", main]]);
+    expect(loadedFiles(missing, "main.bean")).toEqual(["main.bean"]);
+    expect(stockLoadOrder(missing, "main.bean")).toEqual(["main.bean"]);
+
+    const present = fileMap([
+      ["main.bean", main],
+      [name, "; kept\n"],
+    ]);
+    expect(loadedFiles(present, "main.bean")).toEqual(["main.bean", name]);
+    expect(stockLoadOrder(present, "main.bean")).toEqual(["main.bean", name]);
+  });
+
+  it.each(NAMES)("marks the entries of %s", (name) => {
+    const probe = buildSourceDetailsProbe(
+      fileMap([
+        ["main.bean", `include "${name}"\n`],
+        [name, "2026-08-29 open Assets:Cash USD\n"],
+      ]),
+    );
+    expect(Object.entries(probe.files)).toEqual([
+      ["main.bean", `include "${name}"\n`],
+      [name, `2026-08-29 open Assets:Cash USD\n  ${probe.markerKey}: 0\n`],
+    ]);
+  });
+});
+
 describe("a managed price include is loaded where the overlay wrote it (w5/1477)", () => {
   // The managed-price overlay writes a validated feed under the include's
   // resolved key, and the engine loads it there, between main.bean's other

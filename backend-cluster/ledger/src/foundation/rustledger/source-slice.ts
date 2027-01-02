@@ -803,7 +803,7 @@ export function buildSourceDetailsProbe(
   }
 
   const detailsByMarker = new Map<string, EntrySourceDetails>();
-  const annotated: FileMap = {};
+  const annotated = Object.create(null) as FileMap;
   let nextMarker = 0;
 
   Object.entries(parseFiles).forEach(([file, source]) => {
@@ -1040,7 +1040,7 @@ export function loadedFiles(files: FileMap, entryPoint: string): string[] {
   const visited = new Set<string>();
   const walk = new LoadWalk(files, entryPoint);
   const visit = (file: string): void => {
-    if (visited.has(file) || files[file] === undefined) return;
+    if (visited.has(file) || !Object.hasOwn(files, file)) return;
     visited.add(file);
     order.push(file);
     includedBy(file, files, walk).forEach(visit);
@@ -1062,7 +1062,7 @@ export function stockLoadOrder(files: FileMap, entryPoint: string): string[] {
   const walk = new LoadWalk(files, entryPoint);
   for (let next = 0; next < order.length; next += 1) {
     for (const file of includedBy(order[next], files, walk)) {
-      if (seen.has(file) || files[file] === undefined) continue;
+      if (seen.has(file) || !Object.hasOwn(files, file)) continue;
       seen.add(file);
       order.push(file);
     }

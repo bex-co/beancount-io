@@ -405,7 +405,7 @@ async function projectFiles(
   files: FileMap,
   transforms: ReadonlyMap<string, LedgerFileTransform>,
 ): Promise<FileMap> {
-  const projected: FileMap = { ...files };
+  const projected = Object.assign(Object.create(null), files) as FileMap;
   for (const [path, transform] of transforms) {
     projected[path] = await transform(files[path] ?? null);
   }

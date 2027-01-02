@@ -97,6 +97,25 @@ describe("checkProjectedErrors", () => {
     expect(parseMock.mock.calls[0]?.[1]).toBe("main.bean");
   });
 
+  it.each(["__proto__", "constructor"])(
+    "projects a new file named %s",
+    async (path) => {
+      const main = `${MAIN}include "${path}"\n`;
+      await service().checkProjectedErrors({
+        ledgerId: "alice/main",
+        userId: "user-1",
+        overlays: [
+          { path: "main.bean", content: b64(main) },
+          { path, content: b64("; new\n") },
+        ],
+      });
+      expect(Object.entries(parseMock.mock.calls[0]?.[0])).toEqual([
+        ["main.bean", main],
+        [path, "; new\n"],
+      ]);
+    },
+  );
+
   it("projects a deletion by dropping the path", async () => {
     loadMock.mockResolvedValue({
       files: {
@@ -685,6 +704,19 @@ describe("checkLedgerFiles", () => {
         message: "Duplicate open",
         source: { filename: "main.bean", lineno: 4 },
       }),
+    ]);
+  });
+
+  it("parses a file named __proto__ with the rest", async () => {
+    await service().checkLedgerFiles({
+      files: [
+        { path: "main.bean", content: b64(MAIN) },
+        { path: "__proto__", content: b64("; new\n") },
+      ],
+    });
+    expect(Object.entries(parseMock.mock.calls[0]?.[0])).toEqual([
+      ["main.bean", MAIN],
+      ["__proto__", "; new\n"],
     ]);
   });
 

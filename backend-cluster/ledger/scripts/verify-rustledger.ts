@@ -120,6 +120,7 @@ import { verifyProjectedDocuments } from "./projected-documents";
 import { verifyDiscoveredDocumentContext } from "./discovered-document-context";
 import { verifyPluginEntryContext } from "./plugin-entry-context";
 import { verifyIncludeDepth } from "./include-depth";
+import { verifyObjectMemberFileNames } from "./object-member-file-names";
 import { verifyByteOrderMark } from "./byte-order-mark";
 import { verifySlashDatedEntries } from "./slash-dated-entries";
 import { verifyServedCrlfSource } from "./served-crlf-source";
@@ -9682,6 +9683,7 @@ const CHECKS: Check[] = [
   verifyTrailingCommentSeparators,
   verifyPostingComments,
   verifyIncludeDepth,
+  verifyObjectMemberFileNames,
   verifyByteOrderMark,
   verifyProjectedDocuments,
   verifyKnownLotErrors,

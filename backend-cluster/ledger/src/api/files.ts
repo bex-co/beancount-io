@@ -589,7 +589,7 @@ export function setFilesHandler(router: Router): void {
       const { owner, repo_name: repoName } = ctx.params;
       const body = (ctx.request.body ?? {}) as ChangeFilesBody;
       const operations = body.files ?? [];
-      const fileChanges: Record<string, string | null> = {};
+      const fileChanges: Record<string, string | null> = Object.create(null);
       operations.forEach((op, index) => {
         assertSafeRepoPath(op.path, `files[${index}].path`);
         if (op.operation === "create")

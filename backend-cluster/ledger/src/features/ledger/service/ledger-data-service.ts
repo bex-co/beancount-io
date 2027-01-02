@@ -569,7 +569,10 @@ export class LedgerDataService {
       );
     // The committed files alone: the managed feeds are resolved again below,
     // over the includes the projection holds.
-    const projected: Record<string, string> = { ...files };
+    const projected: Record<string, string> = Object.assign(
+      Object.create(null),
+      files,
+    );
     for (const path of managedPricePaths) delete projected[path];
     const written = new Set<string>();
     const deleted = new Set<string>();
@@ -661,7 +664,7 @@ export class LedgerDataService {
         `at most ${MAX_PROJECTED_FILES} files may be checked at once`,
       );
     }
-    const fileMap: Record<string, string> = {};
+    const fileMap: Record<string, string> = Object.create(null);
     let totalBytes = 0;
     files.forEach((file, index) => {
       if (
