@@ -6,7 +6,8 @@ import {
 } from "@/foundation/rustledger/plugins/provenance";
 
 const HEADER = /^(\d{4}-\d{2}-\d{2}) \* "(.*)"$/;
-const OPEN = /^(\d{4}-\d{2}-\d{2}) open (\S+)(?: "(\w+)")?$/;
+const OPEN =
+  /^(\d{4}-\d{2}-\d{2}) open (\S+)(?: ([A-Z]+(?:,[A-Z]+)*))?(?: "(\w+)")?$/;
 const PAD = /^(\d{4}-\d{2}-\d{2}) pad (\S+) (\S+)$/;
 const BALANCE = /^(\d{4}-\d{2}-\d{2}) balance (\S+) +(\S+)(?: ~ (\S+))? (\S+)$/;
 const POSTING =
@@ -95,12 +96,12 @@ export function bookedLedger(
     const balance = BALANCE.exec(line);
     let directive: DirectiveJson;
     if (open) {
-      const [, date, account, booking] = open;
+      const [, date, account, currencies, booking] = open;
       directive = {
         type: "open",
         date: date!,
         account: account!,
-        currencies: [],
+        currencies: currencies?.split(",") ?? [],
         ...(booking && { booking }),
       } as DirectiveJson;
     } else if (header) {

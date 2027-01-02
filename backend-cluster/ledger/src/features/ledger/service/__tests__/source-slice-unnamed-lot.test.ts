@@ -190,7 +190,7 @@ it("refuses an edit that leaves the gain of a sale to no posting", async () => {
   expect(commitMock).not.toHaveBeenCalled();
 });
 
-// w31-routine/801: the lot stays where it is, and a short opens at the other.
+// w31-routine/809: the amount with the fewest decimals rounds the open one.
 it("refuses an edit that leaves a posting with no amount cents off", async () => {
   const rounded = `${BUY.replace("-1000 USD", "-1000.25 USD")}\n  Expenses:Fees 2.5 USD\n  Assets:Bank`;
   await expect(edit(BUY, rounded)).rejects.toMatchObject({
@@ -202,6 +202,22 @@ it("refuses an edit that leaves a posting with no amount cents off", async () =>
   expect(commitMock).not.toHaveBeenCalled();
 });
 
+// w31-routine/810: the card pays the weight, and the account gets the units.
+it("refuses an edit that prices an amount in its own currency", async () => {
+  const priced = BUY.replace(
+    "-1000 USD",
+    "-900 USD\n  Assets:Bank -100.00 USD @ 1 USD",
+  );
+  await expect(edit(BUY, priced)).rejects.toMatchObject({
+    constructor: NewLedgerErrorsError,
+    message: expect.stringMatching(
+      /with no price: `Assets:Bank -100\.00 USD`.*\(main\.bean:4\)$/,
+    ),
+  });
+  expect(commitMock).not.toHaveBeenCalled();
+});
+
+// w31-routine/801: the lot stays where it is, and a short opens at the other.
 it("refuses an edit that sells a lot from an account that does not hold it", async () => {
   const elsewhere = SALE.replace("Assets:Broker", "Assets:Other");
   await expect(edit(SALE, elsewhere)).rejects.toMatchObject({

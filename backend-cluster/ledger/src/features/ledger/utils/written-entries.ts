@@ -6,6 +6,8 @@ import {
   type LedgerSnapshot,
   type ReplacedSourceRange,
 } from "@/foundation/rustledger";
+import type { PostingAmounts } from "@/foundation/rustledger/posting-syntax-errors";
+import { sourceDateOf } from "@/foundation/rustledger/source-date";
 
 /**
  * What the checks of the entries that a write brings share (`unnamed-lots.ts`,
@@ -47,6 +49,37 @@ export function startsIn(
     const at = getDirectiveSourceLocation(directive);
     return at !== undefined && lines.has(`${at.filename}:${at.lineno}`);
   };
+}
+
+/** Whether a posting is left for Beancount to fill, as its line reads. */
+export const isOpenPosting = ({ units, cost, price }: PostingAmounts) =>
+  units === undefined && !cost && !price;
+
+/**
+ * The days of the entries that start on the lines `written` and have a line that
+ * `isOne`. Appended text gives the first line of each alone, so an entry is read
+ * to the next one.
+ */
+export function daysWith(
+  { files }: LedgerFiles,
+  written: readonly ReplacedSourceRange[],
+  isOne: (line: string) => boolean,
+): Set<string> {
+  const days = new Set<string>();
+  for (const [file, ranges] of Map.groupBy(written, ({ file }) => file)) {
+    const lines = (files[file] ?? "").split("\n");
+    for (const { startLine, lineCount } of ranges) {
+      let day: string | undefined;
+      for (let at = startLine; at < lines.length; at += 1) {
+        const line = lines[at]!;
+        const starts = sourceDateOf(line);
+        if (starts !== undefined && at >= startLine + lineCount) break;
+        day = starts ?? day;
+        if (day !== undefined && isOne(line)) days.add(day);
+      }
+    }
+  }
+  return days;
 }
 
 /** The parse that a ledger's errors are from, which places no entry. */

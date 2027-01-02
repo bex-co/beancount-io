@@ -19,6 +19,7 @@ import { getPostingSourceLine } from "@/foundation/rustledger/plugins/provenance
 import { postingAmounts } from "@/foundation/rustledger/posting-syntax-errors";
 import { costText, Holding, keyOf, lotOf, type Lot } from "./lot-holding";
 import {
+  isAtOwnCost,
   legsOf,
   listed,
   rootOf,
@@ -309,7 +310,8 @@ function blankReader(files: FileMap) {
  * with no lot of the commodity (a currency exchange, a short opened at a
  * price), and units that the account's other units with no cost cover. Only
  * assets and liabilities hold positions: an expense paid in a currency buys
- * none of it.
+ * none of it. Dollars at a cost in dollars are no lot, but a slip of their own
+ * (`self-prices.ts`): what the account then pays in dollars names none.
  *
  * A posting at a cost is held against the other ones of its entry: one that
  * takes in units the entry moves has to state their date ({@link undatedMoves}).
@@ -409,7 +411,8 @@ function readLots(
   const atCostOf = (entry: Transaction): AtCost[] =>
     legsOf(entry).flatMap((leg) => {
       const lot = lotOf(leg);
-      return lot && !leg.units.isZero() ? [{ leg, lot }] : [];
+      const isNone = !lot || isAtOwnCost(leg) || leg.units.isZero();
+      return isNone ? [] : [{ leg, lot }];
     });
 
   /** The same, before the entry is booked. */
@@ -793,7 +796,9 @@ function readLots(
     }
     if (entry.type === "close") gainsAccounts.delete(entry.account);
     if (entry.type !== "transaction") continue;
-    const legs = legsOf(entry).filter((leg) => holdings.has(keyOf(leg)));
+    const legs = legsOf(entry).filter(
+      (leg) => holdings.has(keyOf(leg)) && !isAtOwnCost(leg),
+    );
     const reported = new Map<Leg, string[]>();
     const isJudged =
       legs.length > 0 && !isGeneratedDirective(entry) && judged(entry);

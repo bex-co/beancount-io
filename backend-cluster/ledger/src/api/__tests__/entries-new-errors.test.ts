@@ -97,6 +97,7 @@ function errorsOf(text: string, routed = "") {
 }
 
 const UNNAMED = "Assets:Cash -5 ACME @ 120 USD names no lot";
+const PRICED = "Assets:Cash 100 USD @ 1.08 USD is priced in its own currency";
 /** The lines the last check was asked to judge for the lots they name. */
 let judged:
   { file: string; startLine: number; lineCount: number }[] | undefined;
@@ -131,6 +132,9 @@ jest.mock("../service-context", () => ({
           // A sale of what Assets:Cash holds at cost, when asked to look.
           ...(written && main && fromB64(main.content).includes("-5 ACME @")
             ? [{ message: UNNAMED, code: "UNNAMED_LOT" }]
+            : []),
+          ...(written && main && /USD (?:@@?|\{)/.test(fromB64(main.content))
+            ? [{ message: PRICED, code: "SELF_PRICED" }]
             : []),
           ...errorsOf(main ? fromB64(main.content) : mainContent, routed),
         ];
@@ -321,6 +325,29 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
       );
       expect(committed).toEqual([]);
     });
+
+    // w31-routine/810: the price is what is wrong, not the amount of the card.
+    it.each(["price", "totalPrice", "cost"])(
+      "is refused for a %s in its own currency, not for what that adds",
+      async (rate) => {
+        const entries = [sale(["Equity:Opening", "-100", "USD"])];
+        const posting = {
+          account: "Assets:Cash",
+          units: { number: "100", currency: "USD" },
+          [rate]: { number: "1.08", currency: "USD" },
+        };
+        entries[0]!.item.postings[0] = posting;
+        const asked = await post({ entries, checkLots: true });
+        const body = (await asked.json()) as Record<string, any>;
+        expect(body.code).toBe("NEW_LEDGER_ERRORS");
+        expect(body.details.detail).toContain(PRICED);
+        const imbalance = await post({ entries });
+        expect(((await imbalance.json()) as Record<string, any>).code).toBe(
+          "UNBALANCED",
+        );
+        expect(committed).toEqual([]);
+      },
+    );
 
     it("is written for a caller that cannot state a cost", async () => {
       const response = await post({ entries: [sale(PAID)] });

@@ -56,6 +56,27 @@ describe("unbalancedOrValidationError", () => {
     expect(error).toMatchObject({ category: ErrorCategory.VALIDATION_FAILED });
   });
 
+  // w31-routine/797, w31-routine/810: the lot or the price is what to fix.
+  it.each(["UNNAMED_LOT", "SELF_PRICED"])(
+    "does not say UNBALANCED for an imbalance beside %s, and names both",
+    (code) => {
+      const error = unbalancedOrValidationError([
+        { message: "what the posting lacks", code },
+        {
+          message: "Transaction does not balance: residual 8 USD",
+          code: UNBALANCED_ERROR_CODE,
+        },
+      ]);
+      expect(error).toMatchObject({
+        category: ErrorCategory.VALIDATION_FAILED,
+        metadata: {
+          newLedgerErrors:
+            "what the posting lacks; Transaction does not balance: residual 8 USD",
+        },
+      });
+    },
+  );
+
   it("falls back to the wording when the engine reported no code", () => {
     // A deployment whose ledger service predates the code travelling through
     // degrades to the old behaviour rather than misclassifying everything.

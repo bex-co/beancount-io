@@ -35,11 +35,15 @@ export interface BeanCheckError {
 export const UNBALANCED_ERROR_CODE = "E3001";
 
 /**
- * A posting that names no lot while its account holds the commodity at cost:
- * the ledger service's own error, for the entries a write brings
- * (w31-routine/797). An imbalance beside one is mostly the gain it lacks.
+ * The ledger service's own errors, for the entries a write brings, that an
+ * imbalance beside them mostly comes from: the gain that a posting lacks with
+ * the lot it does not name (w31-routine/797), and what a price in a posting's own
+ * currency adds to its weight (w31-routine/810).
  */
-export const UNNAMED_LOT_ERROR_CODE = "UNNAMED_LOT";
+export const IMBALANCE_CAUSES: ReadonlySet<string> = new Set([
+  "UNNAMED_LOT",
+  "SELF_PRICED",
+]);
 
 /**
  * A located syntax error, per the ledger engine (`parseMultiFile` reports

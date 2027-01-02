@@ -5,8 +5,8 @@ import {
 import {
   citation,
   hasParseError,
+  IMBALANCE_CAUSES,
   UNBALANCED_ERROR_CODE,
-  UNNAMED_LOT_ERROR_CODE,
   type BeanCheckError,
   type LineEdits,
 } from "@/features/ledger/utils/bean-check-errors";
@@ -85,7 +85,8 @@ export interface AppendDirectiveTextResult {
  * `UNBALANCED` for the same mistake made in the structured dialect. The two
  * write paths refusing the same thing under different codes is exactly the
  * dialect problem w2/m28 removed. A sale that names no lot is not one, as
- * there: what it lacks is the lot, and the gain typed beside it is right.
+ * there: what it lacks is the lot, and the gain typed beside it is right. Nor is
+ * an amount priced in its own currency, where the price is what is wrong.
  *
  * `newErrors` are at their lines in the written text; `edited` are the
  * write's line edits, so each error is named where the reader finds it
@@ -107,7 +108,7 @@ export function unbalancedOrValidationError(
   // the wording, so a deployment mid-rollout degrades to the old behaviour
   // rather than misclassifying.
   const unbalanced =
-    !newErrors.some(({ code }) => code === UNNAMED_LOT_ERROR_CODE) &&
+    !newErrors.some(({ code }) => code && IMBALANCE_CAUSES.has(code)) &&
     newErrors.some((error) =>
       error.code
         ? error.code === UNBALANCED_ERROR_CODE

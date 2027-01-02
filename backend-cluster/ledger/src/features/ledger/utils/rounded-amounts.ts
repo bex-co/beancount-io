@@ -13,30 +13,29 @@ import {
 } from "@/foundation/rustledger/block-index";
 import { writtenScale } from "@/foundation/rustledger/decimal-context";
 import { getPostingSourceLine } from "@/foundation/rustledger/plugins/provenance";
-import {
-  postingAmounts,
-  type PostingAmounts,
-} from "@/foundation/rustledger/posting-syntax-errors";
-import { sourceDateOf } from "@/foundation/rustledger/source-date";
+import { postingAmounts } from "@/foundation/rustledger/posting-syntax-errors";
 import {
   scanInferredToleranceDefaults,
   scanInferToleranceFromCost,
 } from "@/foundation/rustledger/tolerance-options";
-import { lotOf } from "./lot-holding";
 import {
   legsOf,
   leftBy,
   listed,
   moneyPlacesOf,
+  MOST_TYPED,
   sumOf,
-  worthOf,
+  weightOf,
   type Amount,
   type Leg,
   type Transaction,
 } from "./lot-legs";
+import { SELF_PRICED_CODE } from "./self-prices";
 import { UNNAMED_LOT_CODE } from "./unnamed-lots";
 import { UNTAKEN_GAIN_CODE } from "./untaken-gains";
 import {
+  daysWith,
+  isOpenPosting,
   notHad,
   parsePlaced,
   parseUnplaced,
@@ -65,24 +64,17 @@ import {
  */
 export const ROUNDED_AMOUNT_CODE = "ROUNDED_AMOUNT";
 
-/** The most decimals that an amount is taken to be typed with; a quotient has more. */
-const MOST_TYPED = 8;
+/** The errors that give an entry other amounts: it is judged with those. */
+const CORRECTING: ReadonlySet<string> = new Set([
+  UNNAMED_LOT_CODE,
+  UNTAKEN_GAIN_CODE,
+  SELF_PRICED_CODE,
+]);
+
 /** A quotient of 28 digits is off by less than this many decimals show. */
 const EXACT_PLACES = 12;
 /** What a cost or a price tells of the decimals its currency is kept to. */
 const RATE_PLACES = 2;
-
-/** What a posting weighs, as Beancount balances it. */
-function weightOf(leg: Leg): Amount {
-  const lot = lotOf(leg);
-  return lot
-    ? { number: leg.units.times(lot.perUnit), currency: lot.currency }
-    : worthOf(leg);
-}
-
-/** Whether a posting is left for Beancount to fill, as the line `read` has it. */
-const isOpen = ({ units, cost, price }: PostingAmounts) =>
-  units === undefined && !cost && !price;
 
 const isRated = ({ posting }: Leg) =>
   Boolean(posting.cost) || Boolean(posting.price);
@@ -215,14 +207,14 @@ function readRounded(
       lost.length > 0 && at ? blocks.at(at.filename, at.lineno) : undefined;
     if (!at || !block) continue;
     const blank = transactionPostings(block, postingAmounts)?.find(({ read }) =>
-      isOpen(read),
+      isOpenPosting(read),
     );
     if (!blank) continue;
-    // Such an error gives the entry other amounts. It is judged with those.
     const end = at.lineno + block.text.split("\n").length;
     const isCorrected = errors.some(
       ({ code, source: of }) =>
-        (code === UNNAMED_LOT_CODE || code === UNTAKEN_GAIN_CODE) &&
+        code != null &&
+        CORRECTING.has(code) &&
         of?.filename === at.filename &&
         of.lineno >= at.lineno &&
         of.lineno < end,
@@ -260,33 +252,6 @@ function readRounded(
 }
 
 /**
- * The days of the entries that start on the lines `written` and leave a posting
- * open. Appended text gives the first line of each alone, so an entry is read to
- * the next one.
- */
-function openDays(
-  { files }: LedgerFiles,
-  written: readonly ReplacedSourceRange[],
-): Set<string> {
-  const days = new Set<string>();
-  for (const [file, ranges] of Map.groupBy(written, ({ file }) => file)) {
-    const lines = (files[file] ?? "").split("\n");
-    for (const { startLine, lineCount } of ranges) {
-      let day: string | undefined;
-      for (let at = startLine; at < lines.length; at += 1) {
-        const line = lines[at]!;
-        const starts = sourceDateOf(line);
-        if (starts !== undefined && at >= startLine + lineCount) break;
-        day = starts ?? day;
-        const read = /^\s/u.test(line) ? postingAmounts(line) : undefined;
-        if (day !== undefined && read && isOpen(read)) days.add(day);
-      }
-    }
-  }
-  return days;
-}
-
-/**
  * `errors` of the ledger a write would leave, with the postings with no amount
  * that it brings and that Beancount rounds off first.
  *
@@ -300,7 +265,10 @@ export async function withRoundingErrors(
   written: readonly ReplacedSourceRange[],
   replaced?: ReplacedEntries,
 ): Promise<BeancountErrorPublic[]> {
-  const days = openDays(ledger, written);
+  const days = daysWith(ledger, written, (line) => {
+    const read = /^\s/u.test(line) ? postingAmounts(line) : undefined;
+    return read !== undefined && isOpenPosting(read);
+  });
   if (days.size === 0) return [...errors];
   // Most entries leave nothing over, and need no parse that places them.
   const { directives } = await parseUnplaced(ledger);

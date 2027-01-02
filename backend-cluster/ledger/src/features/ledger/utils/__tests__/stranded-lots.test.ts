@@ -435,7 +435,8 @@ describe("an entry that is added above a sale by its date", () => {
     expect(await messagesWith([buy(), SALE], unnamed)).toEqual([
       expect.stringContaining("names no lot"),
     ]);
-    // Twice with the entry: as its errors are found, and with its lines.
-    expect(parseLedgerFiles).toHaveBeenCalledTimes(2);
+    const { calls } = (parseLedgerFiles as jest.Mock).mock;
+    expect(calls.length).toBeGreaterThan(0);
+    for (const [files] of calls) expect(files["main.bean"]).toContain(unnamed);
   });
 });

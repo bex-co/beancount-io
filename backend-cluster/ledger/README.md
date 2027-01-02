@@ -1570,6 +1570,29 @@ a rate of four decimals missed the bank's cent where the booking hit it. `yarn
 verify:rustledger` (`scripts/rounded-amounts.ts`) sends both corrections of each
 message back to the engine.
 
+## Validation: a posting priced in its own currency
+
+Stock balances a posting by its weight and books its units. With `100.00 USD @
+1.08 USD`, `@@ 108.00 USD` or `{1.08 USD}` the two differ, so 108.00 leaves the
+card, 100.00 reaches the expense, and the books stop summing to zero with no error.
+The writes that judge lots refuse such a posting (`self-prices.ts`, w31-routine/810)
+with the code `SELF_PRICED`, as `bea` does (`self_rate_tail`). The entry is read as
+it is booked, so a `{}` that takes its currency from the other postings is found
+too. A weight of 1 per unit is refused as well: `implicit_prices` makes a price of
+USD in USD of it.
+
+The message gives the amount to send with no price. The other postings tell which
+it is where each has its amount: a card typed at the weight, or at the units.
+Where one is open it gives both. A commodity that is no money gets no amount that
+the others do not bear out, as `5 ACME @ 120 ACME` is a price in the wrong currency.
+An imbalance beside such a posting is its price's, so the write is refused for the
+price and not as `UNBALANCED`. Dollars at a cost in dollars are no lot to the other
+checks: an account that has some, as `allowInvalid` recorded them, pays in dollars
+with no lot to name. Left alone are a negative price and a cost and a price in two
+currencies, which stock refuses, and an entry in two currencies under the
+`currency_accounts` plugin, which takes the prices off before anything is read.
+`scripts/self-prices.ts` sends the corrections back to the engine.
+
 ## Writing: the order of a day's trades
 
 Stock books one day's entries in the order of their lines, so a sale above its

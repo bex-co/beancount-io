@@ -4017,6 +4017,22 @@ own, a difference that the currency's own `inferred_tolerance_default` covers, a
 an entry that an edit leaves rounded as it was. Bank and receipt imports are not
 checked, and state every amount.
 
+Price an amount in another currency than its own. Beancount balances a posting
+by its weight and books its units, so `100.00 USD @ 1.08 USD` takes 108.00 from
+the card and adds 100.00 to the expense, and bean-check calls that valid, though
+the books no longer sum to zero. It is mostly `100.00 EUR @ 1.08 USD` with the
+wrong currency. The same entry writes refuse it, with the code `SELF_PRICED`
+(w31-routine/810), for a `price`, a `totalPrice` and a `cost`, and for a cost of
+`{}` that Beancount fills in so. A price of `1 USD` is refused too: it changes no
+amount, but is a price of USD in USD. The message gives the amount to send with no
+price. Beside a posting with no amount it gives two to choose from: what Beancount
+would take from it, and the units. If the amount or the price is in another
+currency, name that one; where the account's `open` allows some currencies only,
+the message says so, as the other has to be added to it first. An entry that does
+not balance with such a price is `VALIDATION_FAILED` for the price, not
+`UNBALANCED`. `allowInvalid` records the posting as it is, and an edit that keeps
+one that the entry had is written. Bank and receipt imports are not checked.
+
 Postings take string-valued `meta`, written beneath the posting line;
 so does every directive but a budget — `open`, `close`, `commodity`, `price`,
 `balance`, `note`, `event`, `document`, `pad` and the transaction — written

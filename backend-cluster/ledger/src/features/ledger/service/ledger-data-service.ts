@@ -437,8 +437,8 @@ export class LedgerDataService {
    * closing day or without its sign. And so is an entry that the ledger has and
    * they take the lot from, as a sale below a transfer that is recorded late, or
    * such a balance that it has, where they complete its day or the debt. A
-   * posting with no amount that Beancount rounds cents off is one as well
-   * ({@link withAddedEntryErrors}). A file write, which gives no lines, is not
+   * posting priced in its own currency and one with no amount that Beancount
+   * rounds cents off are errors as well ({@link withAddedEntryErrors}). A file write, which gives no lines, is not
    * judged by it.
    */
   async checkProjectedErrors(

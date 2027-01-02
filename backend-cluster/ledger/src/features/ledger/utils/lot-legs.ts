@@ -1,5 +1,6 @@
 import BigNumber from "bignumber.js";
 import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
+import { bookedCostPerUnit } from "@/foundation/rustledger";
 
 /** What the checks of the lots an entry names share (`unnamed-lots.ts`). */
 
@@ -31,6 +32,9 @@ const MONEY_PLACES = new Map(
 /** The decimals of `currency`, undefined where it is no money. */
 export const moneyPlacesOf = (currency: string) => MONEY_PLACES.get(currency);
 
+/** The most decimals that an amount is taken to be typed with; a quotient has more. */
+export const MOST_TYPED = 8;
+
 export const sumOf = (numbers: readonly BigNumber[]): BigNumber =>
   numbers.reduce((sum, number) => sum.plus(number), new BigNumber(0));
 
@@ -59,6 +63,21 @@ export function worthOf({ posting, units, currency }: Leg): Amount {
     ? { number: units.times(price.number), currency: price.currency }
     : { number: units, currency };
 }
+
+/** What a posting weighs, as Beancount balances it. */
+export function weightOf(leg: Leg): Amount {
+  const cost = bookedCostPerUnit(leg.posting);
+  return cost
+    ? { number: leg.units.times(cost.number), currency: cost.currency }
+    : worthOf(leg);
+}
+
+/**
+ * Whether a posting is held at a cost in its own currency, which is no lot but
+ * a slip (`self-prices.ts`).
+ */
+export const isAtOwnCost = ({ posting, currency }: Leg): boolean =>
+  posting.cost?.currency === currency;
 
 /** What postings that weigh `weights` leave for one more, in each currency. */
 export const leftBy = (weights: readonly Amount[]): Amount[] =>

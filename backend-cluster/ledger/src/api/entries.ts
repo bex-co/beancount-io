@@ -22,7 +22,7 @@ import {
   type LineEdit,
 } from "@/features/ledger/utils/new-ledger-errors";
 import { tradesWithinADay } from "@/features/ledger/utils/trading-order";
-import { UNNAMED_LOT_CODE } from "@/features/ledger/utils/unnamed-lots";
+import { IMBALANCE_CAUSES } from "@/features/ledger/utils/entry-errors";
 import { quoteOpenAcross } from "@/foundation/rustledger/stray-quotes";
 import {
   checkTransactionBalance,
@@ -377,11 +377,17 @@ function assertCostPriceCurrencies(rows: BulkEntryWire[]): void {
 }
 
 /**
- * Whether an entry's imbalance might come from a posting that names no lot:
- * it trades one commodity for another, and only the ledger knows which of
- * them its accounts hold at cost.
+ * Whether an entry's imbalance might come from a price in the currency of its
+ * posting's own units, or from a posting that names no lot: it trades one
+ * commodity for another, and only the ledger knows which of them its accounts
+ * hold at cost.
  */
-const mayNameNoLot = (postings: readonly BalancePosting[]): boolean =>
+const mayMisprice = (postings: readonly BalancePosting[]): boolean =>
+  postings.some(({ units, cost, price, totalPrice }) =>
+    [cost, price, totalPrice].some(
+      (rate) => rate && rate.currency === units?.currency,
+    ),
+  ) ||
   new Set(
     postings.flatMap(({ units, cost }) =>
       units && !cost ? [units.currency] : [],
@@ -479,8 +485,9 @@ export function setEntriesHandler(router: Router): void {
       // deliberately with `allowInvalid`. One posting per transaction may omit
       // its amount: the residual interpolates it, or with none left the parse
       // drops it as stock does, and the posting renders elided, as written.
-      // A sale that names no lot is out by the gain typed beside it, and the
-      // lot is what to fix: its refusal waits for the check below.
+      // A sale that names no lot is out by the gain typed beside it, and an
+      // amount priced in its own currency by that price. The lot or the price
+      // is what to fix: the refusal of either waits for the check below.
       let unbalanced: UnbalancedTransactionError | undefined;
       if (!allowInvalid) {
         // Both engines honor an `option` only in the entry point, so the
@@ -522,7 +529,7 @@ export function setEntriesHandler(router: Router): void {
               `entry ${idx}: ${check.value.message}`,
               { residual: check.value.residuals.join(", "), entry: idx },
             );
-            if (!checkLots || !mayNameNoLot(postings)) throw refusal;
+            if (!checkLots || !mayMisprice(postings)) throw refusal;
             unbalanced ??= refusal;
             return;
           }
@@ -737,7 +744,10 @@ export function setEntriesHandler(router: Router): void {
             )
           : undefined;
 
-      if (unbalanced && !after.some(({ code }) => code === UNNAMED_LOT_CODE)) {
+      if (
+        unbalanced &&
+        !after.some(({ code }) => code && IMBALANCE_CAUSES.has(code))
+      ) {
         throw unbalanced;
       }
       const projection = await projectNewLedgerErrors(after, () =>
