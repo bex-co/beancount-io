@@ -9,6 +9,7 @@ import type { IGiteaClientFactory } from "@/foundation/clients/gitea-client-fact
 import {
   accountBalanceSeries,
   accountHierarchy,
+  balanceAsOf,
   buildPriceMap,
   clampDirectives,
   balanceSheetCap,
@@ -16,6 +17,7 @@ import {
   collectLedgerCommodities,
   filterDirectivesAsync,
   intervalTotals,
+  localTodayStr,
   parseTimeWindow,
   parseFavaOptions,
   periodEquityView,
@@ -114,6 +116,7 @@ export class LedgerFinanceService {
       allCommodities,
     );
     const key = (interval ?? "month") as IntervalKey;
+    const today = localTodayStr();
     const cumulative = (prefixes: string[]) =>
       accountBalanceSeries(
         directives,
@@ -122,7 +125,7 @@ export class LedgerFinanceService {
         target,
         priceMap,
         window,
-        { fiscalYearEnd },
+        { today, fiscalYearEnd },
       );
     const { periodic, tree } = statementBuilders(
       directives,
@@ -135,6 +138,7 @@ export class LedgerFinanceService {
       fiscalYearEnd,
     );
     return {
+      as_of: balanceAsOf(directives, key, window, { today, fiscalYearEnd }),
       net_worth_data: cumulative([roots.assets, roots.liabilities]),
       assets_data: cumulative([roots.assets]),
       assets_hierarchy_data: tree(roots.assets),

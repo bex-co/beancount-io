@@ -702,6 +702,7 @@ describe("a zero-net statement in a non-operating currency", () => {
     );
     f.reports.getLedgerOverview.mockResolvedValue(
       envelope({
+        as_of: day,
         net_worth_data: netWorth,
         assets_data: [],
         liabilities_data: [],
@@ -738,6 +739,7 @@ describe("a zero-net statement in a non-operating currency", () => {
         },
       );
       expect(await read(f, `overview?${query("USD")}`)).toEqual({
+        asOf: day,
         currency: "USD",
         netWorth: 100,
         missingPrices: [{ from: "EUR", to: "USD" }],
@@ -1229,6 +1231,7 @@ describe("a holding the overview has no price for until April", () => {
     const flat = ends.map((date) => ({ date, balance: {} }));
     const flows = flat.map((row) => ({ ...row, account_balances: {} }));
     return {
+      as_of: "2026-05-31",
       net_worth_data: netWorth,
       assets_data: netWorth,
       liabilities_data: flat,
@@ -1273,6 +1276,7 @@ describe("a holding the overview has no price for until April", () => {
     async (_name, payload, { currency, units, before, after }, leg) => {
       const f = await serve(payload);
       const expected = {
+        asOf: "2026-05-31",
         currency: "USD",
         netWorth: after,
         series: ends.map((date) =>

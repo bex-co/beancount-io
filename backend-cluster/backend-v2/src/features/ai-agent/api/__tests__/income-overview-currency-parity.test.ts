@@ -79,6 +79,7 @@ function payloads(income?: number, expenses?: number) {
     ),
   };
   const overview: OverviewPublic = {
+    as_of: date,
     net_worth_data: [point(profit)],
     assets_data: [point(income === undefined ? undefined : -income)],
     liabilities_data: [point(expenses === undefined ? undefined : -expenses)],
@@ -231,6 +232,7 @@ describe.each(families)("empty %s currency labels", (family) => {
                 byAccount: [],
               }
             : {
+                asOf: date,
                 currency,
                 netWorth: 0,
                 series: [{ date, netWorth: 0 }],
@@ -293,6 +295,7 @@ describe("observed income and overview currency controls", () => {
             byAccount,
           });
           expect(await f.read("overview", conversion)).toEqual({
+            asOf: date,
             currency: "MUSD",
             netWorth: net,
             ...unconverted(conversion),

@@ -2162,6 +2162,23 @@ statement's `period` gives `to`, the statement's last day, and `time`, the
 selection as requested. `from` is `null` because chart buckets carry only
 their end dates.
 
+Entries dated after today, such as rent entered ahead or what
+`plugin "fava.plugins.forecast"` writes, are in both reports, and `asOf` says
+how far each one counts. The overview's `netWorth` is net worth now. Its `asOf`
+is the server's date in UTC, and `series` goes on to the last entry: on
+2027-01-02, with 1,800 USD of rent entered for 1 February and 1 March, it reads
+`"asOf": "2027-01-02", "netWorth": 17098.51`, and its last point, `2027-03-31`,
+13498.51. The point of the interval that holds today (`2027-01-31`) counts
+through today as well. `asOf` is the last day of the series instead when that is
+earlier (`time=2026`, or a ledger with no entry since last month), when the
+series begins after today (`time=2027-02`), or when `time` names its last day
+(`2026-12-01 - 2027-03-15`); a `time` that ends with a longer period, such as
+`2027`, still stops at today. The balance sheet counts every entry through its
+own `asOf`, later ones included: without `time` that is the end of the last
+interval with an entry, here `2027-03-31` and 13498.51. Pass a day as `time`
+(`2027-01-02`) for the balances of that day. Without `time`, both are `null`
+on a ledger that has no transaction (w31-routine/813).
+
 A summary's `warnings`, when it has any, come first: one line each on what to
 know before quoting the figures, such as an account that the ledger does not
 have (above). A summary without the key has nothing to warn of.
@@ -2293,7 +2310,9 @@ Liabilities accounts the same way (w31-routine/363).
 With `shape=fava`, statement and overview payloads retain the ledger service's
 snake-case field names on REST/MCP. GraphQL exposes camel-case equivalents, including
 `balance_children` → `balanceChildren`, `has_txns` → `hasTxns`, and
-`account_balances` → `accountBalances`. Currency and account dictionary keys,
+`account_balances` → `accountBalances`. The overview's `as_of`, the day its
+net worth now counts through, has no GraphQL twin: GraphQL serves the series
+without a headline. Currency and account dictionary keys,
 and decimal strings inside them, are unchanged. Under `conversion=at_value`,
 every tree node also carries Fava's `cost` and `cost_children` (GraphQL
 `cost` and `costChildren`): the node's and its subtree's lots at their booked

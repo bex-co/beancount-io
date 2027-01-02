@@ -1130,6 +1130,18 @@ place for the line, the caller is told where to ask:
 reads the ledger's accounts only for an answer that holds no amount.
 `unknown-account-parity.test.ts` runs the real adapters.
 
+## Net worth now, with entries dated after today (w31-routine/813)
+
+The overview's headline is the point of its series that holds `asOf`, a day the
+ledger service decides, so REST and MCP cannot pick different points:
+
+| Overview | REST and MCP | GraphQL |
+| --- | --- | --- |
+| `shape=summary` | `netWorth` with `asOf`, and the whole `series` | Not served: GraphQL has the chart payloads alone |
+| `shape=fava` | `as_of` beside the series | The same series. It has no headline: the dashboard and the phone choose the point by the reader's own date |
+
+`overview-as-of-parity.test.ts` runs the real adapters.
+
 ## Directory listing fields (w21/200, w31-routine/395)
 
 REST `GET …/files`, MCP `listLedgerFiles` and GraphQL `getLedgerDirContent`

@@ -93,6 +93,9 @@ const ALLOWED_HINT_SOURCES: Record<string, string> = {
     "the in-product agent's file tool, which MCP does not publish, named in the agent's own wording of shared hints that only its tools send (w31-routine/484, agent-tool-names.test.ts)",
   receipt_base_folder:
     "a ledger option, not an operation, named in the refusal of a receipt folder outside the ledger (w31-routine/153); read once entry-file-resolver.ts held a hint constant (w31-routine/484)",
+  asOf: "a key of the overview and balance-sheet summaries, resource bodies that no schema publishes, named in their descriptions, which report-summaries.ts holds (w31-routine/813, overview-as-of-parity.test.ts)",
+  netWorth:
+    "a key of the overview summary, a resource body that no schema publishes, named in its description beside `asOf` (w31-routine/813, overview-as-of-parity.test.ts)",
 };
 
 /** Docs that name GraphQL operations next to their MCP counterparts. */

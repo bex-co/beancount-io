@@ -11,6 +11,7 @@ import { v1Route } from "@/server/rest/v1-route";
 import type { ServiceLayer } from "@/foundation/composition";
 import type { Identity } from "@/server/api/identity";
 import {
+  BALANCE_SHEET_AS_OF_DESCRIPTION,
   SUMMARY_PRECISION_DESCRIPTION,
   summarizeBalanceSheet,
   summarizeIncomeStatement,
@@ -189,7 +190,7 @@ export const REPORT_ROUTES = [
     summary: "Get a financial statement",
     description:
       "Renders the balance sheet or the income statement for the period, with optional currency conversion and interval bucketing. `shape=summary` (the default) returns totals and non-zero accounts. `shape=fava` returns the full chart payload. Posted accounts outside the entry file's roots are omitted from the totals and listed in `unrootedAccounts` for summaries or `unrooted_accounts` for the full payload. Balance-sheet equity and its series include current earnings under the configured account names without writing closing transactions. " +
-      `${SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION} ${SUMMARY_PRECISION_DESCRIPTION}`,
+      `${BALANCE_SHEET_AS_OF_DESCRIPTION} ${SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION} ${SUMMARY_PRECISION_DESCRIPTION}`,
     params: statementParamsSchema,
     query: statementReadQuery,
     responses: {

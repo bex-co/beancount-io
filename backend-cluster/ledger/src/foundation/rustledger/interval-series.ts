@@ -837,6 +837,31 @@ export function accountBalanceSeries(
 }
 
 /**
+ * The day a report's current balance counts through, or `null` without an
+ * interval. The point of {@link accountBalanceSeries} that holds this day is
+ * the report's "now", and the points after it hold entries dated ahead: rent
+ * written for February and March read as January's net worth
+ * (w31-routine/813).
+ *
+ * That is `today`, except where the series says otherwise: a series that ends
+ * before today counts through its end, and so does one that begins after
+ * today, or whose window ends on a day the caller named, which is then the
+ * day they ask about.
+ */
+export function balanceAsOf(
+  directives: DirectiveJson[],
+  key: IntervalKey,
+  window: IntervalWindow | undefined,
+  { today, fiscalYearEnd }: SeriesOptions & { today: string },
+): string | null {
+  const ranges = seriesRanges(directives, key, window, { fiscalYearEnd });
+  if (ranges.length === 0) return null;
+  const end = ranges[ranges.length - 1].endInclusive;
+  const ahead = end > today && ranges[0].begin <= today && !window?.endsOnDay;
+  return ahead ? today : end;
+}
+
+/**
  * Running-balance line chart for an account subtree (fava
  * `ChartModule.linechart`): a point at each date the balance changed, valued at
  * that date. Currencies that drop to zero are re-emitted as `"0"` for one point

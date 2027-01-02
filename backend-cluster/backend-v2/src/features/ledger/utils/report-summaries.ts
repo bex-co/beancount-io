@@ -50,6 +50,14 @@ import type {
 export const SUMMARY_PRECISION_DESCRIPTION =
   "Summary amounts are JSON numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.";
 
+/** Which day the overview's headline is of, on REST and MCP (w31-routine/813). */
+export const OVERVIEW_AS_OF_DESCRIPTION =
+  "`netWorth` is net worth now: it counts entries dated through `asOf` and leaves out those dated ahead, which only the later points of `series` count. `asOf` is the server's date in UTC, or the last day of the series when that is earlier, when the series begins after today, or when `time` names its last day (`2026-12-01 - 2026-12-25`).";
+
+/** What a balance sheet does with the same entries, on REST and MCP. */
+export const BALANCE_SHEET_AS_OF_DESCRIPTION =
+  "A balance sheet counts every entry dated through its `asOf`, those dated after today included; without `time` that is every entry in the ledger. For the balances of one day, such as today's, pass that day as `time` (`2026-12-04`).";
+
 /** A report read for its summary, and what the summary adds to it. */
 export interface SummarySource<T> {
   readonly data: T;
@@ -174,13 +182,19 @@ interface OverviewPoint {
 }
 
 export interface OverviewSummary {
+  /**
+   * The day `netWorth` counts through, as the ledger service reports it, or
+   * `null` for a ledger without a transaction.
+   */
+  readonly asOf: string | null;
   readonly currency: string;
+  /** Net worth at the point of `series` that holds `asOf`, not at its last. */
   readonly netWorth: number;
-  /** What the latest `netWorth` leaves out, per other currency. */
+  /** What `netWorth` leaves out, per other currency. */
   readonly otherCurrencies?: OtherCurrencies;
   /**
    * Present only when the requested conversion did not reach everything, in
-   * the headline or at an earlier point of `series`.
+   * the headline or at any other point of `series`.
    */
   readonly missingPrices?: readonly MissingPrice[];
   readonly series: readonly OverviewPoint[];
@@ -627,6 +641,11 @@ export function summarizeIncomeStatement(
  * from the latest point alone, shares quoted from April on made January to
  * March look complete and April look like a gain of all they are worth
  * (w31-routine/788).
+ *
+ * The series runs on to the last entry, and people enter rent ahead, so its
+ * last point can be months away: the headline is the point that holds the day
+ * the ledger service gives as now (w31-routine/813). A ledger service that
+ * does not give one yet leaves the last point, without an `asOf`.
  */
 export function summarizeOverview(
   data: OverviewPublic,
@@ -645,11 +664,15 @@ export function summarizeOverview(
       ...otherCurrencies([point.balance], currency),
     }),
   );
-  const latest = series.at(-1);
+  const asOf = data.as_of ?? null;
+  const now =
+    series.find((point) => asOf !== null && point.date >= asOf) ??
+    series.at(-1);
   return {
+    asOf,
     currency,
-    netWorth: latest?.netWorth ?? 0,
-    ...(latest?.otherCurrencies && { otherCurrencies: latest.otherCurrencies }),
+    netWorth: now?.netWorth ?? 0,
+    ...(now?.otherCurrencies && { otherCurrencies: now.otherCurrencies }),
     // The accounts behind net worth: what assets and liabilities hold.
     ...missingPrices(
       requestedCurrency(conversion),

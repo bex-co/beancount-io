@@ -2347,6 +2347,15 @@ export interface Open {
  * Public schema for overview endpoint.
  */
 export interface OverviewPublic {
+  /**
+   * As Of
+   * The day net worth now counts through: today, where the series runs past
+   * it. It is the series' last day when that is earlier, when the series
+   * begins after today, or when `time` names that day as its end. The point
+   * of `net_worth_data` that holds this day is net worth now, and later points
+   * hold entries dated ahead. Null without an interval.
+   */
+  as_of?: string | null;
   /** Net Worth Data */
   net_worth_data: DateAndBalancePublic[];
   /** Assets Data */

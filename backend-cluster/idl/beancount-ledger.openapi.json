@@ -12865,6 +12865,19 @@
       },
       "OverviewPublic": {
         "properties": {
+          "as_of": {
+            "anyOf": [
+              {
+                "type": "string",
+                "format": "date"
+              },
+              {
+                "type": "null"
+              }
+            ],
+            "title": "As Of",
+            "description": "The day net worth now counts through: today, where the series runs past it. It is the series' last day when that is earlier, when the series begins after today, or when `time` names that day as its end. The point of `net_worth_data` that holds this day is net worth now, and later points hold entries dated ahead. Null without an interval."
+          },
           "net_worth_data": {
             "items": {
               "$ref": "#/components/schemas/DateAndBalancePublic"

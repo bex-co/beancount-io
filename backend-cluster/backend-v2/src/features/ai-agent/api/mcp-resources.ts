@@ -5,7 +5,10 @@ import { MAX_SUGGEST_TRANSACTIONS } from "@/features/llm/utils/suggest-categorie
 import { tempAssetDownloadQuery } from "@/features/s3/api/temp-asset-routes";
 import { ASSET_VIEW_DESCRIPTION } from "@/features/s3/asset-view-description";
 import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
-import { SUMMARY_PRECISION_DESCRIPTION } from "@/features/ledger/utils/report-summaries";
+import {
+  BALANCE_SHEET_AS_OF_DESCRIPTION,
+  SUMMARY_PRECISION_DESCRIPTION,
+} from "@/features/ledger/utils/report-summaries";
 import { REPORT_INTERVAL_DESCRIPTION } from "@/features/ledger/utils/report-conversion";
 import {
   ACCOUNT_TOTALS_DESCRIPTION,
@@ -879,7 +882,7 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
         statement === "balance-sheet" ? "Balance Sheet" : "Income Statement",
       description: `${
         statement === "balance-sheet"
-          ? "Balance sheet with report-only current earnings in equity and its interval series under the configured account names. Accepts account, filter, time, conversion, interval, and shape; returns the same structured data as REST."
+          ? `Balance sheet with report-only current earnings in equity and its interval series under the configured account names. Accepts account, filter, time, conversion, interval, and shape; returns the same structured data as REST. ${BALANCE_SHEET_AS_OF_DESCRIPTION}`
           : "Financial statement with account, filter, time, conversion, interval, and shape parameters. Returns the same structured data as REST."
       } ${SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION} ${SUMMARY_PRECISION_DESCRIPTION} ${ACCOUNT_HINT} ${INTERVAL_HINT}`,
       mimeType: "application/json",

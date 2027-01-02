@@ -691,6 +691,7 @@ describe("summarizeIncomeStatement", () => {
 describe("summarizeOverview", () => {
   const date = "2026-02-28";
   const empty: OverviewPublic = {
+    as_of: date,
     net_worth_data: [{ date, balance: {} }],
     assets_data: [{ date, balance: {} }],
     liabilities_data: [{ date, balance: {} }],
@@ -709,19 +710,24 @@ describe("summarizeOverview", () => {
     (conversion) => {
       const currency = conversion === "EUR" ? "EUR" : "USD";
       expect(summarizeOverview(empty, conversion)).toEqual({
+        asOf: date,
         currency,
         netWorth: 0,
         series: [{ date, netWorth: 0 }],
       });
       expect(
-        summarizeOverview({ ...empty, net_worth_data: [] }, conversion),
-      ).toEqual({ currency, netWorth: 0, series: [] });
+        summarizeOverview(
+          { ...empty, as_of: null, net_worth_data: [] },
+          conversion,
+        ),
+      ).toEqual({ asOf: null, currency, netWorth: 0, series: [] });
     },
   );
 
   it("keeps observed MUSD and all signed series amounts, including a final zero", () => {
     const data = {
       ...empty,
+      as_of: "2026-03-31",
       net_worth_data: [
         { date: "2026-01-31", balance: { MUSD: "10.50" } },
         { date, balance: { MUSD: "-5.25" } },
@@ -730,6 +736,7 @@ describe("summarizeOverview", () => {
     };
     for (const conversion of ["units", "at_cost", "at_value", undefined]) {
       expect(summarizeOverview(data, conversion)).toEqual({
+        asOf: "2026-03-31",
         currency: "MUSD",
         netWorth: 0,
         series: [
@@ -744,6 +751,7 @@ describe("summarizeOverview", () => {
   it("keeps the net-worth series and drops the eleven chart series", () => {
     expect(
       summarizeOverview({
+        as_of: date,
         net_worth_data: [
           { date: "2026-01-31", balance: { USD: "10" } },
           { date: "2026-02-28", balance: { USD: "20" } },
@@ -751,6 +759,7 @@ describe("summarizeOverview", () => {
         // eslint-disable-next-line @typescript-eslint/no-explicit-any
       } as any),
     ).toEqual({
+      asOf: date,
       currency: "USD",
       netWorth: 20,
       series: [
@@ -787,6 +796,7 @@ describe("summarizeOverview", () => {
       ),
     };
     expect(summarizeOverview(data, "USD", ["USD"])).toEqual({
+      asOf: date,
       currency: "USD",
       netWorth: 100,
       missingPrices: [{ from: "EUR", to: "USD" }],
@@ -799,13 +809,75 @@ describe("summarizeOverview", () => {
   });
 
   /**
-   * w31-routine/788. Each point is valued at its own date, and only the latest
+   * w31-routine/813. Rent entered for February and March is in the series, and
+   * the headline read its last point: 13,498.51 for a person who has 17,098.51.
+   */
+  describe("with entries dated ahead", () => {
+    const ahead: OverviewPublic = {
+      ...empty,
+      as_of: "2027-01-02",
+      net_worth_data: [
+        { date: "2026-12-31", balance: { USD: "17108.51" } },
+        { date: "2027-01-31", balance: { USD: "17098.51" } },
+        { date: "2027-02-28", balance: { USD: "15298.51", EUR: "40" } },
+        { date: "2027-03-31", balance: { USD: "13498.51", EUR: "40" } },
+      ],
+    };
+    const headline = (data: OverviewPublic) => {
+      const { asOf, netWorth, otherCurrencies } = summarizeOverview(data);
+      return { asOf, netWorth, ...(otherCurrencies && { otherCurrencies }) };
+    };
+
+    it("reads the point that holds the day the ledger service gives", () => {
+      // The later euros are not held yet, so the headline does not name them.
+      expect(headline(ahead)).toEqual({
+        asOf: "2027-01-02",
+        netWorth: 17098.51,
+      });
+    });
+
+    it("keeps the points ahead in the series", () => {
+      expect(summarizeOverview(ahead).series.at(-1)).toEqual({
+        date: "2027-03-31",
+        netWorth: 13498.51,
+        otherCurrencies: { EUR: 40 },
+      });
+    });
+
+    it.each([
+      ["the last day of an interval", "2026-12-31", 17108.51],
+      ["the first day of one", "2027-01-01", 17098.51],
+      ["the last day of the series", "2027-03-31", 13498.51],
+    ])("reads the interval of %s", (_name, as_of, netWorth) => {
+      expect(headline({ ...ahead, as_of })).toMatchObject({
+        asOf: as_of,
+        netWorth,
+      });
+    });
+
+    it("names what the headline itself leaves out", () => {
+      expect(headline({ ...ahead, as_of: "2027-02-28" })).toEqual({
+        asOf: "2027-02-28",
+        netWorth: 15298.51,
+        otherCurrencies: { EUR: 40 },
+      });
+    });
+
+    it("claims no day when the ledger service gives none", () => {
+      const { as_of: _, ...older } = ahead;
+      expect(headline(older)).toMatchObject({ asOf: null, netWorth: 13498.51 });
+    });
+  });
+
+  /**
+   * w31-routine/788. Each point is valued at its own date, and only the headline
    * said what it left out: a fund first quoted in April read as a gain of all
    * it is worth.
    */
   describe("a point that leaves something out", () => {
     const fund: OverviewPublic = {
       ...empty,
+      as_of: "2026-04-30",
       net_worth_data: [
         {
           date: "2026-03-31",
@@ -831,6 +903,7 @@ describe("summarizeOverview", () => {
       "names it at that point alone under conversion=%s",
       (conversion) => {
         expect(summarizeOverview(fund, conversion, ["USD"])).toEqual({
+          asOf: "2026-04-30",
           currency: "USD",
           netWorth: 10200,
           series,
@@ -840,6 +913,7 @@ describe("summarizeOverview", () => {
 
     it("names the pair, its days and its first price under a currency", () => {
       expect(summarizeOverview(fund, "USD", ["USD"])).toEqual({
+        asOf: "2026-04-30",
         currency: "USD",
         netWorth: 10200,
         missingPrices: [
@@ -857,9 +931,11 @@ describe("summarizeOverview", () => {
     it("says it at the latest point and in the headline alike", () => {
       const open = {
         ...fund,
+        as_of: "2026-03-31",
         net_worth_data: fund.net_worth_data.slice(0, 1),
       };
       expect(summarizeOverview(open, undefined, ["USD"])).toEqual({
+        asOf: "2026-03-31",
         currency: "USD",
         netWorth: 8000,
         otherCurrencies: { VT: 20 },
@@ -881,9 +957,10 @@ describe("summarizeOverview", () => {
       ]);
     });
 
-    it("answers a ledger valued at every point byte for byte as before", () => {
+    it("adds nothing to a ledger valued at every point", () => {
       const valued = {
         ...empty,
+        as_of: "2026-04-30",
         net_worth_data: [
           { date: "2026-03-31", balance: { USD: "10000" } },
           { date: "2026-04-30", balance: { USD: "10200" } },
@@ -893,7 +970,7 @@ describe("summarizeOverview", () => {
         expect(
           JSON.stringify(summarizeOverview(valued, conversion, ["USD"])),
         ).toBe(
-          '{"currency":"USD","netWorth":10200,"series":[{"date":"2026-03-31","netWorth":10000},{"date":"2026-04-30","netWorth":10200}]}',
+          '{"asOf":"2026-04-30","currency":"USD","netWorth":10200,"series":[{"date":"2026-03-31","netWorth":10000},{"date":"2026-04-30","netWorth":10200}]}',
         );
     });
   });
