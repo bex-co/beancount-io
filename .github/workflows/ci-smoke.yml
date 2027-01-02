@@ -34,6 +34,7 @@ jobs:
     env:
       BASE_URL: https://books.localhost
       API_URL: https://api.books.localhost
+      COMPOSE_FILE: docker-compose.yml:../smoke/mail.yml
       # Caddy signs *.localhost names with its own authority; Node trusts it here.
       NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/deploy/docker/caddy-root.crt
     steps:
@@ -52,6 +53,8 @@ jobs:
           token=$(sed -n 's/^ADMIN_TOKEN=//p' .env)
           echo "::add-mask::$token"
           echo "ADMIN_TOKEN=$token" >> "$GITHUB_ENV"
+          openssl req -x509 -newkey rsa:2048 -nodes -days 2 -subj /CN=api.sendgrid.com \
+            -addext subjectAltName=DNS:api.sendgrid.com -keyout mail.key -out mail.crt
       - name: Build the images
         working-directory: deploy/docker
         run: docker compose build

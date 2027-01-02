@@ -1,0 +1,29 @@
+# Stands in for SendGrid: takes every mail and delivers none. Sign-up needs a
+# mail provider that answers, and the tests read the code from the admin API.
+services:
+  mail:
+    image: node:22-alpine
+    command:
+      - node
+      - -e
+      - |
+        const { readFileSync } = require("node:fs");
+        const tls = { key: readFileSync("/mail.key"), cert: readFileSync("/mail.crt") };
+        require("node:https")
+          .createServer(tls, (request, response) => {
+            request.resume();
+            response.writeHead(202).end();
+          })
+          .listen(443);
+    volumes:
+      - ./mail.key:/mail.key:ro
+      - ./mail.crt:/mail.crt:ro
+    networks:
+      private:
+        aliases: [api.sendgrid.com]
+  backend-v2:
+    environment:
+      SEND_GRID_API_KEY: SG.smoke
+      NODE_EXTRA_CA_CERTS: /mail.crt
+    volumes:
+      - ./mail.crt:/mail.crt:ro
