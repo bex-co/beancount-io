@@ -111,6 +111,11 @@ SLOW_FILES = 150
 DURATION = re.compile(r"^([\d.]+)s (?:call|setup|teardown)\s+(tests/\S+?)::", re.MULTILINE)
 # A module this share of the tests imports (the Typer app) is how they start, not what they test.
 HUB_SHARE = 0.15
+# An entry of yarn.lock: the `name@range` list it answers and its version, which Yarn 1 quotes and Yarn 4 does not.
+LOCKED = re.compile(r'^(\S.*):\n(?:  .*\n)*?  version:? "?([^"\n]+)"?$', re.MULTILINE)
+LOCKED_NAME = re.compile(r"(?:^|, )(@?[^@,\s]+)@")
+# The version Yarn 4 gives a workspace or a linked folder: it is not installed, so it has no version to compare.
+LOCAL_PACKAGE = "0.0.0-use.local"
 
 
 def git(*args: str) -> str:
@@ -380,6 +385,51 @@ def node_note(package: str) -> str | None:
     )
 
 
+def locked_versions(lockfile: str) -> dict[str, set[str]]:
+    """Each name a Yarn 1 or Yarn 4 LOCKFILE installs a package under -> the versions it lists for that name."""
+    versions: dict[str, set[str]] = {}
+    for header, version in LOCKED.findall(lockfile):
+        if version == LOCAL_PACKAGE:
+            continue
+        for name in LOCKED_NAME.findall(header.replace('"', "")):
+            versions.setdefault(name, set()).add(version)
+    return versions
+
+
+def install_note(package: str) -> str | None:
+    """What to say when PACKAGE's tests failed on a `node_modules` that its yarn.lock has moved on from.
+
+    Like `node_note`, not a reason to stop. It compares every package at the top level, because a transitive
+    one can be stale while all direct ones are current. Two things are normal and not reported: a transitive
+    package that is absent (it may be for another platform) and a leftover that the lockfile does not name.
+    """
+    home = ROOT / PACKAGES[package]
+    modules, lockfile = home / "node_modules", home / "yarn.lock"
+    if not modules.is_dir() or not lockfile.exists():
+        return None
+    locked = lockfile.read_text()
+    manifest = json.loads((home / "package.json").read_text())
+    wrong = []
+    for name, versions in locked_versions(locked).items():
+        try:
+            found = json.loads((modules / name / "package.json").read_text()).get("version")
+        except (OSError, ValueError):
+            continue
+        if found and found not in versions:
+            wrong.append(f"{name} {found} (locked: {' or '.join(sorted(versions))})")
+    direct = {**manifest.get("dependencies", {}), **manifest.get("devDependencies", {})}
+    wrong += [f"{name} (not installed)" for name in direct if not (modules / name / "package.json").exists()]
+    if not wrong:
+        return None
+    more = f" and {len(wrong) - 3} more" if len(wrong) > 3 else ""
+    frozen = "--immutable" if "\n__metadata:\n" in locked else "--frozen-lockfile"
+    return (
+        f"test-changed: {PACKAGES[package]}/node_modules is not what its yarn.lock lists: "
+        f"{', '.join(wrong[:3])}{more}. Failures above may come from that alone: "
+        f"run `cd {PACKAGES[package]} && yarn install {frozen}` and test again."
+    )
+
+
 @contextlib.contextmanager
 def machine_lock() -> Iterator[None]:
     if fcntl is None or os.environ.get("CI"):
@@ -495,8 +545,9 @@ def main() -> int:
         for package, files in jobs:
             done = subprocess.run(command(package, files, workers), cwd=ROOT / PACKAGES[package], env=env, check=False)
             if done.returncode != 0:
-                if note := node_note(package):
-                    print(note, flush=True)
+                for note in (install_note(package), node_note(package)):
+                    if note:
+                        print(note, flush=True)
                 return done.returncode
     return 0
 
