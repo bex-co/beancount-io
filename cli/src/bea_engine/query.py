@@ -5978,7 +5978,7 @@ def _occurrence[T](found: list[T], occurrence: tuple[int, int] | None) -> list[T
     return found[index:] if index == count - 1 else found[index : index + 1]
 
 
-_DOCUMENTS_OPTION = re.compile(r'\s*option\s+"documents"\s+"((?:[^"\\]|\\.)*)"')
+_DOCUMENTS_OPTION = re.compile(r'\s*option\s*"documents"\s*"((?:[^"\\]|\\.)*)"')
 _DOCUMENT_ROOT = re.compile(r"Document root '(?P<folder>.*)' does not exist\Z", re.DOTALL)
 _DOCUMENT_FILE = re.compile(
     r"(?:Invalid date on document file '(?P<misdated>.*)': [^']*"

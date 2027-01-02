@@ -260,7 +260,7 @@ def checked_operating_currencies(options: Mapping[str, Any]) -> list[str]:
 
 def _option_location(options: Mapping[str, Any], name: str, value: str) -> str:
     """` at FILE:LINE` for the option line setting `value`, or nothing when no file shows it."""
-    line = re.compile(rf'^\s*option\s+"{re.escape(name)}"\s+"{re.escape(value)}"')
+    line = re.compile(rf'^\s*option\s*"{re.escape(name)}"\s*"{re.escape(value)}"')
     for filename in options.get("include") or ():
         try:
             # The parser skips a leading mark, and `\s` does not match it: an

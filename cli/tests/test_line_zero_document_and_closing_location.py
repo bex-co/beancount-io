@@ -122,6 +122,25 @@ def test_a_missing_documents_folder_is_named_at_its_option(tmp_path: Path, absol
     assert (books / "main.bean").read_bytes() == before
 
 
+@pytest.mark.parametrize(
+    "spelling",
+    ['option"documents""statements"', 'option"documents" "statements"', 'option "documents""statements"'],
+    ids=["touching-both", "touching-name", "touching-value"],
+)
+def test_a_missing_documents_folder_is_named_at_its_option_when_strings_touch(tmp_path: Path, spelling: str) -> None:
+    # Beancount's lexer needs no space between a keyword and its strings
+    # (`include"x"`), and both sides read the option (w5/988): the engine
+    # must name a touching spelling's line too, not leave the error at line 0.
+    books = _books(tmp_path)
+    main = books / "main.bean"
+    main.write_text(main.read_text().replace('option "documents" "statements"', spelling))
+
+    result = _bea(tmp_path, "--json", "check")
+
+    assert result.returncode == 1, result.stderr
+    assert json.loads(result.stderr)["error"]["details"] == [f"{main}:4: {_missing(books / 'statements')}"]
+
+
 def test_init_existing_records_and_shows_the_documents_option_line(tmp_path: Path) -> None:
     books = _books(tmp_path)
 
