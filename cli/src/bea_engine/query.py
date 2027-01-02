@@ -6284,7 +6284,7 @@ def plugin_directive(
     from bea_engine.ledger.reader import decrypted_text
     from bea_engine.ledger.text import is_encrypted_member
 
-    directive = re.compile(rf"""^\s*plugin\s+"{re.escape(name)}"(?:\s+"((?:[^"\\]|\\.)*)")?""")
+    directive = re.compile(rf"""^\s*plugin\s*"{re.escape(name)}"(?:\s*"((?:[^"\\]|\\.)*)")?""")
     if is_encrypted_member(ledger_file):
         text = decrypted_text(os.fspath(ledger_file))
         if text is None:
