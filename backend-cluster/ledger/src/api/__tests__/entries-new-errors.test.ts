@@ -96,6 +96,10 @@ function errorsOf(text: string, routed = "") {
   return errors;
 }
 
+const UNNAMED = "Assets:Cash -5 ACME @ 120 USD names no lot";
+/** The lines the last check was asked to judge for the lots they name. */
+let judged:
+  { file: string; startLine: number; lineCount: number }[] | undefined;
 let baselineReads = 0;
 let unloadedPaths = new Set<string>();
 let extraFiles: Record<string, string> = {};
@@ -112,15 +116,24 @@ jest.mock("../service-context", () => ({
       },
       checkProjectedErrors: async ({
         overlays,
+        written,
       }: {
         overlays: { path: string; content: string }[];
+        written?: { file: string; startLine: number; lineCount: number }[];
       }) => {
+        judged = written;
         const main = overlays.find((overlay) => overlay.path === "main.bean");
         const routed = overlays
           .filter((overlay) => overlay.path !== "main.bean")
           .map((overlay) => fromB64(overlay.content))
           .join("\n");
-        return errorsOf(main ? fromB64(main.content) : mainContent, routed);
+        return [
+          // A sale of what Assets:Cash holds at cost, when asked to look.
+          ...(written && main && fromB64(main.content).includes("-5 ACME @")
+            ? [{ message: UNNAMED, code: "UNNAMED_LOT" }]
+            : []),
+          ...errorsOf(main ? fromB64(main.content) : mainContent, routed),
+        ];
       },
       // Every file the write touches is already included unless marked unloaded.
       projectedSourceFiles: async ({
@@ -255,6 +268,65 @@ describe("bulk entries refuse a write that adds ledger errors", () => {
       expect(detail).toBe(
         `Balance failed for Assets:Savings: expected 5.00 USD, got 0 USD (main.bean:${current}); Posting to inactive account Assets:Old (in entry 1 being added to main.bean)`,
       );
+    });
+  });
+
+  // w31-routine/797: bean-check books a sale that names no lot as a short of
+  // its own, so the handler asks for the entries it adds to be judged.
+  describe("a sale that names no lot", () => {
+    const sale = (...others: [string, string, string][]) => ({
+      type: "transaction",
+      item: {
+        date: "2026-12-13",
+        flag: "*",
+        narration: "sell",
+        postings: [
+          {
+            account: "Assets:Cash",
+            units: { number: "-5", currency: "ACME" },
+            price: { number: "120", currency: "USD" },
+          },
+          ...others.map(([account, number, currency]) => ({
+            account,
+            units: { number, currency },
+          })),
+        ],
+      },
+    });
+    const PAID: [string, string, string] = ["Equity:Opening", "600", "USD"];
+
+    it("is refused for a caller that asks, at the lines it is added on", async () => {
+      const response = await post({ entries: [sale(PAID)], checkLots: true });
+      const body = (await response.json()) as Record<string, any>;
+      expect(response.status).toBe(400);
+      expect(body.code).toBe("NEW_LEDGER_ERRORS");
+      expect(body.details.detail).toContain(UNNAMED);
+      expect(committed).toEqual([]);
+      expect(judged).toEqual([
+        { file: "main.bean", startLine: 3, lineCount: 3 },
+      ]);
+    });
+
+    it("is refused for its lot, not for the gain typed beside it", async () => {
+      const entries = [sale(PAID, ["Equity:Opening", "-100", "USD"])];
+      const asked = await post({ entries, checkLots: true });
+      expect(((await asked.json()) as Record<string, any>).code).toBe(
+        "NEW_LEDGER_ERRORS",
+      );
+      const other = [sale(["Equity:Opening", "600", "EUR"])];
+      other[0]!.item.postings[0]!.units.number = "-4";
+      const imbalance = await post({ entries: other, checkLots: true });
+      expect(((await imbalance.json()) as Record<string, any>).code).toBe(
+        "UNBALANCED",
+      );
+      expect(committed).toEqual([]);
+    });
+
+    it("is written for a caller that cannot state a cost", async () => {
+      const response = await post({ entries: [sale(PAID)] });
+      expect(response.status).toBe(200);
+      expect(judged).toBeUndefined();
+      expect(committed).toHaveLength(1);
     });
   });
 

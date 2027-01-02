@@ -341,6 +341,10 @@ function bookingMethodOf(options: ReturnType<typeof scanOptions>): string {
   );
 }
 
+/** The method `source` books an account under when its `open` names none. */
+export const defaultBookingMethod = (source: string | undefined): string =>
+  bookingMethodOf(scanOptions(source ?? ""));
+
 /**
  * The method an account's booked entries are written out under. Each posting
  * names its lot by then, so none is matched to one again: listed by line, a

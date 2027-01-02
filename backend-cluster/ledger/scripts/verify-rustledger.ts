@@ -132,6 +132,7 @@ import { verifyPostingComments } from "./posting-comments";
 import { verifyCrossFileTwinSources } from "./cross-file-twin-sources";
 import { verifyMetaKeyOrder } from "./meta-key-order";
 import { verifyOrphanedBudget } from "./orphaned-budget";
+import { verifyUnnamedLots } from "./unnamed-lots";
 import { verifyStockDates } from "./stock-dates";
 import { verifyNoneLotDates } from "./none-lot-dates";
 import { verifyNoneImplicitPrices } from "./none-implicit-prices";
@@ -9684,6 +9685,7 @@ const CHECKS: Check[] = [
   verifyEditErrorLines,
   verifyProjectedEditLines,
   verifyOrphanedBudget,
+  verifyUnnamedLots,
   verifyStockDates,
   verifyNoneLotDates,
   verifyNoneImplicitPrices,

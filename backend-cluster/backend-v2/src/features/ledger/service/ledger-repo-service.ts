@@ -170,11 +170,17 @@ export interface ILedgerRepoService {
    * holds the full post-change UTF-8 text, or `null` to project a deletion.
    * Powers edit dry runs (w2/m26). Gated on write authority like the commit
    * it previews — a preview refuses exactly what the write would.
+   *
+   * `written` is where the entries the files add start, by 1-based line: a
+   * posting of theirs that names no lot its account holds is an error too
+   * (w31-routine/797). A file write, which is as its writer left it, gives
+   * none.
    */
   checkProjectedFiles(params: {
     ledgerId: string;
     identity: Identity;
     overlays: { path: string; content: string | null }[];
+    written?: { path: string; line: number }[];
   }): Promise<BeancountErrorPublic[]>;
 
   /**
@@ -736,8 +742,9 @@ export class LedgerRepoService
     ledgerId: string;
     identity: Identity;
     overlays: { path: string; content: string | null }[];
+    written?: { path: string; line: number }[];
   }): Promise<BeancountErrorPublic[]> {
-    const { ledgerId, identity, overlays } = params;
+    const { ledgerId, identity, overlays, written } = params;
     await authorizeLedger(
       identity,
       ledgerId,
@@ -762,6 +769,7 @@ export class LedgerRepoService
               ? null
               : Buffer.from(overlay.content, "utf8").toString("base64"),
         })),
+        ...(written && { written }),
       }),
       "check projected files",
     );

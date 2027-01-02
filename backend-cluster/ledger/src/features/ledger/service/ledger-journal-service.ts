@@ -117,6 +117,7 @@ import {
   type ProjectedLedgerErrors,
 } from "@/features/ledger/utils/new-ledger-errors";
 import { orphanedBudgets } from "@/features/ledger/utils/orphaned-budgets";
+import { withUnnamedLots } from "@/features/ledger/utils/unnamed-lots";
 import type { CacheHelper } from "@/shared/cache";
 import { logger } from "@/shared/logger";
 import {
@@ -1165,6 +1166,10 @@ export class LedgerJournalService {
    * A budget the write orphans is a new error too, at its line: bean-check
    * never reads a `custom "budget"` account, so dropping the only `open` it
    * relies on read as clean (w31-routine/170, {@link orphanedBudgets}).
+   *
+   * So is a posting an edit leaves with no lot named, where its account holds
+   * any, unless the entry had it already (w31-routine/797,
+   * {@link withUnnamedLots}).
    */
   private async projectWriteErrors(
     loaded: LoadedLedgerWithManagedPrices,
@@ -1189,8 +1194,28 @@ export class LedgerJournalService {
       toBeancountErrorsPublic(
         (await parseLedgerFiles(fileMap, entryPoint, { repoPaths })).errors,
       );
+    const after = await errorsOf(projected);
+    const replaced = action === "update" ? [...(edits ?? [])] : [];
+    const linesOf = (count: (edit: LineEdit) => number) =>
+      replaced.flatMap(([file, ranges]) =>
+        ranges.map((edit) => ({
+          file,
+          startLine: edit.start,
+          lineCount: count(edit),
+        })),
+      );
     const checked = await projectNewLedgerErrors(
-      await errorsOf(projected),
+      replaced.length === 0
+        ? after
+        : await withUnnamedLots(
+            after,
+            { files: projected, entryPoint, repoPaths },
+            linesOf(({ lines }) => lines),
+            {
+              ledger: { files, entryPoint, repoPaths },
+              lines: linesOf(({ start, end }) => end - start),
+            },
+          ),
       () => errorsOf(files),
       moved,
     );

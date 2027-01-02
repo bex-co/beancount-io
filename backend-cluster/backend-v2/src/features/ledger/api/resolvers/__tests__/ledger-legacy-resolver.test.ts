@@ -214,6 +214,8 @@ describe("LedgerLegacyResolver", () => {
         false,
         false,
         undefined,
+        // Its amounts have no cost to name a lot with (w31-routine/797).
+        false,
       );
     });
 
@@ -244,6 +246,7 @@ describe("LedgerLegacyResolver", () => {
         false,
         false,
         undefined,
+        false,
       );
     });
 
@@ -274,6 +277,7 @@ describe("LedgerLegacyResolver", () => {
         false,
         false,
         undefined,
+        false,
       );
     });
 
@@ -315,6 +319,7 @@ describe("LedgerLegacyResolver", () => {
         false,
         false,
         undefined,
+        false,
       );
     });
 
@@ -381,6 +386,7 @@ describe("LedgerLegacyResolver", () => {
         false,
         false,
         undefined,
+        false,
       );
     });
   });
@@ -1456,6 +1462,7 @@ describe("LedgerLegacyResolver", () => {
         false,
         false,
         undefined,
+        false,
       );
     });
 

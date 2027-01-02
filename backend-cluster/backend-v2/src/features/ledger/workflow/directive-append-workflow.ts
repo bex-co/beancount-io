@@ -401,6 +401,9 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
         ledgerId,
         identity,
         targets.map(({ path: p, content }) => ({ path: p, content })),
+        targets.flatMap(({ path: p, placed }) =>
+          placed.map(({ line }) => ({ path: p, line })),
+        ),
       ),
       budgets.length === 0
         ? Promise.resolve([])
@@ -674,12 +677,15 @@ export class DirectiveAppendWorkflow implements IDirectiveAppendWorkflow {
     ledgerId: string,
     identity: Identity,
     overlays: { path: string; content: string }[],
+    /** Where the appended directives start (w31-routine/797). */
+    written?: { path: string; line: number }[],
   ) {
     return toBeanCheckErrors(
       await this.ledgerRepo.checkProjectedFiles({
         ledgerId,
         identity,
         overlays,
+        ...(written && { written }),
       }),
     );
   }

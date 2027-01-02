@@ -21,6 +21,7 @@ import {
   refuseProjectedErrors,
   type LineEdit,
 } from "@/features/ledger/utils/new-ledger-errors";
+import { UNNAMED_LOT_CODE } from "@/features/ledger/utils/unnamed-lots";
 import { quoteOpenAcross } from "@/foundation/rustledger/stray-quotes";
 import {
   checkTransactionBalance,
@@ -374,6 +375,18 @@ function assertCostPriceCurrencies(rows: BulkEntryWire[]): void {
   });
 }
 
+/**
+ * Whether an entry's imbalance might come from a posting that names no lot:
+ * it trades one commodity for another, and only the ledger knows which of
+ * them its accounts hold at cost.
+ */
+const mayNameNoLot = (postings: readonly BalancePosting[]): boolean =>
+  new Set(
+    postings.flatMap(({ units, cost }) =>
+      units && !cost ? [units.currency] : [],
+    ),
+  ).size > 1;
+
 export function setEntriesHandler(router: Router): void {
   // operationId: addBulkEntries — POST /entries/{o}/{r}/bulk →
   // success({entry_hashes})
@@ -392,10 +405,13 @@ export function setEntriesHandler(router: Router): void {
         attachments?: unknown;
         /** The commit to work the write out on (w23-routine/548). */
         base?: unknown;
+        /** Judge a posting that names no lot as an error (w31-routine/797). */
+        checkLots?: boolean | null;
       };
       const defaultFilename = body.filename || "main.bean";
       const allowInvalid = body.allowInvalid === true;
       const dryRun = body.dryRun === true;
+      const checkLots = body.checkLots === true;
       const base = readBase(body.base);
       const rows = body.entries ?? [];
       if (rows.length === 0) {
@@ -462,6 +478,9 @@ export function setEntriesHandler(router: Router): void {
       // deliberately with `allowInvalid`. One posting per transaction may omit
       // its amount: the residual interpolates it, or with none left the parse
       // drops it as stock does, and the posting renders elided, as written.
+      // A sale that names no lot is out by the gain typed beside it, and the
+      // lot is what to fix: its refusal waits for the check below.
+      let unbalanced: UnbalancedTransactionError | undefined;
       if (!allowInvalid) {
         // Both engines honor an `option` only in the entry point, so the
         // tolerance comes from main.bean alone — read even when no entry goes
@@ -498,10 +517,13 @@ export function setEntriesHandler(router: Router): void {
           );
           if (check.ok) return;
           if (check.value.kind === "unbalanced") {
-            throw new UnbalancedTransactionError(
+            const refusal = new UnbalancedTransactionError(
               `entry ${idx}: ${check.value.message}`,
               { residual: check.value.residuals.join(", "), entry: idx },
             );
+            if (!checkLots || !mayNameNoLot(postings)) throw refusal;
+            unbalanced ??= refusal;
+            return;
           }
           throw new BadUserInputError(`entry ${idx}: ${check.value.message}`);
         });
@@ -681,7 +703,11 @@ export function setEntriesHandler(router: Router): void {
         enforceInputLimits: false,
         // A `document` naming an attachment finds it, as the commit's tree will.
         addedFiles: attachments.map(({ path }) => path),
+        ...(checkLots && { written: ranges }),
       });
+      if (unbalanced && !after.some(({ code }) => code === UNNAMED_LOT_CODE)) {
+        throw unbalanced;
+      }
       const projection = await projectNewLedgerErrors(after, () =>
         data.getErrors({ ...ledger, userId: undefined }),
       );

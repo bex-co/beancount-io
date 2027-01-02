@@ -76,6 +76,8 @@ export class LegacyEntryWorkflow implements ILegacyEntryWorkflow {
         false,
         false,
         input.requestId,
+        // Its amounts have no cost, so a refusal would leave no way to write.
+        false,
       )
       .catch((error: unknown) => {
         // The legacy mutation has no allowInvalid argument to offer.

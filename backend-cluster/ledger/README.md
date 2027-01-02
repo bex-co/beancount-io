@@ -1423,6 +1423,21 @@ The engine's entries carry no line, so each budget is paired with its header by
 its date and the kinds of its values. `engine-fava-budget-errors.test.ts` and
 `scripts/orphaned-budget.ts` check them.
 
+## Validation: a posting that names no lot
+
+Stock books a posting with no cost as a position of its own, beside the lots
+its account holds, and calls it valid: `-5 ACME @ 120 USD` beside
+`10 ACME {100 USD}` is a short of 5, with no gain. `bea` refuses such a posting
+in the entries it writes, and so do the entry writes here
+(`unnamed-lots.ts`, w31-routine/797), with the code `UNNAMED_LOT`. It is not one
+of the ledger's errors: no read reports it, and only the entries a write names
+are judged. `POST /entries/{owner}/{repo}/bulk` judges its rows with
+`checkLots`, `POST /reports/{owner}/{repo}/check` the entries that start on the
+lines in `written`, and the source-slice update the entry it writes, unless the
+entry had the posting already. Without those, as for a file write or a bank
+import, nothing is judged. `yarn verify:rustledger` (`scripts/unnamed-lots.ts`)
+sends the postings each message spells out back to the engine.
+
 ## Booking: `implicit_prices` on a `NONE` account
 
 Stock's `implicit_prices` keeps an inventory of its own for each account and

@@ -1322,6 +1322,11 @@ export interface EntryAddBulkEntriesRequest {
    * The full sha of the commit to work the write out on, instead of the latest: its files are read as that commit left them, and the write is a 409 once one of them has changed since. With `dryRun` it also asks what became of this same write, sent before on this `base` and never answered: when it was committed, the answer is that commit's, `commit` included.
    */
   base?: string | null;
+  /**
+   * Checklots
+   * Count a posting that names no lot, or no cost for a purchase, while its account holds the commodity at cost as a new error (`UNNAMED_LOT`), which bean-check does not report. Left out by a caller whose rows cannot state a cost, such as a bank import.
+   */
+  checkLots?: boolean | null;
 }
 
 /**
@@ -3801,6 +3806,11 @@ export interface LedgerCheckProjectedFilesOptions {
    * Projected file contents: base64 UTF-8 text, or null to project a deletion. Parsed without committing.
    */
   files: ProjectedFileOverlay[];
+  /**
+   * Written
+   * Where the entries that the files add start. A posting of theirs that names no lot, or no cost for a purchase, while its account holds the commodity at cost is an error too (`UNNAMED_LOT`), which bean-check does not report. Left out, as for a file write, no entry is judged.
+   */
+  written?: SourceLineLocation[] | null;
 }
 
 /** ProjectedFileOverlay */

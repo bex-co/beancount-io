@@ -17,12 +17,39 @@ import {
   parseFavaOptions,
   resolveConversion,
   stockKeptEntries,
+  type ReplacedSourceRange,
 } from "@/foundation/rustledger";
 import { BadUserInputError } from "@/shared/errors";
 import { accountReferenceCounts } from "@/features/ledger/utils/account-entries";
 
 /** An append writes at most 50 directives; this leaves room, not a ledger. */
 const MAX_LOCATIONS = 200;
+
+/** The lines a body's `{path, line}` (1-based) list names, as ranges of one. */
+function readLocations(
+  locations: unknown,
+  field: string,
+): ReplacedSourceRange[] {
+  if (!Array.isArray(locations) || locations.length > MAX_LOCATIONS) {
+    throw new BadUserInputError(
+      `at most ${MAX_LOCATIONS} locations may be resolved at once`,
+      field,
+    );
+  }
+  return locations.map((location: unknown, index) => {
+    const { path, line } = (location ?? {}) as Record<string, unknown>;
+    if (
+      typeof path !== "string" ||
+      !Number.isInteger(line) ||
+      (line as number) < 1
+    ) {
+      throw new BadUserInputError(
+        `${field}[${index}] must name a path and a 1-based line`,
+      );
+    }
+    return { file: path, startLine: (line as number) - 1, lineCount: 1 };
+  });
+}
 
 /** The shared `time`/`filter`/`account` selector triple. */
 function selectors(ctx: Parameters<typeof ledgerIdOf>[0]) {
@@ -80,17 +107,23 @@ export function setReportsHandler(router: Router): void {
 
   // operationId: checkProjectedErrors — POST /reports/{o}/{r}/check
   // bean-check over projected file contents (base64 text; null deletes),
-  // parsed without committing. Powers dry-run previews (w2/m26).
+  // parsed without committing. Powers dry-run previews (w2/m26). `written`
+  // holds the 1-based lines of the entries the files add, whose postings are
+  // checked for the lots they name too (w31-routine/797).
   router.post(`${base}/check`, authMiddleware, async (ctx) => {
     const { data } = servicesForRequest(ctx);
     const body = (ctx.request.body ?? {}) as {
       files?: { path: string; content: string | null }[];
+      written?: unknown;
     };
     ctx.body = successResponse(
       await data.checkProjectedErrors({
         ledgerId: ledgerIdOf(ctx),
         userId: undefined,
         overlays: body.files ?? [],
+        ...(body.written != null && {
+          written: readLocations(body.written, "written"),
+        }),
       }),
     );
   });
@@ -120,32 +153,9 @@ export function setReportsHandler(router: Router): void {
     const { data } = servicesForRequest(ctx);
     const body = (ctx.request.body ?? {}) as {
       files?: { path: string; content: string | null }[];
-      locations?: { path: string; line: number }[];
+      locations?: unknown;
     };
-    const locations = body.locations ?? [];
-    if (!Array.isArray(locations) || locations.length > MAX_LOCATIONS) {
-      throw new BadUserInputError(
-        `at most ${MAX_LOCATIONS} locations may be resolved at once`,
-      );
-    }
-    const ranges = locations.map((location, index) => {
-      if (
-        location === null ||
-        typeof location !== "object" ||
-        typeof location.path !== "string" ||
-        !Number.isInteger(location.line) ||
-        location.line < 1
-      ) {
-        throw new BadUserInputError(
-          `locations[${index}] must name a path and a 1-based line`,
-        );
-      }
-      return {
-        file: location.path,
-        startLine: location.line - 1,
-        lineCount: 1,
-      };
-    });
+    const ranges = readLocations(body.locations ?? [], "locations");
     ctx.body = successResponse({
       entry_hashes: await data.projectedEntryIds({
         ledgerId: ledgerIdOf(ctx),

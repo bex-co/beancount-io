@@ -208,6 +208,7 @@ describe("LedgerEntryService", () => {
             },
           ],
           allowInvalid: false,
+          checkLots: true,
         },
         // Web writes carry no exemption header; mobile would pass one here.
         {},

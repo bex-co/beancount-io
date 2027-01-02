@@ -30,6 +30,13 @@ export interface BeanCheckError {
 export const UNBALANCED_ERROR_CODE = "E3001";
 
 /**
+ * A posting that names no lot while its account holds the commodity at cost:
+ * the ledger service's own error, for the entries a write brings
+ * (w31-routine/797). An imbalance beside one is mostly the gain it lacks.
+ */
+export const UNNAMED_LOT_ERROR_CODE = "UNNAMED_LOT";
+
+/**
  * A located syntax error, per the ledger engine (`parseMultiFile` reports
  * these with file and line; w21/187). An unlocatable file keeps the `LOAD`
  * code with a "parse errors in ..." summary instead.

@@ -70,6 +70,7 @@ import {
 import type { CacheHelper } from "@/shared/cache";
 import type { DirectiveJson } from "@rustledger/wasm";
 import { accountEntryCounts } from "@/features/ledger/utils/account-entries";
+import { withUnnamedLots } from "@/features/ledger/utils/unnamed-lots";
 import { decodeProjectedText } from "@/features/gitea/utils/gitea-file-content";
 import {
   toAttributesPublic,
@@ -422,11 +423,18 @@ export class LedgerDataService {
     return this.loadManagedPrices(params.ledgerId, params.userId, true);
   }
 
+  /**
+   * The errors of the ledger `overlays` would leave. Given where the entries
+   * a write adds land (`written`), a posting of theirs that names no lot is
+   * one too ({@link withUnnamedLots}); a file write, which gives none, is not
+   * judged by it.
+   */
   async checkProjectedErrors(
     params: AtCommitParams & {
       overlays: ProjectedFileOverlay[];
       enforceInputLimits?: boolean;
       addedFiles?: readonly string[];
+      written?: readonly ReplacedSourceRange[];
     },
   ): Promise<BeancountErrorPublic[]> {
     const { projected, entryPoint, repoPaths, managedPrices } =
@@ -448,9 +456,16 @@ export class LedgerDataService {
     const snapshot = await parseLedgerFiles(projected, entryPoint, {
       repoPaths,
     });
-    return toBeancountErrorsPublic(
+    const errors = toBeancountErrorsPublic(
       withManagedPriceCauses(snapshot.errors, managedPrices),
     );
+    return params.written
+      ? withUnnamedLots(
+          errors,
+          { files: projected, entryPoint, repoPaths },
+          params.written,
+        )
+      : errors;
   }
 
   async projectedEntryIds(

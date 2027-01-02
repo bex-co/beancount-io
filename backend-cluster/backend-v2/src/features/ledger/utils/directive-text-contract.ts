@@ -6,6 +6,7 @@ import {
   citation,
   hasParseError,
   UNBALANCED_ERROR_CODE,
+  UNNAMED_LOT_ERROR_CODE,
   type BeanCheckError,
   type LineEdits,
 } from "@/features/ledger/utils/bean-check-errors";
@@ -80,7 +81,8 @@ export interface AppendDirectiveTextResult {
  * `allowInvalid` and mean it — and because `addLedgerEntries` already answers
  * `UNBALANCED` for the same mistake made in the structured dialect. The two
  * write paths refusing the same thing under different codes is exactly the
- * dialect problem w2/m28 removed.
+ * dialect problem w2/m28 removed. A sale that names no lot is not one, as
+ * there: what it lacks is the lot, and the gain typed beside it is right.
  *
  * `newErrors` are at their lines in the written text; `edited` are the
  * write's line edits, so each error is named where the reader finds it
@@ -101,11 +103,13 @@ export function unbalancedOrValidationError(
   // travelling through — or an engine build that reports none — fall back to
   // the wording, so a deployment mid-rollout degrades to the old behaviour
   // rather than misclassifying.
-  const unbalanced = newErrors.some((error) =>
-    error.code
-      ? error.code === UNBALANCED_ERROR_CODE
-      : /does not balance|residual/i.test(error.message),
-  );
+  const unbalanced =
+    !newErrors.some(({ code }) => code === UNNAMED_LOT_ERROR_CODE) &&
+    newErrors.some((error) =>
+      error.code
+        ? error.code === UNBALANCED_ERROR_CODE
+        : /does not balance|residual/i.test(error.message),
+    );
   if (unbalanced) {
     // bean-check states the residual in its own message; carrying it through
     // means the error's hint names the amount that is missing.

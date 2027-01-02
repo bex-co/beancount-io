@@ -3825,7 +3825,53 @@ per-unit market annotation (`@`), and `totalPrice` the whole-posting price
 (`@@`). Cost and price are different facts: cost says what was paid for the
 lot, price says what one unit was worth. A posting takes at most one price —
 `price` with `totalPrice` is refused — and cost, like either price, needs
-units. Postings take string-valued `meta`, written beneath the posting line;
+units. A sale needs both, the cost of the lot it takes and the price it
+fetched, with an income account as the one posting with no amount, which takes
+the gain. Five shares bought at 100 USD on 2026-08-03 and sold at 120 USD:
+
+```json
+{
+  "type": "transaction",
+  "entry": {
+    "date": "2026-08-20",
+    "flag": "*",
+    "narration": "Sell 5 ACME",
+    "postings": [
+      {
+        "account": "Assets:Broker",
+        "units": { "number": "-5", "currency": "ACME" },
+        "cost": { "number": "100", "currency": "USD", "date": "2026-08-03" },
+        "price": { "number": "120", "currency": "USD" }
+      },
+      {
+        "account": "Assets:Cash",
+        "units": { "number": "600", "currency": "USD" }
+      },
+      { "account": "Income:Gains" }
+    ]
+  }
+}
+```
+
+With the price alone, Beancount books a short of 5 beside the lot: the lot
+stays whole, `capital-gains` has no sale, and the next purchase finds "No
+matching lot". bean-check calls that valid, so the ledger checks it for the
+entry writes (w31-routine/797): `addLedgerEntries`, `appendLedgerText` and
+`updateEntrySource`, with their REST and GraphQL twins. A new posting with no
+cost is an error, with the code `UNNAMED_LOT`, when its account holds lots of
+the commodity at cost before the entry and the posting gives units up, at a
+price or not, or takes units in at a price. On a short, the two sides change
+places. The commit is refused with `VALIDATION_FAILED`, a preview is
+`valid: false`, and the message spells out the postings to send; `allowInvalid`
+records the entry and reports the error. An imbalance caused by a gain typed
+beside such a sale is named after it. Left alone are an account booked `NONE`,
+an account with no lot of the commodity (a currency exchange, a short opened at
+a price), units that the account's other units with no cost cover, and a
+posting that an edit keeps as it was. File writes, bank and receipt imports and
+the older GraphQL `addEntries` are not checked. Where "No matching lot" refuses
+an entry because of such a position, the message names the entry that made it.
+
+Postings take string-valued `meta`, written beneath the posting line;
 so does every directive but a budget — `open`, `close`, `commodity`, `price`,
 `balance`, `note`, `event`, `document`, `pad` and the transaction — written
 quoted as given, beneath the directive (a value that is not a string, a key

@@ -454,6 +454,11 @@ export interface ILedgerEntryService {
     dryRun?: boolean,
     /** Retry key: the same id and request return the first result (w3-routine/m61). */
     requestId?: string | null,
+    /**
+     * Count a posting that names no lot its account holds as a new error
+     * (w31-routine/797); false for a caller that cannot state a cost.
+     */
+    checkLots?: boolean,
   ): Promise<AddBulkEntriesResult>;
 
   /**
@@ -499,11 +504,16 @@ export interface ILedgerEntryWriter {
      * `run` is the write's `requestId` at work: its attempts that were never
      * answered, each as the commit it was worked out on. One that landed is
      * the result, and nothing is written again (w23-routine/548).
+     *
+     * `checkLots` counts a posting that names no lot its account holds as a
+     * new error (w31-routine/797). Left out where the rows cannot state a
+     * cost: a receipt's.
      */
     options?: {
       refuseOnError?: boolean;
       attachments?: BulkEntriesAttachment[];
       run?: EntryWriteRun<string>;
+      checkLots?: boolean;
     },
   ): Promise<AddBulkEntriesResult>;
 }
@@ -524,6 +534,7 @@ export class LedgerEntryService implements ILedgerEntryService {
     allowInvalid = false,
     dryRun = false,
     requestId?: string | null,
+    checkLots = true,
   ): Promise<AddBulkEntriesResult> {
     const ledgerId = `${ledgerOwner}/${ledgerName}`;
     await authorizeLedger(
@@ -555,7 +566,7 @@ export class LedgerEntryService implements ILedgerEntryService {
         platform,
         allowInvalid,
         dryRun,
-        { run },
+        { run, checkLots },
       );
     // A dry run writes nothing, so there is nothing to make idempotent; its
     // id is still checked as the commit's would be. Nor can it lose a race:
@@ -689,9 +700,11 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       refuseOnError?: boolean;
       attachments?: BulkEntriesAttachment[];
       run?: EntryWriteRun<string>;
+      checkLots?: boolean;
     },
   ): Promise<AddBulkEntriesResult> {
     const refuseOnError = options?.refuseOnError === true;
+    const checkLots = options?.checkLots === true;
     const attachments = options?.attachments ?? [];
     const run = dryRun ? undefined : options?.run;
     // Nested twins fold here, before any validation or build reads them.
@@ -927,7 +940,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         platform,
         allowInvalid,
         asDryRun,
-        { refuseOnError, attachments, base },
+        { refuseOnError, attachments, base, checkLots },
       );
     const written = run
       ? await this.addOnce(run, favaApiClient, ledgerOwner, ledgerName, add)
@@ -1190,6 +1203,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
       refuseOnError?: boolean;
       attachments?: BulkEntriesAttachment[];
       base?: string;
+      checkLots?: boolean;
     },
   ): Promise<WrittenEntries> {
     const previewing = dryRun && options?.refuseOnError !== true;
@@ -1207,6 +1221,7 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
           allowInvalid: allowInvalid || previewing,
           ...(dryRun && { dryRun }),
           ...(options?.base && { base: options.base }),
+          ...(options?.checkLots && { checkLots: true }),
           ...(options?.attachments &&
             options.attachments.length > 0 && {
               attachments: options.attachments,

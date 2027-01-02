@@ -1,0 +1,125 @@
+import { loadCachedFileMapForRepo } from "@/foundation/clients/load-cached-ledger-file-map";
+import { commitLedgerFiles } from "@/features/ledger/operations/commit-ledger-files";
+import { findEntrySliceAsync } from "@/foundation/rustledger/source-slice-worker";
+import { parseLedgerFiles, sliceSha256 } from "@/foundation/rustledger";
+import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
+import { bookedLedger } from "@/features/ledger/utils/__tests__/booked-ledger";
+import { NewLedgerErrorsError } from "@/shared/errors";
+
+// w31-routine/797: an edit that takes the lot off a sale committed as clean.
+// The engine cannot boot under jest, so the parse is a stub.
+jest.mock("@/foundation/clients/load-cached-ledger-file-map", () => ({
+  loadCachedFileMapForRepo: jest.fn(),
+}));
+jest.mock("@/features/ledger/operations/commit-ledger-files", () => ({
+  ...jest.requireActual("@/features/ledger/operations/commit-ledger-files"),
+  commitLedgerFiles: jest.fn(),
+}));
+jest.mock("@/foundation/rustledger", () => ({
+  ...jest.requireActual("@/foundation/rustledger"),
+  parseLedgerFiles: jest.fn(),
+}));
+jest.mock("@/foundation/rustledger/source-slice-worker", () => {
+  const findEntrySliceAsync = jest.fn();
+  return {
+    findEntrySliceAsync,
+    findEntrySlicesAsync: (files: unknown, entry: unknown, ids: string[]) =>
+      Promise.all(ids.map((id) => findEntrySliceAsync(files, entry, id))),
+  };
+});
+
+const loadMock = loadCachedFileMapForRepo as jest.Mock;
+const commitMock = commitLedgerFiles as jest.Mock;
+const parseMock = parseLedgerFiles as jest.Mock;
+const findMock = findEntrySliceAsync as jest.Mock;
+
+const SALE = [
+  '2026-08-20 * "sell"',
+  "  Assets:Broker -5 ACME {100 USD, 2026-08-03} @ 120 USD",
+  "  Assets:Cash 600 USD",
+  "  Income:Gains -100 USD",
+].join("\n");
+const NO_LOT = [
+  '2026-08-21 * "old"',
+  "  Assets:Broker -1 ACME @ 120 USD",
+  "  Assets:Cash 120 USD",
+].join("\n");
+const MAIN = `2026-08-03 * "buy"
+  Assets:Broker 10 ACME {100 USD, 2026-08-03}
+  Assets:Cash -1000 USD
+
+${SALE}
+
+${NO_LOT}
+`;
+
+beforeEach(() => {
+  commitMock.mockReset().mockResolvedValue({ commit: "c1" });
+  loadMock.mockResolvedValue({
+    files: { "main.bean": MAIN },
+    entryPoint: "main.bean",
+    repoPaths: ["main.bean"],
+    managedPrices: [],
+    managedPricePaths: [],
+  });
+  findMock.mockImplementation(
+    async (files: Record<string, string>, _entry: string, block: string) => {
+      const before = files["main.bean"]!.split(block)[0]!;
+      const startLine = before.split("\n").length - 1;
+      return {
+        file: "main.bean",
+        slice: block,
+        sha256: sliceSha256(block),
+        startLine,
+        endLine: startLine + block.split("\n").length,
+        localOccurrence: 0,
+      };
+    },
+  );
+  parseMock.mockImplementation(async (files: Record<string, string>) => ({
+    ...bookedLedger(files["main.bean"]!),
+    errors: [],
+    sourceDetails: {},
+  }));
+});
+
+const edit = (block: string, newContent: string, preview = false) =>
+  new LedgerJournalService(
+    { getPublicApiClient: jest.fn() } as never,
+    {} as never,
+  ).updateSourceSlice({
+    ledgerId: "alice/main",
+    userId: "user-1",
+    entryHash: block,
+    sha256sum: sliceSha256(block),
+    newContent,
+    ...(preview && { dryRun: true, allowInvalid: true }),
+  });
+const UNNAMED = "Assets:Broker -5 ACME @ 120 USD names no lot";
+const withoutLot = SALE.replace(" {100 USD, 2026-08-03}", "");
+
+describe("an edit that takes the lot off a sale", () => {
+  it("is refused, naming the posting and where it is", async () => {
+    await expect(edit(SALE, withoutLot)).rejects.toMatchObject({
+      constructor: NewLedgerErrorsError,
+      message: expect.stringMatching(
+        new RegExp(`this edit would .*${UNNAMED}.*\\(main\\.bean:5\\)$`),
+      ),
+    });
+    expect(commitMock).not.toHaveBeenCalled();
+  });
+
+  it("previews as one new error", async () => {
+    const { validation } = await edit(SALE, withoutLot, true);
+    expect(validation).toMatchObject({
+      errorsBefore: 0,
+      errorsAfter: 1,
+      newErrors: [{ message: expect.stringContaining(UNNAMED) }],
+    });
+  });
+
+  it("is not what an edit of an entry that never named one does", async () => {
+    await edit(NO_LOT, NO_LOT.replace('"old"', '"sold at last"'));
+    expect(commitMock).toHaveBeenCalledTimes(1);
+  });
+});
