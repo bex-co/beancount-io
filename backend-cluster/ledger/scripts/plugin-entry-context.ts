@@ -7,9 +7,11 @@
  * by `generated_from` (Fava 1.31 opens a drawn price on its transaction and a
  * drained balance on its close), and an edit or delete of it is refused
  * without touching that entry. A hash the journal does not list stays
- * `NOT_FOUND`. Run by `verify-rustledger.ts` (live engine; not a jest test).
+ * `NOT_FOUND`, except the one a copy of a Fava plugin names as
+ * `generated_from`: the journal lists the copies in the entry's place, and it
+ * still opens on the entry's text. Run by `verify-rustledger.ts` (live engine; not a jest test).
  */
-import { deepStrictEqual, rejects } from "node:assert";
+import { deepStrictEqual, ok, rejects } from "node:assert";
 import { NotFoundError, OperationNotAllowedError } from "@/shared/errors";
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
 import { singleFileRepoFactory } from "./single-file-repo";
@@ -155,13 +157,124 @@ plugin "beancount.plugins.currency_accounts" "Equity:FX"
   },
 ];
 
+/** Entries a Fava plugin replaces with copies, which alone the journal lists. */
+const REPLACED: { plugin: string; entry: string }[] = [
+  {
+    plugin: "fava.plugins.amortize_over",
+    entry: `2026-01-05 * "Insurer" "Car"
+  amortize_months: 3
+  Assets:Bank  -600.00 USD
+  Expenses:Insurance`,
+  },
+  {
+    plugin: "fava.plugins.forecast",
+    entry: `2026-01-05 # "Insurer" "Car [MONTHLY REPEAT 3 TIMES]"
+  Assets:Bank  -600.00 USD
+  Expenses:Insurance`,
+  },
+];
+
+const WRITTEN_PRICE = "2026-01-03 price QAIPR 1.1 USD";
+/** A price `implicit_prices` adds beside an identical written one. */
+const PRICE_TWINS = `plugin "beancount.plugins.implicit_prices"
+2026-01-01 open Assets:Fx
+2026-01-01 open Equity:Open
+
+2026-01-03 * "fx"
+  Assets:Fx  10 QAIPR @ 1.1 USD
+  Equity:Open
+
+${WRITTEN_PRICE}
+`;
+
 const REFUSED = {
   name: OperationNotAllowedError.name,
   message:
     /^Operation 'edit generated entry' not allowed: a plugin adds this entry to the ledger/,
 };
 
+/** The source a copy names opens by its hash, though no journal row has it. */
+async function verifyReplacedEntries(): Promise<void> {
+  for (const { plugin, entry } of REPLACED) {
+    const journal = new LedgerJournalService(
+      singleFileRepoFactory(`plugin "${plugin}"
+2026-01-01 open Assets:Bank USD
+2026-01-01 open Expenses:Insurance USD
+
+${entry}
+`) as never,
+      {} as never,
+    );
+    const params = { ledgerId: `synthetic/${plugin}`, userId: undefined };
+    const rows = (await journal.getJournal(params)).data as unknown as Row[];
+    const copies = rows.filter((row) => row.directive_type === "Transaction");
+    ok(copies.length > 1, `${plugin} lists copies`);
+    for (const { entry_hash: entryHash } of copies) {
+      const { generated_from: from } = await journal.getContext({
+        ...params,
+        entryHash,
+      });
+      ok(from, `a copy of ${plugin} names its source`);
+      ok(
+        rows.every((row) => row.entry_hash !== from),
+        `the journal does not list the source of a copy of ${plugin}`,
+      );
+      const source = await journal.getContext({ ...params, entryHash: from });
+      deepStrictEqual(source.slice, entry, `${plugin}'s source still opens`);
+    }
+  }
+}
+
+/**
+ * A price a plugin adds opens on its transaction even where an identical
+ * written price follows it, and a delete of it is refused: it once removed the
+ * written one.
+ */
+async function verifyPriceTwins(): Promise<void> {
+  const journal = new LedgerJournalService(
+    singleFileRepoFactory(PRICE_TWINS) as never,
+    {} as never,
+  );
+  const params = { ledgerId: "synthetic/price-twins", userId: undefined };
+  const rows = (await journal.getJournal(params)).data as unknown as Row[];
+  const prices = await Promise.all(
+    rows
+      .filter((row) => row.directive_type === "Price")
+      .map(({ entry_hash: entryHash }) =>
+        journal
+          .getContext({ ...params, entryHash })
+          .then((context) => ({ entryHash, context })),
+      ),
+  );
+  deepStrictEqual(
+    prices
+      .map(({ context }) => [
+        context.slice.split("\n")[0],
+        context.generated_from !== null,
+      ])
+      .sort(),
+    [
+      ['2026-01-03 * "fx"', true],
+      [WRITTEN_PRICE, false],
+    ],
+    "each of two identical prices opens on its own text",
+  );
+  for (const { entryHash, context } of prices) {
+    const deletion = journal.deleteSourceSlice({
+      ...params,
+      userId: "user-1",
+      entryHash,
+      sha256sum: context.sha256sum,
+      dryRun: true,
+    });
+    if (context.generated_from === null) await deletion;
+    else await rejects(deletion, REFUSED, "a delete of the added price");
+  }
+}
+
 export async function verifyPluginEntryContext(): Promise<void> {
+  await verifyReplacedEntries();
+  await verifyPriceTwins();
   for (const [index, { source, cases }] of LEDGERS.entries()) {
     const journal = new LedgerJournalService(
       singleFileRepoFactory(source) as never,

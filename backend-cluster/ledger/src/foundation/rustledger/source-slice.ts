@@ -53,9 +53,9 @@ import { withStrayCarriageReturnsAsSpaces } from "./stray-carriage-returns";
  * entry-id → filename/line sidecar locates the raw block without trying to
  * reconstruct booking state from an isolated transaction.
  *
- * {@link findEntrySlice} remains as a compatibility fallback and for pure unit
- * tests. It recovers each entry's source span by **block-splitting** the raw file
- * text and matching on {@link hashEntry}:
+ * {@link entrySliceScan} remains as a compatibility fallback for a ledger that
+ * parse cannot finish. It recovers each entry's source span by
+ * **block-splitting** the raw file text and matching on {@link hashEntry}:
  *
  *   - split every file into top-level *blocks* — a block starts at a column-0
  *     line that begins a directive (`YYYY-MM-DD` or a keyword like
@@ -64,8 +64,8 @@ import { withStrayCarriageReturnsAsSpaces } from "./stray-carriage-returns";
  *     (exactly fava's `_find_entry_lines`, which does NOT consume trailing
  *     blanks);
  *   - parse each *date-started* block on its own with rustledger, hash the
- *     resulting directive with {@link hashEntry}, and compare to the target
- *     `entryHash`. Because a block is parsed in ISOLATION, file-level `pushtag`
+ *     resulting directive with {@link hashEntry}, and key the block by the
+ *     entry ID. Because a block is parsed in ISOLATION, file-level `pushtag`
  *     state is re-applied by hand ({@link hashWithActiveTags}) so a transaction
  *     tagged only via an enclosing `pushtag` hashes the same as the WASM's
  *     full-parse directive (else edit/delete would resolve to the wrong entry).
@@ -911,30 +911,6 @@ export function sliceSha256(slice: string): string {
   return createHash("sha256").update(slice, "utf8").digest("hex");
 }
 
-/** Build an {@link EntrySlice} for one already-identified dated source block. */
-function entrySliceForBlock(
-  file: string,
-  fileText: string,
-  block: SourceBlock,
-): EntrySlice {
-  const sha256 = sliceSha256(block.text);
-  let localOccurrence = 0;
-  for (const candidate of splitIntoBlocks(fileText)) {
-    if (candidate.startLine >= block.startLine) break;
-    if (candidate.isDated && sliceSha256(candidate.text) === sha256) {
-      localOccurrence += 1;
-    }
-  }
-  return {
-    file,
-    slice: block.text,
-    sha256,
-    startLine: block.startLine,
-    endLine: block.endLine,
-    localOccurrence,
-  };
-}
-
 /**
  * One file's dated blocks as {@link EntrySlice}s, each hashed once: by start
  * line, and by source SHA in file order (so a slice's index there is its
@@ -1106,52 +1082,24 @@ function includedBy(file: string, files: FileMap, walk: LoadWalk): string[] {
 }
 
 /**
- * Locate the source span of the entry with id `entryHash` across every file in
- * `files`, by block-splitting each file and parsing+hashing its dated blocks
- * with `parseBlock`. Returns the matching file, slice text, sha256, and the
- * 0-based `[startLine, endLine)` block range, or `null` if no block matches.
- *
- * `entryHash` is an occurrence-disambiguated entry ID (`base` or `base:k`, see
- * {@link "./entry-hash".entryIdFor}). Byte-identical entries share a `base`
- * content hash, so we select the k-th block whose directive hashes to `base` —
- * NOT merely the first — otherwise editing/deleting the second of two identical
- * entries would hit the first.
- *
- * Files are scanned in {@link includeTraversalOrder} (the engine's parse order),
- * NOT alphabetically, so the occurrence index matches the entry-ID numbering.
+ * A lookup of source slices by entry ID that needs no full-ledger parse: one
+ * scan block-splits every file and parses and hashes each dated block with
+ * `parseBlock` ({@link buildEntrySourceLocationMap}), and each ID is then read
+ * from its map, `null` where no block has it. One scan serves a whole batch.
  */
-export function findEntrySlice(
+export function entrySliceScan(
   files: FileMap,
   entryPoint: string,
-  entryHash: string,
   parseBlock: BlockParser,
-): EntrySlice | null {
-  const { base, occurrence } = parseEntryId(entryHash);
-  const orderedFiles = includeTraversalOrder(files, entryPoint);
-
-  let matchIndex = 0;
-  for (const file of orderedFiles) {
-    const fileText = files[file];
-    if (fileText === undefined) continue;
-    const blocks = splitIntoBlocks(fileText);
-    // The file-level `pushtag` stack, reset per file (beancount parses each file
-    // with fresh parser state, so pushed tags do NOT cross `include` boundaries).
-    const scopes = new PushScopes();
-    for (const block of blocks) {
-      if (scopes.apply(block.text)) continue;
-      if (!block.isDated) continue;
-      const directives = parseBlock(block.text);
-      const matched = directives.some(
-        (directive) => hashWithActiveTags(directive, scopes.tags) === base,
-      );
-      if (!matched) continue;
-      if (matchIndex === occurrence) {
-        return entrySliceForBlock(file, fileText, block);
-      }
-      matchIndex += 1;
-    }
-  }
-  return null;
+  indexes: DatedBlockIndexes = new Map(),
+): (entryHash: string) => EntrySlice | null {
+  const locations = buildEntrySourceLocationMap(files, entryPoint, parseBlock);
+  return (entryHash) => {
+    const location = locations.get(entryHash);
+    return location === undefined
+      ? null
+      : entrySliceFromSourceLocation(files, location, indexes);
+  };
 }
 
 /**
@@ -1159,11 +1107,12 @@ export function findEntrySlice(
  * every source-backed directive, keyed by the same occurrence-disambiguated
  * entry IDs used by {@link buildEntryIdMap}.
  *
- * This is the bulk counterpart to {@link findEntrySlice}: it scans and parses
- * each source block once, so a journal page can restore source metadata without
- * performing an O(entries²) repeated lookup. Directives synthesized or rewritten
- * by a post-parse plugin have no matching transformed key; callers resolve their
- * provenance ID to the originating source-backed directive.
+ * Each source block is parsed once. Files are scanned in
+ * {@link includeTraversalOrder} (the engine's parse order), NOT alphabetically,
+ * so a duplicate's occurrence matches the entry-ID numbering. Directives
+ * synthesized or rewritten by a post-parse plugin have no matching transformed
+ * key; callers resolve their provenance ID to the originating source-backed
+ * directive.
  */
 export function buildEntrySourceLocationMap(
   files: FileMap,
@@ -1198,6 +1147,7 @@ export function buildEntrySourceDetailsMap(
   for (const file of includeTraversalOrder(files, entryPoint)) {
     const fileText = files[file];
     if (fileText === undefined) continue;
+    // Per file: a pushed tag does not cross an `include`.
     const scopes = new PushScopes();
 
     for (const block of splitIntoBlocks(fileText)) {

@@ -32,7 +32,7 @@ import {
   countLedgerDirectivesInProcess,
   createBookedBlockParser,
   entriesCountPerType,
-  findEntrySlice,
+  entrySliceScan,
   findEntrySliceWithFullLedger,
   formatSource,
   getDirectiveSourceId,
@@ -3984,12 +3984,11 @@ async function verifyIsolatedBlockBooking(): Promise<void> {
       (directive) => directive.type === "transaction",
     );
     assert(costTxn !== undefined, `${label}-cost transaction parsed`);
-    const found = findEntrySlice(
+    const found = entrySliceScan(
       costFiles,
       "main.beancount",
-      hashEntry(costTxn),
       parseBookedBlock,
-    );
+    )(hashEntry(costTxn));
     assert(
       found?.slice.includes(cost) === true,
       `${label}-cost transaction source slice is recoverable`,

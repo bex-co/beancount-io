@@ -6,8 +6,7 @@ import { declarationRead } from "./stock-statements";
 import { datedLineStop } from "./tag-lines";
 import {
   entrySliceFromSourceLocation,
-  findEntrySlice,
-  type BlockParser,
+  entrySliceScan,
   type DatedBlockIndexes,
   type EntrySlice,
 } from "./source-slice";
@@ -50,8 +49,9 @@ function startsNoBlock(
  * hash. The source-details probe carries the correctly-booked full-ledger ID to
  * the original filename/line, so it is the authoritative lookup.
  *
- * The isolated booked-block scan remains a compatibility fallback for invalid
- * ledgers where a complete source-details sidecar cannot be produced.
+ * The isolated booked-block scan ({@link entrySliceScan}) remains a
+ * compatibility fallback for invalid ledgers where a complete source-details
+ * sidecar cannot be produced.
  */
 export async function findEntrySliceWithFullLedger(
   files: FileMap,
@@ -64,10 +64,11 @@ export async function findEntrySliceWithFullLedger(
 }
 
 /**
- * {@link findEntrySliceWithFullLedger} for a batch, from one parse and one
- * scan of each file. A batch delete resolved each entry with its own
- * full-ledger parse, about 65 ms apiece, so 1,000 entries overran the write
- * deadline and committed while answering "retry" (w1/237).
+ * {@link findEntrySliceWithFullLedger} for a batch, from one parse and at most
+ * one scan of each file, however many of its IDs no entry has. A batch delete
+ * resolved each entry with its own full-ledger parse, about 65 ms apiece, so
+ * 1,000 entries overran the write deadline and committed while answering
+ * "retry" (w1/237).
  */
 export async function findEntrySlicesWithFullLedger(
   files: FileMap,
@@ -87,40 +88,38 @@ export async function findEntrySlicesWithFullLedger(
     // but can still resolve independent source-backed directives.
   }
   const indexes: DatedBlockIndexes = new Map();
-  let parseBlock: BlockParser | undefined;
+  let scan: ReturnType<typeof entrySliceScan> | undefined;
   const found: (EntrySlice | null)[] = [];
   for (const entryHash of entryHashes) {
-    const location = sourceDetails?.[entryHash];
-    // A directive stock's parser reads past an error on its line (`//
-    // 2026-08-30 * …`, `#review 2026-08-30 * …`, `2026-08-29 balance … 49.75
-    // USD 2026-08-30 * …`, w31-routine/269, w31-routine/285, w31-routine/287) has no block of its own
-    // to write: the hash scan would find a byte-identical entry's block
-    // instead, and the dated line's block holds the text stock dropped too.
-    if (location !== undefined && startsNoBlock(files, location)) {
-      found.push(null);
-      continue;
+    if (sourceDetails !== undefined) {
+      const location = Object.hasOwn(sourceDetails, entryHash)
+        ? sourceDetails[entryHash]
+        : undefined;
+      // The parse indexes every written entry the ledger loads, so an ID it
+      // lacks has no text: nothing has it, or a plugin adds the entry that does.
+      //
+      // A directive stock's parser reads past an error on its line (`//
+      // 2026-08-30 * …`, `#review 2026-08-30 * …`, `2026-08-29 balance … 49.75
+      // USD 2026-08-30 * …`, w31-routine/269, w31-routine/285, w31-routine/287) has no block of its own
+      // to write: the hash scan would find a byte-identical entry's block
+      // instead, and the dated line's block holds the text stock dropped too.
+      if (location === undefined || startsNoBlock(files, location)) {
+        found.push(null);
+        continue;
+      }
+      const located = entrySliceFromSourceLocation(files, location, indexes);
+      if (located !== null) {
+        found.push(located);
+        continue;
+      }
     }
-    const located =
-      location === undefined
-        ? null
-        : entrySliceFromSourceLocation(files, location, indexes);
-    if (located !== null) {
-      found.push(located);
-      continue;
-    }
-    parseBlock ??= await createBookedBlockParser();
-    const fallback = findEntrySlice(files, entryPoint, entryHash, parseBlock);
-    // Normalize `localOccurrence` to source-SHA occurrence semantics even when
-    // the legacy hash scan found the block.
-    found.push(
-      fallback === null
-        ? null
-        : (entrySliceFromSourceLocation(
-            files,
-            { filename: fallback.file, lineno: fallback.startLine + 1 },
-            indexes,
-          ) ?? fallback),
+    scan ??= entrySliceScan(
+      files,
+      entryPoint,
+      await createBookedBlockParser(),
+      indexes,
     );
+    found.push(scan(entryHash));
   }
   return found;
 }

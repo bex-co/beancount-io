@@ -34,7 +34,7 @@ import type {
  * `hash_entry` (folds in `filename`/`lineno`). rustledger's `DirectiveJson` does
  * not expose those, so {@link hashEntry} is the `exclude_meta=True` variant — the
  * only hash reproducible from a `DirectiveJson`, and the SAME hash the whole
- * source-slice deep-link chain (`findEntrySlice`/`getContext`/delete/update) keys
+ * source-slice deep-link chain (`findEntrySliceAsync`/`getContext`/delete/update) keys
  * on. So the value is internally consistent (a deep link built from this hash
  * resolves correctly) but NOT byte-equal to the old fava value. This mirrors the
  * identical accepted gap in `account-list.ts` / `entry-hash.ts` / `source-slice.ts`.

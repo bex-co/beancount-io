@@ -1397,7 +1397,7 @@ export class LedgerJournalService {
     );
 
     // Assign occurrence-disambiguated entry IDs over the FULL unfiltered stream
-    // (the same stream `getContext`/`findEntrySlice` resolve against), so a
+    // (the same stream `getContext`/`findEntrySliceAsync` resolve against), so a
     // duplicate's ID is stable regardless of how the journal is filtered/paged.
     const entryIds = buildEntryIdMap(snapshot.directives);
     // A failed assertion's difference, from the validator (w21/087).

@@ -7,7 +7,7 @@ import {
   deleteSliceFromFile,
   endPushScopePlan,
   entryBalances,
-  findEntrySlice,
+  entrySliceScan,
   includeTraversalOrder,
   indexDatedBlocks,
   isTransactionBlock,
@@ -48,7 +48,7 @@ import golden from "./source-slice.golden.json";
  *     input to `entryBalances`;
  *   - `blockParses`: a `blockText -> DirectiveJson` map captured by running the
  *     real WASM `parse()` on each split block — the injected `BlockParser` for
- *     `findEntrySlice`, so these unit tests stay off the live WASM path (kept for
+ *     `entrySliceScan`, so these unit tests stay off the live WASM path (kept for
  *     `scripts/verify-rustledger.ts`) while still asserting against real engine
  *     output.
  */
@@ -679,15 +679,14 @@ describe("declarationSyntax", () => {
   });
 });
 
-describe("findEntrySlice — Fava parity", () => {
+describe("entrySliceScan — Fava parity", () => {
   it("locates each entry's slice + sha256 byte-for-byte", () => {
     for (const entry of data.entries) {
-      const found = findEntrySlice(
+      const found = entrySliceScan(
         data.files,
         data.entryPoint,
-        entry.hash,
         parseBlock,
-      );
+      )(entry.hash);
       expect(found).not.toBeNull();
       expect(found!.slice).toBe(entry.slice);
       expect(found!.sha256).toBe(entry.sha256);
@@ -696,24 +695,22 @@ describe("findEntrySlice — Fava parity", () => {
 
   it("locates entries in the included accounts.beancount file", () => {
     const openEntry = data.entries.find((e) => e.type === "Open")!;
-    const found = findEntrySlice(
+    const found = entrySliceScan(
       data.files,
       data.entryPoint,
-      openEntry.hash,
       parseBlock,
-    );
+    )(openEntry.hash);
     expect(found).not.toBeNull();
     expect(found!.file).toBe("accounts.beancount");
     expect(found!.slice).toBe(openEntry.slice);
   });
 
   it("returns null for an unknown hash", () => {
-    const found = findEntrySlice(
+    const found = entrySliceScan(
       data.files,
       data.entryPoint,
-      "deadbeefdeadbeefdeadbeefdeadbeef",
       parseBlock,
-    );
+    )("deadbeefdeadbeefdeadbeefdeadbeef");
     expect(found).toBeNull();
   });
 });
@@ -851,7 +848,7 @@ describe("entryBalances — lots as Fava 1.31's CounterInventory holds them", ()
   });
 });
 
-describe("findEntrySlice — booked total/compound costs", () => {
+describe("entrySliceScan — booked total/compound costs", () => {
   it.each(data.costSpecCases)(
     "locates $bookedDirective.narration after isolated-block booking",
     ({ source, rawDirective, bookedDirective }) => {
@@ -870,12 +867,11 @@ describe("findEntrySlice — booked total/compound costs", () => {
       // hash does not match the full-ledger booked directive.
       expect(hashEntry(rawDirective)).not.toBe(bookedHash);
       expect(
-        findEntrySlice(
+        entrySliceScan(
           { "main.bean": source },
           "main.bean",
-          bookedHash,
           parseBooked,
-        )?.slice,
+        )(bookedHash)?.slice,
       ).toBe(source);
       expect(free).toHaveBeenCalledTimes(1);
     },
@@ -889,12 +885,11 @@ describe("buildEntrySourceLocationMap", () => {
       data.entryPoint,
       parseBlock,
     );
-    const expected = findEntrySlice(
+    const expected = entrySliceScan(
       data.files,
       data.entryPoint,
-      salary.hash,
       parseBlock,
-    )!;
+    )(salary.hash)!;
 
     expect(locations.get(salary.hash)).toEqual({
       filename: expected.file,
@@ -979,21 +974,21 @@ describe("occurrence disambiguation (two identical entries)", () => {
     t === blockText ? [dupTxn] : [];
   const base = hashEntry(dupTxn);
 
-  it("findEntrySlice(base) returns the FIRST occurrence", () => {
-    const found = findEntrySlice(dupFiles, "main.bean", base, dupParse);
+  it("reads `base` as the FIRST occurrence", () => {
+    const found = entrySliceScan(dupFiles, "main.bean", dupParse)(base);
     expect(found?.startLine).toBe(0);
   });
 
-  it("findEntrySlice(base:1) returns the SECOND occurrence", () => {
-    const found = findEntrySlice(dupFiles, "main.bean", `${base}:1`, dupParse);
+  it("reads `base:1` as the SECOND occurrence", () => {
+    const found = entrySliceScan(dupFiles, "main.bean", dupParse)(`${base}:1`);
     expect(found?.startLine).toBe(4);
     // Both byte-identical source blocks are in the same file.
     expect(found?.localOccurrence).toBe(1);
   });
 
-  it("findEntrySlice(base:2) returns null when there is no third occurrence", () => {
+  it("reads `base:2` as null when there is no third occurrence", () => {
     expect(
-      findEntrySlice(dupFiles, "main.bean", `${base}:2`, dupParse),
+      entrySliceScan(dupFiles, "main.bean", dupParse)(`${base}:2`),
     ).toBeNull();
   });
 
@@ -1035,7 +1030,7 @@ describe("cross-file duplicate: local occurrence for single-file re-location (#2
   const base = hashEntry(dupTxn);
 
   it("resolves base:1 to b.bean but with localOccurrence 0", () => {
-    const found = findEntrySlice(files, "main.bean", `${base}:1`, dupParse);
+    const found = entrySliceScan(files, "main.bean", dupParse)(`${base}:1`);
     expect(found?.file).toBe("b.bean");
     // Within b.bean it's the 0th occurrence — NOT the whole-ledger index 1.
     expect(found?.localOccurrence).toBe(0);
@@ -1045,20 +1040,18 @@ describe("cross-file duplicate: local occurrence for single-file re-location (#2
     // The CAS transform passes ONLY the target file. Searching it with the
     // whole-ledger id `base:1` finds nothing (b.bean has only occ 0) — the bug.
     expect(
-      findEntrySlice(
+      entrySliceScan(
         { "b.bean": files["b.bean"] },
         "b.bean",
-        `${base}:1`,
         dupParse,
-      ),
+      )(`${base}:1`),
     ).toBeNull();
     // Searching with the LOCAL id `base` (occ 0) correctly finds it — the fix.
-    const found = findEntrySlice(
+    const found = entrySliceScan(
       { "b.bean": files["b.bean"] },
       "b.bean",
-      entryIdFor(base, 0),
       dupParse,
-    );
+    )(entryIdFor(base, 0));
     expect(found?.file).toBe("b.bean");
     expect(found?.startLine).toBe(0);
   });
@@ -1091,14 +1084,14 @@ describe("source scan follows include order, not alphabetical (#2)", () => {
   const base = hashEntry(dupTxn);
 
   it("occ 0 resolves to the FIRST-INCLUDED file (z.bean), not alphabetically-first a.bean", () => {
-    expect(findEntrySlice(files, "main.bean", base, dupParse)?.file).toBe(
+    expect(entrySliceScan(files, "main.bean", dupParse)(base)?.file).toBe(
       "z.bean",
     );
   });
 
   it("occ 1 resolves to the SECOND-INCLUDED file (a.bean)", () => {
     expect(
-      findEntrySlice(files, "main.bean", `${base}:1`, dupParse)?.file,
+      entrySliceScan(files, "main.bean", dupParse)(`${base}:1`)?.file,
     ).toBe("a.bean");
   });
 });
@@ -1247,13 +1240,13 @@ describe("pushtag/poptag: block hash tracks file-level tag state (#1)", () => {
   const base = hashEntry(taggedTxn);
 
   it("occ 0 resolves to the pushtag-tagged FIRST entry (was the second, pre-fix)", () => {
-    const found = findEntrySlice(files, "main.bean", base, parse);
+    const found = entrySliceScan(files, "main.bean", parse)(base);
     expect(found?.startLine).toBe(1); // block A (under `pushtag #trip`)
     expect(found?.localOccurrence).toBe(0);
   });
 
   it("occ 1 resolves to the explicitly-tagged SECOND entry (was null, pre-fix)", () => {
-    const found = findEntrySlice(files, "main.bean", `${base}:1`, parse);
+    const found = entrySliceScan(files, "main.bean", parse)(`${base}:1`);
     expect(found?.startLine).toBe(5); // block B (explicit #trip, after poptag)
     // The source text differs from block A (`#trip` is explicit here), so this
     // is the first occurrence of this exact source SHA in the file.
@@ -1269,10 +1262,10 @@ describe("pushtag/poptag: block hash tracks file-level tag state (#1)", () => {
     // Only the pushtag-enclosed first copy matches the tagged base; the post-pop
     // untagged copy does not — so there is exactly one occurrence, not two.
     expect(
-      findEntrySlice(filesWithTrailing, "main.bean", `${base}:1`, parse),
+      entrySliceScan(filesWithTrailing, "main.bean", parse)(`${base}:1`),
     ).toBeNull();
     expect(
-      findEntrySlice(filesWithTrailing, "main.bean", base, parse)?.startLine,
+      entrySliceScan(filesWithTrailing, "main.bean", parse)(base)?.startLine,
     ).toBe(1);
   });
 });
@@ -1289,12 +1282,11 @@ describe("deleteSliceFromFile — Fava parity, minus one separator", () => {
   // Fava kept the blank lines on both sides of the deleted block; one of
   // them now goes with it, so its two adjacent blanks become one (w23-routine/055).
   it("removes the block and the separator it leaves doubled", () => {
-    const found = findEntrySlice(
+    const found = entrySliceScan(
       data.files,
       data.entryPoint,
-      groceries.hash,
       parseBlock,
-    )!;
+    )(groceries.hash)!;
     const newContent = deleteSliceFromFile(
       data.files["main.beancount"],
       found.startLine,
@@ -1311,12 +1303,11 @@ describe("deleteSliceFromFile — Fava parity, minus one separator", () => {
 
 describe("replaceSliceInFile — Fava parity", () => {
   it("replaces the block with newContent + single trailing newline", () => {
-    const found = findEntrySlice(
+    const found = entrySliceScan(
       data.files,
       data.entryPoint,
-      groceries.hash,
       parseBlock,
-    )!;
+    )(groceries.hash)!;
     const newContent = replaceSliceInFile(
       data.files["main.beancount"],
       found.startLine,

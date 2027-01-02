@@ -15,7 +15,7 @@ import {
   createBookedBlockParser,
   directiveToText,
   entryInputToText,
-  findEntrySlice,
+  entrySliceScan,
   parseFavaOptions,
   parseLedgerFiles,
 } from "@/foundation/rustledger";
@@ -117,12 +117,11 @@ export async function verifyCustomStringEscapes(): Promise<void> {
     [STOCK_VALUES["qa-reminder"], REMINDER],
     "the custom entry's ID opens it in the Entry Context (w31-routine/262)",
   );
-  const fallback = findEntrySlice(
+  const fallback = entrySliceScan(
     { "main.bean": SOURCE },
     "main.bean",
-    reminder.entry_hash,
     await createBookedBlockParser(),
-  );
+  )(reminder.entry_hash);
   deepStrictEqual(
     fallback?.slice.split("\n")[0],
     REMINDER,

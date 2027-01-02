@@ -1,4 +1,4 @@
-import type { FileMap } from "@rustledger/wasm";
+import type { DirectiveJson, FileMap } from "@rustledger/wasm";
 
 const mockParseLedgerFilesInProcess = jest.fn();
 const mockCreateBookedBlockParser = jest.fn();
@@ -11,7 +11,11 @@ jest.mock("../booked-block-parser", () => ({
   createBookedBlockParser: () => mockCreateBookedBlockParser(),
 }));
 
-import { findEntrySliceWithFullLedger } from "../source-slice-resolver";
+import { entryIdFor, hashEntry } from "../entry-hash";
+import {
+  findEntrySlicesWithFullLedger,
+  findEntrySliceWithFullLedger,
+} from "../source-slice-resolver";
 
 describe("findEntrySliceWithFullLedger", () => {
   it("uses full-ledger source details for an inventory-dependent entry ID", async () => {
@@ -157,5 +161,70 @@ describe("an entry read past a dated line's error", () => {
       findEntrySliceWithFullLedger(files, "main.bean", "coffee-id"),
     ).resolves.toBeNull();
     expect(mockCreateBookedBlockParser).not.toHaveBeenCalled();
+  });
+});
+
+describe("IDs no entry has", () => {
+  const unknown = Array.from({ length: 100 }, (_, i) =>
+    i.toString(16).padStart(32, "0"),
+  );
+  const event = (date: string) =>
+    ({
+      type: "event",
+      date,
+      event_type: "city",
+      value: "Oslo",
+    }) as unknown as DirectiveJson;
+  const block = (date: string) => `${date} event "city" "Oslo"`;
+  const files: FileMap = {
+    "main.bean": `include "more.bean"\n\n${block("2024-02-01")}\n\n${block("2024-02-02")}\n`,
+    "more.bean": `${block("2024-02-01")}\n`,
+  };
+
+  it("are null by the index, with no scan", async () => {
+    mockParseLedgerFilesInProcess.mockResolvedValue({
+      // As the engine builds it: an ordinary object, with inherited members.
+      sourceDetails: { "city-id": { filename: "more.bean", lineno: 1 } },
+    });
+    mockCreateBookedBlockParser.mockReset();
+
+    const found = await findEntrySlicesWithFullLedger(files, "main.bean", [
+      ...unknown,
+      "constructor",
+      "__proto__",
+      "city-id",
+    ]);
+
+    expect(found.slice(0, -1).every((slice) => slice === null)).toBe(true);
+    expect(found.at(-1)).toMatchObject({ file: "more.bean", startLine: 0 });
+    expect(mockCreateBookedBlockParser).not.toHaveBeenCalled();
+  });
+
+  it("cost one scan per batch in a ledger with no index", async () => {
+    mockParseLedgerFilesInProcess.mockRejectedValue(new Error("no full parse"));
+    const parseBlock = jest.fn((text: string) => [event(text.slice(0, 10))]);
+    mockCreateBookedBlockParser.mockReset();
+    mockCreateBookedBlockParser.mockResolvedValue(parseBlock);
+    const first = hashEntry(event("2024-02-01"));
+
+    const found = await findEntrySlicesWithFullLedger(files, "main.bean", [
+      ...unknown,
+      first,
+      entryIdFor(first, 1),
+      hashEntry(event("2024-02-02")),
+    ]);
+
+    expect(found.slice(0, unknown.length).every((at) => at === null)).toBe(
+      true,
+    );
+    expect(
+      found.slice(unknown.length).map((at) => at && [at.file, at.startLine]),
+    ).toEqual([
+      ["main.bean", 2],
+      ["more.bean", 0],
+      ["main.bean", 4],
+    ]);
+    expect(parseBlock).toHaveBeenCalledTimes(3);
+    expect(mockCreateBookedBlockParser).toHaveBeenCalledTimes(1);
   });
 });

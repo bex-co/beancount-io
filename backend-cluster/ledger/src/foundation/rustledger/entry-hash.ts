@@ -334,9 +334,9 @@ export function hashEntry(directive: DirectiveJson): string {
  * k=0 and `base:k` thereafter. Unique entries — the overwhelming majority — keep
  * their stable content hash unchanged; only genuine duplicates gain a suffix.
  *
- * The counterpart resolvers ({@link "./source-slice".findEntrySlice},
- * {@link "./source-slice".entryBalances}) parse the suffix and select the k-th
- * match. This is exact for duplicates within one file (stream order == file
+ * The counterpart resolvers ({@link "./source-slice".entrySliceScan},
+ * {@link "./source-slice".entryBalances}) number a base hash's occurrences the
+ * same way. This is exact for duplicates within one file (stream order == file
  * order under beancount's stable date sort); duplicates split ACROSS files can
  * still map by file-walk order (a documented edge, no worse than the old
  * always-first behaviour).
