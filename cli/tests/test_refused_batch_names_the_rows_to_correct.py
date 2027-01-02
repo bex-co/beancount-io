@@ -1169,12 +1169,14 @@ def test_import_calls_a_row_that_waits_invalid_and_says_why(tmp_path: Path, bea_
     applied = _bea(tmp_path, *command, "--apply")
 
     waits = "Row 3 fails only because of row 2. Correct row 2, and change row 3 only if it still fails then."
-    said = ["Row 2: Transaction does not balance: (-0.90 USD)", waits]
     assert preview.returncode == 0, preview.stderr
     data = json.loads(preview.stdout)["data"]
     assert [row["status"] for row in data["rows"]] == ["new", "invalid", "invalid"]
     assert data["rows"][2]["reason"] == waits
-    assert data["validation_errors"][:2] == said
+    assert data["validation_errors"][0].startswith(
+        "Row 2: Transaction does not balance: (-0.90 USD). The importer gives "
+    )
+    assert data["validation_errors"][1] == waits
     assert "Balance failed for 'Assets:Bank'" in data["validation_errors"][2]
     assert applied.returncode == 1
     assert json.loads(applied.stderr)["error"]["details"] == data["validation_errors"]

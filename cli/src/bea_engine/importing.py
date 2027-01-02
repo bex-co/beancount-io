@@ -32,6 +32,7 @@ from typing import TYPE_CHECKING, Any, Literal
 
 from bea_engine.ledger import commit, entry_places, error_hints, held_units, proposal, refusals
 from bea_engine.ledger import write as ledger_write
+from bea_engine.ledger.lot_specs import _exponent
 from bea_engine.ledger.prices import quote_refusal, reciprocal_agrees
 from bea_engine.ledger.text import (
     BANK_ID_KEYS,
@@ -1562,10 +1563,8 @@ def answer(
         if apart is not None:
             numbers = [row["row"] for row in kept]
             told = rows_told({numbers[position]: _unlocated(lines) for position, lines in apart.at_fault.items()})
-            for row in kept:
-                said = told[row["row"]][0] if row["row"] in told else []
-                if said and (hint := _total_hint(of_row[id(row)], said)) is not None:
-                    said[-1] = f"{said[-1].rstrip()}. {hint}"
+            refused = [row for row in kept if row["row"] in told]
+            _add_cost_hints([(row["row"], of_row[id(row)], told[row["row"]][0]) for row in refused], existing)
             for position, row in enumerate(kept):
                 if row["row"] in told:
                     reason = " ".join(line.strip() for lines in told[row["row"]] for line in lines)
@@ -2269,32 +2268,245 @@ def _lots_left_open(entry: Any) -> Any | None:
     )
 
 
-def _total_hint(entry: Any, said: Sequence[str]) -> str | None:
-    """What to do about a refused row that states the cost of all its units: name its lot, or what else was paid.
+#: The one amount that a refused row misses, where nothing more is said of it.
+_OFF_BY = re.compile(r"Transaction does not balance: \((-?[\d.]+) ([^\s,)]+)\)\Z")
+#: A lot, as the list of what an account holds prints it.
+_HELD_LOT = re.compile(r"([\d.]+) (\S+) \{([\d.]+) ([^\s,}]+), (\d{4}-\d\d-\d\d)")
+#: How many entries of the ledger a hint names.
+_ENTRIES_NAMED = 3
 
-    Only where nothing but Beancount's message, which ends in a list, is said of the row.
+
+def _cent(currency: str) -> Decimal:
+    return Decimal(1).scaleb(-held_units.LedgerHoldings._places(currency))
+
+
+def _cost_numbers(cost: Any) -> tuple[Decimal, Decimal]:
+    """What a cost states for each unit, and for all of them; 0 where it states none."""
+    each, total = getattr(cost, "number_per", getattr(cost, "number", None)), getattr(cost, "number_total", None)
+    return each if isinstance(each, Decimal) else Decimal(0), total if isinstance(total, Decimal) else Decimal(0)
+
+
+def _money(number: Decimal, currency: str) -> str:
+    return f"{number.quantize(_cent(currency)):f} {currency}"
+
+
+@dataclass(frozen=True)
+class _Purchase:
+    """Shares bought in the ledger whose lot took all that was paid, as bea 0.6.0 and earlier wrote an import's."""
+
+    entry: Any
+    posting: Any
+    paid: Decimal
+    #: The total that the entry states, `{# 1000.00 USD}`, less than was paid; None where it states no cost, `{USD}`.
+    stated: Decimal | None
+
+    @property
+    def at(self) -> str:
+        return f"{self.entry.meta['filename']}:{self.entry.meta['lineno']}"
+
+
+def _purchases(existing: Sequence[Any]) -> list[_Purchase]:
+    """The purchases in the ledger whose lots cost more than is stated, or may: `{USD}` leaves it open."""
+    from bea_engine.ledger.reader import _written_posting
+
+    found = []
+    for entry in existing:
+        for posting in getattr(entry, "postings", None) or []:
+            if posting.cost is None or not posting.units or posting.units.number <= 0:
+                continue
+            cost = getattr(_written_posting(posting), "cost", None)
+            if cost is None or isinstance(cost.number_per, Decimal):
+                continue
+            paid, total = posting.units.number * posting.cost.number, cost.number_total
+            if isinstance(total, Decimal):
+                if paid - total > _cent(posting.cost.currency):
+                    found.append(_Purchase(entry, posting, paid, total))
+            elif len(entry.postings) == 2:
+                found.append(_Purchase(entry, posting, paid, None))
+    return found
+
+
+def _add_cost_hints(rows: Sequence[tuple[int, Any, list[str]]], existing: Sequence[Any]) -> None:
+    """Add to what the refused rows of an import are told of their costs, each given by its number and entry.
+
+    The same advice is given once: an importer that leaves out the fee has
+    every purchase of a file refused.
+    """
+    purchases = functools.cache(lambda: _purchases(existing))
+    advised: dict[str, int] = {}
+    for number, entry, said in rows:
+        if (hint := _cost_hint(entry, said, purchases) if said else None) is None:
+            continue
+        given, advice = hint
+        if advice and (first := advised.setdefault(advice, number)) != number:
+            given, advice = f"{given}: see row {first}", ""
+        said[-1] = f"{said[-1].rstrip()}. {given}. {advice}".rstrip()
+
+
+def _cost_hint(entry: Any, said: Sequence[str], purchases: Callable[[], list[_Purchase]]) -> tuple[str, str] | None:
+    """What the importer gives as a refused row's cost beside what the ledger has, and what to do about it.
+
+    Only where nothing but Beancount's message, which ends in a list, is said
+    of the row. `purchases` are those of the ledger, looked up when they are
+    needed.
     """
     words = " ".join(said).rstrip()
-    for posting in getattr(entry, "postings", None) or [] if words.endswith(")") else []:
-        if not _total_alone(posting.cost):
-            continue
-        total = posting.cost.number_total
-        given = (
-            f"The importer gives {total:f} {posting.cost.currency} as the total cost of "
-            f"{abs(posting.units.number):f} {posting.units.currency} in {posting.account}"
+    if off := _OFF_BY.search(words):
+        return _paid_hint(entry, Decimal(off[1]), off[2], purchases)
+    if "No position matches " not in words or not words.endswith(")"):
+        return None
+    sold = [
+        leg
+        for leg in entry.postings
+        # A label names the lot whatever it costs.
+        if f" in {leg.account};" in words
+        and not getattr(leg.cost, "label", None)
+        and any(isinstance(getattr(leg.cost, name, None), Decimal) for name in ("number_per", "number_total"))
+    ]
+    # Of several lots sold in one row, the one whose units it names.
+    sold.sort(key=lambda leg: f"No position matches {leg.units} " not in words)
+    return _lot_hint(sold[0], words.rpartition("; it holds ")[2], purchases) if sold else None
+
+
+def _paid_hint(
+    entry: Any, off: Decimal, currency: str, purchases: Callable[[], list[_Purchase]]
+) -> tuple[str, str] | None:
+    """What to do where the cost of shares is not what was paid: a later sale looks for the lot at the broker's basis.
+
+    So both ways are right, each for another broker, and only its user can
+    see which (w1/809).
+    """
+    traded = [
+        (posting, *numbers)
+        for posting in entry.postings
+        if getattr(posting.cost, "currency", None) == currency
+        and _has_explicit_units(posting)
+        and any(numbers := _cost_numbers(posting.cost))
+    ]
+    bought = [trade for trade in traded if trade[0].units.number > 0]
+    if not traded:
+        return None
+    cost = sum((abs(posting.units.number) * each + total for posting, each, total in bought or traded), Decimal(0))
+    shares = [
+        f"{abs(posting.units.number):f} {posting.units.currency} in {posting.account}"
+        for posting, *_ in bought or traded
+    ]
+    given = f"The importer gives {_money(cost, currency)} as the cost of {' and '.join(shares)}"
+    if not bought:
+        return (given, "Give what else was paid, such as a fee, a posting of its own.") if off < 0 else None
+    given += f", and the other postings pay {_money(cost - off, currency)}"
+    cent = _cent(currency)
+    # A price for each, rounded to its last digit, is off by half of that for every share.
+    digits = [(posting, min(Decimal(1).scaleb(_exponent(each)), cent)) for posting, each, _ in bought if each]
+    if abs(off) <= cent + sum(posting.units.number * digit / 2 for posting, digit in digits):
+        return given, "If your broker shows that as the cost basis, give it as the total cost."
+    rest = "the rest, such as a fee," if off < 0 else "the difference"
+    earlier, last = "", ""
+    if off < 0:
+        accounts = {posting.account for posting in entry.postings}
+        took = [
+            purchase.at
+            for purchase in purchases()
+            # An importer that gave such a cost as an `int` had `{USD}` written for it.
+            if (digits or purchase.stated is not None)
+            and purchase.posting.cost.currency == currency
+            and any(posting.account in accounts for posting in purchase.entry.postings)
+        ]
+        if took:
+            earlier = f", also in the earlier purchases whose lots took all that was paid: {_places_named(took)}"
+            last = " and leave those entries as they are"
+    return given, (
+        f"If your broker shows the first as the cost basis, give {rest} a posting of its own{earlier}. "
+        f"If it shows the second, give that as the cost{last}."
+    )
+
+
+def _places_named(places: Sequence[str]) -> str:
+    named = list(places[:_ENTRIES_NAMED])
+    last = f"{len(places) - len(named)} more" if len(places) > len(named) else named.pop()
+    return f"{', '.join(named)} and {last}" if named else last
+
+
+def _lot_hint(posting: Any, held: str, purchases: Callable[[], list[_Purchase]]) -> tuple[str, str] | None:
+    """Why no lot `held` is the one whose cost a sale states, and what to do, as far as the ledger shows either.
+
+    A cost for each share that no lot has is told by Beancount's message, so
+    of that only what a purchase explains is said.
+    """
+    units, currency = abs(posting.units.number), posting.cost.currency
+    each, total = _cost_numbers(posting.cost)
+    cost = units * each + total
+    shares = f"{units:f} {posting.units.currency}"
+    given = f"The importer gives {_money(cost, currency)} as the cost of {shares} in {posting.account}"
+    if not cost:
+        return given, "Where the file states no cost, leave the number out of the CostSpec."
+    lots = sorted(
+        (datetime.date.fromisoformat(day), Decimal(price), Decimal(number))
+        for number, commodity, price, money, day in _HELD_LOT.findall(held)
+        if (commodity, money) == (posting.units.currency, currency) and day == f"{posting.cost.date or day}"
+    )
+
+    def taken(among: Sequence[Any], prices: Mapping[Any, Decimal]) -> int:
+        """How many of these lots, taken in turn, cost that for the units; 0 where they cost something else."""
+        left, come_to = units, Decimal(0)
+        for count, lot in enumerate(among, 1):
+            part = min(left, lot[2])
+            left, come_to = left - part, come_to + part * prices[lot]
+            if not left:
+                return count if abs(come_to - cost) <= count * _cent(currency) else 0
+        return 0
+
+    unmatched = f"{given}, which is the cost of no lot and not of the lots that the account's booking method takes"
+    alone = _total_alone(posting.cost)
+    booked = {lot: lot[1] for lot in lots}
+    for day in {lot[0] for lot in lots} if alone else ():
+        of_day = [lot for lot in lots if lot[0] == day]
+        # The cheapest and the dearest of that day's lots: whichever the booking method takes then cost that.
+        if taken(of_day, booked) and taken(of_day[::-1], booked):
+            return unmatched, (
+                "Where the file names the day on which the lot was bought, give that as the date of the CostSpec."
+            )
+
+    sources: dict[Any, list[_Purchase]] = {lot[:2]: [] for lot in lots}
+    for purchase in purchases() if lots else ():
+        theirs = purchase.posting
+        if (theirs.account, theirs.units.currency) == (posting.account, posting.units.currency):
+            sources.get((theirs.cost.date, theirs.cost.number), []).append(purchase)
+    # What each lot would cost if its purchase had what was paid beyond the cost in a posting of its own.
+    stated = {
+        lot: next((of.stated / of.posting.units.number for of in sources[lot[:2]] if of.stated is not None), lot[1])
+        for lot in lots
+    }
+    for among in (*([lot] for lot in lots), lots, lots[::-1]):
+        beyond = [of for lot in among[: taken(among, stated)] for of in sources[lot[:2]] if of.stated is not None]
+        if beyond:
+            return given, _mend_line(beyond, currency)
+    near = [lot for lot in lots if lot[2] == units] or [lot for lot in lots if lot[2] > units]
+    if len(near) == 1:
+        unmatched = f"{given}, and {shares} of the lot of {near[0][0]} cost {_money(units * near[0][1], currency)}"
+    dearer = [lot for lot in near or lots if units * lot[1] > cost]
+    if silent := [of.at for lot in dearer for of in sources[lot[:2]] if of.stated is None]:
+        return unmatched, (
+            f"No cost is stated at {_places_named(silent)}, so what was bought there took all that was paid: if a fee "
+            "is in that, give the fee a posting of its own there."
         )
-        if "No position matches " in words and f"in {posting.account};" in words:
-            if not total:
-                return f"{given}. Where the file states no cost, leave the number out of the CostSpec."
-            if not posting.cost.date:
-                return (
-                    f"{given}, which is the cost of no lot and not of the lots that the account's booking method "
-                    "takes. Where the file names the day on which the lot was bought, give that as the date of the "
-                    "CostSpec."
-                )
-        if "does not balance" in words:
-            return f"{given}. Give what else was paid, such as a fee, a posting of its own, or count it in the cost."
-    return None
+    return (unmatched, "") if lots and alone else None
+
+
+def _mend_line(purchases: Sequence[_Purchase], currency: str) -> str:
+    """What to do about the purchases whose lots a sale misses by what was paid beyond the cost."""
+    if len(purchases) > 1:
+        return (
+            f"The purchases at {_places_named([purchase.at for purchase in purchases])} state less than was paid, and "
+            "their lots took all of it: give the rest, such as a fee, a posting of its own in each."
+        )
+    (one,) = purchases
+    stated = one.stated or Decimal(0)
+    return (
+        f"The purchase at {one.at} states {_money(stated, currency)} and pays {_money(one.paid, currency)}, and its "
+        f"lot took all of that: give the other {_money(one.paid - stated, currency)}, such as a fee, a posting of its "
+        "own there."
+    )
 
 
 def _writable(entry: Any, row: int, importer: Any, logs: io.StringIO) -> Any:

@@ -238,7 +238,7 @@ def test_a_total_that_the_method_s_lots_do_not_cost_is_refused_and_the_date_name
     said = _refused(ledger, _sale("1", _total("333.33")))
     assert "Row 1: No position matches -1 ACME {0 # 333.33 USD} in Assets:Broker:ACME" in said
     assert said.endswith(
-        "}). The importer gives 333.33 USD as the total cost of 1 ACME in Assets:Broker:ACME, which is the cost of no "
+        "}). The importer gives 333.33 USD as the cost of 1 ACME in Assets:Broker:ACME, which is the cost of no "
         "lot and not of the lots that the account's booking method takes. Where the file names the day on which the "
         "lot was bought, give that as the date of the CostSpec."
     )
@@ -314,8 +314,9 @@ def test_a_purchase_takes_up_a_cent_and_not_a_fee(tmp_path: Path) -> None:
 
     said = _refused(ledger, _buy("10", _total("1000.00"), "1005.00", name="Fee"))
     assert said == (
-        "Row 1: Transaction does not balance: (-5.00 USD). The importer gives 1000.00 USD as the total cost of 10 ACME "
-        "in Assets:Broker:ACME. Give what else was paid, such as a fee, a posting of its own, or count it in the cost."
+        "Row 1: Transaction does not balance: (-5.00 USD). The importer gives 1000.00 USD as the cost of 10 ACME in "
+        "Assets:Broker:ACME, and the other postings pay 1005.00 USD. If your broker shows the first as the cost basis, "
+        "give the rest, such as a fee, a posting of its own. If it shows the second, give that as the cost."
     )
     apart = _buy("10", _total("1000.00"), "1005.00", name="Apart", more='("Expenses:Fees", "5.00", "USD")')
     _import(ledger, apart, _buy("10", _total("1005.00"), "1005.00", name="Counted in"))

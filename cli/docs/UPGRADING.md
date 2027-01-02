@@ -7,31 +7,9 @@ Everything else that changed is in the
 
 ## Next release
 
-- **Same-day trades from a Python importer that lists the newest row first.** bea
-  0.6.0 and earlier wrote a sale above the purchase of the same day. A day trade
-  was then booked as a short, and its gain is missing from
-  `bea report capital-gains`. New imports are written in the right order. In the
-  entries you already have, move the purchase above the sale. Where such an
-  import was refused and you recorded an opening lot as the message said, the
-  account has those shares twice: delete that opening entry, then move the
-  purchase or vest above the sale.
-- **Sales from a Python importer that gives the total cost of the shares.** bea
-  0.6.0 and earlier could take them from another lot than the one your broker
-  sold, so that `bea report capital-gains` shows another gain. New imports take
-  the right lot, or are refused. To check the entries you already have, search
-  your ledger for `{#`. In each sale that has it, compare the number after the `#`
-  with `BASIS` in `bea report capital-gains`, added up if the sale has several
-  lines there. Where they differ by more than a cent a line, change `{#` to
-  `{0 #` and run `bea check`. If it then finds no matching lot, go back to `{#` and
-  add the day on which the lot was bought: `{# 2400.00 USD, 2026-01-09}`. Later
-  imports still recognize the entry. If your importer gives a cost as a Python
-  `int`, `float` or text, or as an `Amount`, such sales have `{USD}` or `{}`
-  instead: write the cost per share into them, such as `{120.00 USD}`.
-- **`--ofx` in a ledger that also has a Python importer.** bea now remembers it
-  for that bank account: later OFX files of the account are read without the
-  importer, also by a scheduled import without flags. 0.6.0 and earlier sent them
-  to the importer. The run says so when this changes. To go back to the importer,
-  pass `--config` once.
+The first two steps are about `bea update` in scripts and mappings. The others are
+only for ledgers with a Python importer (`bea import --config`).
+
 - **Scripts that read the exit status of `bea update` with `OLD=NEW`.** An entry
   that posts to NEW and no longer to OLD is now finished: `update transaction`
   exits 0 (2 in 0.6.0 and earlier), and its row in `update transactions` is
@@ -45,6 +23,48 @@ Everything else that changed is in the
   Where they go against each other, such as one account moved to two others,
   neither is written. If you relied on the first row winning, leave out the
   second.
+- **`--ofx` in a ledger that also has a Python importer.** bea now remembers it
+  for that bank account: later OFX files of the account are read without the
+  importer, also by a scheduled import without flags. 0.6.0 and earlier sent them
+  to the importer. The run says so when this changes. To go back to the importer,
+  pass `--config` once.
+- **Same-day trades from a Python importer that lists the newest row first.** bea
+  0.6.0 and earlier wrote a sale above the purchase of the same day. A day trade
+  was then booked as a short, and its gain is missing from
+  `bea report capital-gains`. New imports are written in the right order. In the
+  entries you already have, move the purchase above the sale. Where such an
+  import was refused and you recorded an opening lot as the message said, the
+  account has those shares twice: delete that opening entry, then move the
+  purchase or vest above the sale.
+- **Purchases from a Python importer whose cost leaves out a fee or tax,** such as
+  1000.00 USD where 1005.00 USD was paid. bea 0.6.0 and earlier put the fee into
+  the cost of the shares. Such a purchase is now refused, because brokers differ
+  on it. Compare the cost basis of a past sale at your broker with `BASIS` in
+  `bea report capital-gains`, or look up one of your purchases in the broker's
+  list of lots:
+  - **The broker leaves the fee out** (1000.00 USD). Give the fee a posting of its
+    own in the importer, and add the same posting, such as
+    `Expenses:Fees  5.00 USD`, to the purchases you already have. To find them,
+    search your ledger for `{#`, or for `{USD}` and `{}` if the importer gives a
+    cost as a Python `int`, `float` or text, or as an `Amount`. Then run
+    `bea check`: it names any later entry, such as a split, that still has the old
+    cost per share. The gains of past sales are then your broker's.
+  - **The broker counts the fee** (1005.00 USD). Give the cost with the fee in the
+    importer, and leave the entries you already have. If you import an old file
+    again, bea asks about its rows: skip them.
+- **Sales from a Python importer that gives the total cost of the shares.** bea
+  0.6.0 and earlier could take them from another lot than the one your broker
+  sold, so that `bea report capital-gains` shows another gain. New imports take
+  the right lot, or are refused. To check the entries you already have, first
+  follow the step above if it concerns your importer. Then search your ledger for
+  `{#`. In each sale that has it, compare the number after the `#` with `BASIS` in
+  `bea report capital-gains`, added up if the sale has several lines there. Where
+  they differ by more than a cent a line, change `{#` to `{0 #` and run
+  `bea check`. If it then finds no matching lot, go back to `{#` and add the day on
+  which the lot was bought: `{# 2400.00 USD, 2026-01-09}`. Later imports still
+  recognize the entry. If your importer gives a cost as a Python `int`, `float` or
+  text, or as an `Amount`, such sales have `{USD}` or `{}` instead: write the cost
+  per share into them, such as `{120.00 USD}`.
 
 ## 0.6.0
 

@@ -110,7 +110,7 @@ CostSpec(None, None, "USD", None, None, None)                # "Various" or an e
 - The last form leaves the lots to the account's booking method, which `STRICT` refuses when several lots fit. Never read an empty cell as `D("0")`: that says the shares were free.
 - Keep the `D("0")` beside a total. With `None` there, Beancount's printer, which `extract` and the goldens use, writes `{# 2400.00 USD}`, and a sale then takes whichever lot the booking method picks, at another gain than the broker's. So did `bea import` up to 0.6.0.
 - Give the lot's date whenever the file has one. A basis is rounded to the cent, so for a part of a lot it can be no lot's exact cost. The date alone finds the lot; after 0.6.0 `bea import` also finds it by the date and the basis.
-- On a purchase, give a fee a posting of its own or count it in the total. The cost and the other postings have to add up to zero.
+- On a purchase, do with a fee what the broker does, because a later sale looks for the lot at the broker's basis. Where the basis counts the fee, give the cost with it; otherwise give the fee a posting of its own. If the samples do not show which, ask the user to look up the basis of a past sale or of a lot. The cost and the other postings have to add up to zero.
 
 ## The order of a day's rows
 
