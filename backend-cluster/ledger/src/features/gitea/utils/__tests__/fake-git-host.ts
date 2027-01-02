@@ -20,8 +20,9 @@ export const droppedConnection = () =>
 
 /**
  * A repository with a history, behind the few calls of Gitea's client an entry
- * write makes. As Gitea 1.24.7 answers them: a stale `sha` is a 422, a listing
- * no commit matches is a 404, and `ref` reads a file as a commit left it.
+ * write makes. As Gitea 1.24.7 answers them: a stale `sha` is a 422, a delete
+ * of a file that is not there is a 500 without a text, a listing no commit
+ * matches is a 404, and `ref` reads a file as a commit left it.
  */
 export function fakeGitHost(files: Record<string, string>) {
   const commits: { sha: string; files: Map<string, string> }[] = [];
@@ -112,6 +113,15 @@ export function fakeGitHost(files: Record<string, string>) {
               }),
           };
         },
+        getTree: async (_owner: string, _repo: string, ref: string) => ({
+          data: {
+            sha: ref,
+            truncated: false,
+            tree: [...commits.find(({ sha }) => sha === ref)!.files].map(
+              ([path, text]) => ({ path, type: "blob", sha: blob(text) }),
+            ),
+          },
+        }),
         repoChangeFiles: async (
           _owner: string,
           _repo: string,
@@ -131,13 +141,18 @@ export function fakeGitHost(files: Record<string, string>) {
           const tree = new Map(head().files);
           for (const { operation, path, content, sha } of body.files) {
             const current = tree.get(path);
-            if (operation === "update" && blob(current ?? "") !== sha) {
+            if (operation === "delete" && current === undefined) {
+              throw refused(500, "");
+            }
+            if (operation !== "create" && blob(current ?? "") !== sha) {
               throw refused(422, `sha does not match [given: ${sha}]`);
             }
             if (operation === "create" && current !== undefined) {
               throw refused(422, "repository file already exists");
             }
-            tree.set(path, Buffer.from(content ?? "", "base64").toString());
+            if (operation === "delete") tree.delete(path);
+            else
+              tree.set(path, Buffer.from(content ?? "", "base64").toString());
           }
           const commit = add(tree);
           losesAnswer?.();

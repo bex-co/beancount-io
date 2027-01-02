@@ -96,6 +96,37 @@ export type FailedWriteVerdict =
   | { outcome: "landed"; commit?: string }
   | { outcome: "lost-race" | "moved" | "unchanged" };
 
+/** The commit since `head` that made this write; an unknown outcome when the history cannot be read. */
+async function landedSince(
+  client: Pick<GiteaApi<unknown>, "repos">,
+  owner: string,
+  repo: string,
+  operations: readonly ProbedOperation[],
+  head: string | undefined,
+): Promise<string | undefined> {
+  try {
+    return await findLandedCommit(
+      client,
+      owner,
+      repo,
+      operations.flatMap(({ operation, path, sha, contentBase64 }) => {
+        const written = operation === "delete" ? null : contentBase64;
+        return written === undefined
+          ? []
+          : [{ path, sha, contentBase64: written }];
+      }),
+      head,
+    );
+  } catch (history) {
+    log.warn("Could not read the history after a failed commit", {
+      owner,
+      repo,
+      error: giteaErrorMessage(history),
+    });
+    throw new ServiceUnavailableError("Gitea");
+  }
+}
+
 /**
  * {@link probeFailedWrite} on the files as Gitea has them, and, with the `head`
  * the commit's turn began on, on the ledger's history since (w31-routine/787).
@@ -109,6 +140,10 @@ export type FailedWriteVerdict =
  * `moved`: the files are as they were, and another commit took the branch from
  * this one. Nothing was written and the write still applies. Only Gitea's own
  * 500 says that much: after a lost answer or a proxy's 502 it may yet land.
+ *
+ * A write that removes files, as a rename does, asks the history first: a path
+ * that is gone does not say who removed it, or whether it was ever there
+ * (w31-routine/793).
  */
 export async function judgeFailedWrite(
   client: Pick<GiteaApi<unknown>, "repos">,
@@ -118,6 +153,14 @@ export async function judgeFailedWrite(
   error: unknown,
   turn?: { head: LedgerHead },
 ): Promise<FailedWriteVerdict> {
+  if (turn && operations.some(({ operation }) => operation === "delete")) {
+    const { head } = turn;
+    const now = head && (await ledgerHead(client, owner, repo));
+    if (!now) throw new ServiceUnavailableError("Gitea");
+    if (now === head) return { outcome: "unchanged" };
+    const commit = await landedSince(client, owner, repo, operations, head);
+    if (commit) return { outcome: "landed", commit };
+  }
   const outcome = await probeFailedWrite(operations, async (path) => {
     try {
       const { data } = (await client.repos.repoGetContents(
@@ -145,25 +188,7 @@ export async function judgeFailedWrite(
   }
   if (head === null) throw new ServiceUnavailableError("Gitea");
   if (head === undefined && outcome === "landed") return { outcome };
-  let commit: string | undefined;
-  try {
-    commit = await findLandedCommit(
-      client,
-      owner,
-      repo,
-      operations.flatMap(({ path, sha, contentBase64 }) =>
-        contentBase64 === undefined ? [] : [{ path, sha, contentBase64 }],
-      ),
-      head,
-    );
-  } catch (history) {
-    log.warn("Could not read the history after a failed commit", {
-      owner,
-      repo,
-      error: giteaErrorMessage(history),
-    });
-    throw new ServiceUnavailableError("Gitea");
-  }
+  const commit = await landedSince(client, owner, repo, operations, head);
   return commit ? { outcome: "landed", commit } : { outcome: "lost-race" };
 }
 

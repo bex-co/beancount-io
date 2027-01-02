@@ -21,7 +21,7 @@ import { rootOf } from "@/features/ledger/utils/budget-account-check";
 import { commitRename } from "@/features/ledger/utils/rename-write-race";
 import { inLedgerWriteTurn } from "@/features/ledger/utils/ledger-write-turn";
 import {
-  ACCOUNT_RENAME_HINT,
+  accountRenameHint,
   explainUnconfirmed,
 } from "@/features/ledger/utils/unconfirmed-write";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
@@ -101,7 +101,8 @@ type DocumentMove = { from: string; to: string; sha: string };
  * the moves leave (w31-routine/181); bank mappings move after it, and back after a
  * revert of it (w31-routine/150). The gate is the file writes' own, budgets
  * included, so moving the last account under a budgeted parent out from under
- * it is a new error (w31-routine/437).
+ * it is a new error (w31-routine/437). Sent again after its answer was lost, a
+ * rename that was made moves the mappings alone (w31-routine/793).
  */
 export class AccountRenameWorkflow implements IAccountRenameWorkflow {
   private readonly logger = logger.child({ module: "account-rename" });
@@ -134,7 +135,7 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     const rename = () => this.renameAuthorized(params);
     return input.dryRun
       ? rename()
-      : explainUnconfirmed(ACCOUNT_RENAME_HINT, () =>
+      : explainUnconfirmed(accountRenameHint(input.from, input.to), () =>
           inLedgerWriteTurn(ledgerId, rename),
         );
   }
@@ -166,7 +167,7 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
       files.flatMap((file) => accountNamesAt(file.content, file.offsets, from)),
     );
     if (names.size === 0) {
-      throw new NotFoundError("Account", from, ACCOUNT_NOT_FOUND_HINT);
+      return this.finishRename({ identity, ledgerId, input, files });
     }
     const accounts = [...names].map((name) => ({
       from: name,
@@ -336,6 +337,60 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
     };
   }
 
+  /**
+   * What a rename whose answer was lost left to do (w31-routine/793): its
+   * commit gave every file the new name, and the bank mappings, which move
+   * after the answer, still have the old one. Each goes to an account the files
+   * name; without one there is nothing to rename.
+   */
+  private async finishRename({
+    identity,
+    ledgerId,
+    input: { from, to, dryRun = false },
+    files,
+  }: {
+    identity: Identity;
+    ledgerId: string;
+    input: RenameAccountInput;
+    files: readonly { content: string }[];
+  }): Promise<RenameAccountResult> {
+    const renamed = accountNamesUnder(
+      files.map((file) => file.content),
+      to,
+    );
+    const moves =
+      renamed.size === 0
+        ? []
+        : (
+            await this.mappingMoves(ledgerId, identity, (account) =>
+              renameAccountName(account, from, to),
+            )
+          ).filter((move) => renamed.has(move.to));
+    if (moves.length === 0) {
+      throw new NotFoundError("Account", from, ACCOUNT_NOT_FOUND_HINT);
+    }
+    // No file changes, so this only counts the errors the ledger has.
+    const validation = await gateFileWrite(
+      { ledgerRepo: this.ledgerRepo, ledgerData: this.ledgerData },
+      identity,
+      ledgerId,
+      [],
+      true,
+    );
+    if (!dryRun) await this.remap(moves);
+    return {
+      message: `${dryRun ? "Would move" : "Moved"} ${moves.length} bank mapping${moves.length === 1 ? "" : "s"} from ${from} to ${to}; no file names ${from} any more`,
+      from,
+      to,
+      accounts: [],
+      files: [],
+      documents: [],
+      bankMappings: reportMappingMoves(moves, !dryRun),
+      validation,
+      dryRun,
+    };
+  }
+
   async revertedBankMappings({
     identity,
     ledgerId,
@@ -383,13 +438,7 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
   }): Promise<boolean> {
     if (moves.length === 0) return true;
     try {
-      await this.bankMappings.remap(
-        moves.map(({ id, plaidItemId, to }) => ({
-          id,
-          plaidItemId,
-          ledgerAccount: to,
-        })),
-      );
+      await this.remap(moves);
       return true;
     } catch (error) {
       // The commit stands; the result says which mappings it left behind,
@@ -400,6 +449,16 @@ export class AccountRenameWorkflow implements IAccountRenameWorkflow {
       });
       return false;
     }
+  }
+
+  private remap(moves: readonly BankMappingMove[]): Promise<void> {
+    return this.bankMappings.remap(
+      moves.map(({ id, plaidItemId, to }) => ({
+        id,
+        plaidItemId,
+        ledgerAccount: to,
+      })),
+    );
   }
 
   /** The account names in the files the ledger loads once `overlays` land. */

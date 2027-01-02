@@ -1004,7 +1004,7 @@ It refuses, writing nothing:
   that hold the same name, which would both move to one file
   (`BAD_USER_INPUT`, naming both);
 - a `from` no loaded file names (`NOT_FOUND`, with a hint to read the ledger's
-  accounts first);
+  accounts first), unless it is a bank mapping's, as below;
 - a credential that cannot write the ledger's files (`FORBIDDEN`);
 - a rename that adds a bean-check error the ledger did not have
   (`VALIDATION_FAILED`), unless `allowInvalid`. An error the ledger already
@@ -1030,6 +1030,12 @@ own bank accounts; another member's mapping appears with `plaidAccount: null`.
 If updating the mappings fails, the commit stands, each mapping says
 `updated: false`, and the message names how many still point at the old
 account, to fix with `mapBankAccount`.
+
+The same call sent again moves those too, as it does after a rename whose answer
+was lost ([below](#when-the-answer-to-a-write-is-lost)): when no loaded file
+names `from` any more, each mapping of it, or of an account under it, goes to
+the new name if a loaded file has that name. It writes no file, so `accounts`,
+`files` and `documents` are empty and there is no `commit` (w31-routine/793).
 
 Reverting the rename moves the mappings back the same way (w31-routine/150).
 `revertCommit` (REST `POST …/revert-commit`, GraphQL `revertLedgerCommit`)
@@ -4011,15 +4017,26 @@ then have been made, or may still be made. The call answers `SERVICE_UNAVAILABLE
 with `error.reasonCode: "WRITE_UNCONFIRMED"` (REST `error.metadata`, GraphQL
 extensions), and its `hint` says what to do (w31-routine/791):
 
-| Write                                                                                     | The same call again                                                                  |
-| ----------------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------ |
-| An entry write or `createLedger` with a `requestId`                                       | Send it, with the same id: it returns the first result, or makes the write once.     |
-| `addLedgerEntries`, `appendLedgerText`, `insertReceiptTransaction` without one            | Adds the entries a second time. Wait two minutes, then look for them in the journal. |
-| An entry edit or delete without one, and `moveEntrySources`                               | Applies to an identical entry too, where there is one. Read the entries first.       |
-| A file write with a `sha`, a new file, a deleted file                                     | Send it: if the first one was made, it is refused and changes nothing.               |
-| An `old_string` edit, or a whole file without its `sha`                                   | Can apply the edit twice, or overwrite what was written since. Read the files first. |
-| Renames, `revertCommit`, a ledger's settings, collaborators and deletion, and access keys | Send it: if the first one was made, it is refused, or changes nothing more.          |
-| `importStagedBankTransactions`                                                            | Send it: rows that the ledger has are refused by name.                               |
+| Write                                                                                                | The same call again                                                                     |
+| ---------------------------------------------------------------------------------------------------- | --------------------------------------------------------------------------------------- |
+| An entry write or `createLedger` with a `requestId`                                                  | Send it, with the same id: it returns the first result, or makes the write once.        |
+| `addLedgerEntries`, `appendLedgerText`, `insertReceiptTransaction` without one                       | Adds the entries a second time. Wait two minutes, then look for them in the journal.    |
+| An entry edit or delete without one, and `moveEntrySources`                                          | Applies to an identical entry too, where there is one. Read the entries first.          |
+| A file write with a `sha`, a new file, a deleted file                                                | Send it: if the first one was made, it is refused and changes nothing.                  |
+| An `old_string` edit, or a whole file without its `sha`                                              | Can apply the edit twice, or overwrite what was written since. Read the files first.    |
+| `renameAccount`                                                                                      | Send it: if the first one was made, it moves the bank mappings left behind (see below). |
+| `renameLedgerFile`, `revertCommit`, a ledger's settings, collaborators and deletion, and access keys | Send it: if the first one was made, it is refused, or changes nothing more.             |
+| `importStagedBankTransactions`                                                                       | Send it: rows that the ledger has are refused by name.                                  |
+
+When the ledger finds the commit in its history, the call succeeds instead and
+names that `commit`. A file that is gone because a rename, a delete or an undo
+worked is not reported as missing (w31-routine/793).
+
+Bank mappings move after the answer to a `renameAccount`. Send the call again to
+move them, except when `to` is under `from` (`Assets:Bank` to
+`Assets:Bank:Main`): a second call would rename the new name too, so read the
+accounts first. After an undo of an account rename, `renameAccount` back to the
+restored name moves them.
 
 A `SERVICE_UNAVAILABLE` from these tools without that `reasonCode` wrote
 nothing: the ledger was not reached, or a read on the way failed.

@@ -803,6 +803,108 @@ describe("AccountRenameWorkflow (w1/m43)", () => {
     });
   });
 
+  // The commit was made, its answer was lost, and the same call comes again.
+  describe("bank mappings that a lost answer left behind (w31-routine/793)", () => {
+    const RENAME = { from: "Assets:Bank:Checking", to: "Assets:Bank:Main" };
+    const RENAMED = {
+      "main.bean": MAIN.replaceAll(RENAME.from, RENAME.to),
+      "2026.bean": YEAR.replaceAll(RENAME.from, RENAME.to),
+    };
+    const mapping = (id: string, ledgerAccount: string) => ({
+      id,
+      plaidItemId: "pi_1",
+      ledgerAccount,
+      name: id,
+    });
+    const MAPPINGS = [
+      mapping("own", "Assets:Bank:Checking"),
+      mapping("joint", "Assets:Bank:Checking:Joint"),
+      mapping("other", "Assets:Bank:CheckingOld"),
+      mapping("unopened", "Assets:Bank:Checking:Unopened"),
+    ];
+    const moved = (updated: boolean) => [
+      {
+        plaidAccount: "own",
+        from: "Assets:Bank:Checking",
+        to: "Assets:Bank:Main",
+        updated,
+      },
+      {
+        plaidAccount: "joint",
+        from: "Assets:Bank:Checking:Joint",
+        to: "Assets:Bank:Main:Joint",
+        updated,
+      },
+    ];
+
+    it("moves them to the accounts the files name, and writes no file", async () => {
+      const { ledgerRepo, bankMappings, rename } = fixture({
+        files: RENAMED,
+        mappings: MAPPINGS,
+        baselineErrors: [{ message: "old error" }],
+        projectedErrors: [{ message: "old error" }],
+      });
+      const result = await rename(RENAME);
+      expect(result).toEqual({
+        ...RENAME,
+        message:
+          "Moved 2 bank mappings from Assets:Bank:Checking to Assets:Bank:Main; no file names Assets:Bank:Checking any more",
+        accounts: [],
+        files: [],
+        documents: [],
+        bankMappings: moved(true),
+        validation: {
+          errorsBefore: 1,
+          errorsAfter: 1,
+          newErrors: [],
+          valid: true,
+        },
+        dryRun: false,
+      });
+      expect(bankMappings.remap).toHaveBeenCalledWith([
+        { id: "own", plaidItemId: "pi_1", ledgerAccount: "Assets:Bank:Main" },
+        {
+          id: "joint",
+          plaidItemId: "pi_1",
+          ledgerAccount: "Assets:Bank:Main:Joint",
+        },
+      ]);
+      expect(ledgerRepo.changeGeneratedFiles).not.toHaveBeenCalled();
+    });
+
+    it("lists them in a preview and moves nothing", async () => {
+      const { bankMappings, rename } = fixture({
+        files: RENAMED,
+        mappings: MAPPINGS.slice(0, 1),
+      });
+      expect(await rename({ ...RENAME, dryRun: true })).toMatchObject({
+        message: expect.stringMatching(/^Would move 1 bank mapping from /),
+        bankMappings: moved(false).slice(0, 1),
+        dryRun: true,
+      });
+      expect(bankMappings.remap).not.toHaveBeenCalled();
+    });
+
+    it("fails when they cannot be moved, since nothing else was done", async () => {
+      const { rename } = fixture({
+        files: RENAMED,
+        mappings: MAPPINGS,
+        remapFails: true,
+      });
+      await expect(rename(RENAME)).rejects.toThrow("db down");
+    });
+
+    it.each([
+      ["no mapping has the old name", RENAMED, MAPPINGS.slice(2, 3)],
+      ["no file names the mapping's new account", RENAMED, MAPPINGS.slice(3)],
+      ["no file has the new name", { "main.bean": "" }, MAPPINGS],
+    ])("is NOT_FOUND when %s", async (_name, files, mappings) => {
+      const { bankMappings, rename } = fixture({ files, mappings });
+      await expect(rename(RENAME)).rejects.toThrow(NotFoundError);
+      expect(bankMappings.remap).not.toHaveBeenCalled();
+    });
+  });
+
   // w31-routine/149: a documents folder moves with its account, but a ledger file
   // inside it stays where its include names it.
   describe("reverting a rename (w31-routine/150)", () => {

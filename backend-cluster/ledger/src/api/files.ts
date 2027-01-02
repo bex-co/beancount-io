@@ -188,12 +188,14 @@ const lostRace = (code?: string) =>
 
 /**
  * After a failed write that is not a recognized lost race: read the files it
- * touched. One that is gone is the answer (NOT_FOUND, w21/468). Otherwise the
- * content decides (w23-routine/072): a write that landed and only lost its
- * answer is reported, never rewritten; a file that moved on means another
- * commit won, which is the 409 a caller re-reads and retries; anything else
- * leaves the original error standing. `turn` lets the ledger's history decide
- * too ({@link judgeFailedWrite}).
+ * touched. One that is gone is the answer (NOT_FOUND, w21/468), unless this
+ * write removed it, as a rename or a delete does when it lands
+ * (w31-routine/793). Otherwise the content decides (w23-routine/072): a write
+ * that landed and only lost its answer is reported, never rewritten; a file
+ * that moved on means another commit won, which is the 409 a caller re-reads
+ * and retries; anything else leaves the original error standing. `turn` lets
+ * the ledger's history decide too ({@link judgeFailedWrite}), and a write that
+ * removes files needs it.
  */
 async function settleUnexplainedFailure(
   client: GiteaClient,
@@ -204,20 +206,9 @@ async function settleUnexplainedFailure(
   turn?: { head: LedgerHead },
 ): Promise<{ commit?: string }> {
   if (!isUnexplainedFailure(original)) throw original;
-  for (const { operation, path } of operations) {
-    if (operation === "create") continue;
-    try {
-      await client.repos.repoGetContents(
-        owner,
-        repoName,
-        toSafeRepoUrlPath(path),
-      );
-    } catch (probe) {
-      if (is404(probe)) {
-        throw new NotFoundDetailError(`File ${path} does not exist`);
-      }
-    }
-  }
+  // Read before the history is: whatever removed the file is then in it.
+  const missing = await missingFile(client, owner, repoName, operations);
+  if (missing && !turn) throw missing;
   const verdict = await judgeFailedWrite(
     client,
     owner,
@@ -226,6 +217,7 @@ async function settleUnexplainedFailure(
     original,
     turn,
   );
+  if (missing && verdict.outcome !== "landed") throw missing;
   logUnclassifiedWriteFailure(original, {
     owner,
     repo: repoName,
@@ -238,12 +230,36 @@ async function settleUnexplainedFailure(
   throw original;
 }
 
+/** The refusal for the first file that a write changes or removes and that is not there. */
+async function missingFile(
+  client: GiteaClient,
+  owner: string,
+  repoName: string,
+  operations: readonly ProbedOperation[],
+): Promise<NotFoundDetailError | undefined> {
+  for (const { operation, path } of operations) {
+    if (operation === "create") continue;
+    try {
+      await client.repos.repoGetContents(
+        owner,
+        repoName,
+        toSafeRepoUrlPath(path),
+      );
+    } catch (probe) {
+      if (is404(probe)) {
+        return new NotFoundDetailError(`File ${path} does not exist`);
+      }
+    }
+  }
+  return undefined;
+}
+
 /** Commits a one-file write makes before the failure is the caller's. */
 const FILE_WRITE_ATTEMPTS = 3;
 
 /**
- * Make a one-file write, or settle it ({@link settleUnexplainedFailure}) when
- * it fails without a word: `undefined` for one that landed.
+ * Create or update one file, or settle it ({@link settleUnexplainedFailure})
+ * when it fails without a word: `undefined` for one that landed.
  *
  * A commit that reaches the branch by another way than this service fails it
  * so too, whatever file it changed. The write then still applies, and has no
@@ -537,20 +553,31 @@ export function setFilesHandler(router: Router): void {
       const body = (ctx.request.body ?? {}) as DeleteFileBody;
       const safeUrlPath = toSafeRepoUrlPath(body.path);
       const client = giteaClientForRequest(ctx);
-      const operation: ProbedOperation = {
-        operation: "delete",
-        path: body.path,
-        sha: body.sha,
-      };
-      const res = await inCommitTurn(owner, repoName, () =>
-        writeOneFile(client, owner, repoName, operation, () =>
-          client.repos.repoDeleteFile(owner, repoName, safeUrlPath, {
-            sha: body.sha,
-            message: body.message || `Delete ${body.path}`,
-          }),
-        ),
-      );
-      ctx.body = successResponse({ commit: commitShaOf(res) ?? null });
+      const { commit } = await inCommitTurn(owner, repoName, async () => {
+        const head = await ledgerHead(client, owner, repoName);
+        try {
+          const res = await client.repos.repoDeleteFile(
+            owner,
+            repoName,
+            safeUrlPath,
+            {
+              sha: body.sha,
+              message: body.message || `Delete ${body.path}`,
+            },
+          );
+          return { commit: commitShaOf(res) };
+        } catch (err) {
+          return settleUnexplainedFailure(
+            client,
+            owner,
+            repoName,
+            [{ operation: "delete", path: body.path, sha: body.sha }],
+            err,
+            { head },
+          );
+        }
+      });
+      ctx.body = successResponse({ commit: commit ?? null });
     },
   );
 

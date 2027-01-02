@@ -42,8 +42,15 @@ export const unrecordedIdHint = (operation: keyof typeof UNPROTECTED_HINTS) =>
  */
 export const REPEATABLE_HINT = `${NO_ANSWER} The same call can be sent again as it is: if the first one was made, this one is refused, or changes nothing more.`;
 
-/** As {@link REPEATABLE_HINT}; the bank mappings move only after an answer. */
-export const ACCOUNT_RENAME_HINT = `${REPEATABLE_HINT} If it was made, the ledger's bank mappings may still name the old account: read them, and map those accounts again.`;
+/**
+ * For `renameAccount`, whose bank mappings move only after an answer: a repeat
+ * moves those that are left (w31-routine/793). A rename to an account under the
+ * old one finds its own result to rename, and would go one level deeper.
+ */
+export const accountRenameHint = (from: string, to: string) =>
+  to.startsWith(`${from}:`)
+    ? `${NO_ANSWER} Sent again, it would rename ${to} too, since that is under ${from}. Wait two minutes, then read the ledger's account list, and send it again only if the accounts still have their old names. If the rename was made, bank mappings may still name ${from}: read them, and map those accounts to ${to}.`
+    : `${NO_ANSWER} The same call can be sent again as it is: if the first one was made, this one moves the bank mappings that still name ${from}, and is refused (NOT_FOUND) when there are none.`;
 
 /** A file write that names the version it replaces, or a file that must not exist. */
 export const GUARDED_FILES_HINT = `${NO_ANSWER} The same call can be sent again as it is: if the first one was made, this one is refused (CONFLICT, or NOT_FOUND for a deleted file) and changes nothing. Read the files then to see what they hold.`;

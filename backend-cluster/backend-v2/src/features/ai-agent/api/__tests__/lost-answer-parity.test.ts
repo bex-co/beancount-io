@@ -149,6 +149,15 @@ const envelope = (data: unknown) => ({ data: { success: true, data } });
 async function fixture() {
   const ledger = createFakeLedger([{ "main.bean": "" }, FILES]);
   const state = { loss: undefined as Loss | undefined };
+  /** The bank mappings of the ledger. */
+  const mappings = [
+    {
+      id: "pacc_1",
+      plaidItemId: "pi_1",
+      ledgerAccount: "Assets:Cash",
+      name: "Chase",
+    },
+  ];
   const inner = ledger.fava.getPublicApiClient;
   const getPublicApiClient = async () => {
     const client = await inner();
@@ -299,7 +308,14 @@ async function fixture() {
       ledgerData,
       new LedgerAccountService(fava, authorization),
       authorization,
-      { list: async () => [], remap: async () => undefined },
+      {
+        list: async () => mappings.map((mapping) => ({ ...mapping })),
+        remap: async (changes) => {
+          for (const { id, ledgerAccount } of changes)
+            mappings.find((mapping) => mapping.id === id)!.ledgerAccount =
+              ledgerAccount;
+        },
+      },
     ),
   );
   resolvers.set(LedgerMutationResolver, new LedgerMutationResolver(workflow));
@@ -387,6 +403,7 @@ async function fixture() {
   return {
     ledger,
     state,
+    mappings,
     services,
     send,
     close: async () => {
@@ -467,6 +484,16 @@ const UNDER_AN_ID: [string, (id?: string) => Write, string][] = [
   ["an edited entry", edit, "identical entry"],
 ];
 
+const renameAccount = (from: string, to: string): Write => ({
+  rest: ["POST", "rename-account", { from, to }],
+  gql: [
+    `renameLedgerAccount(${LEDGER},from:$from,to:$to)`,
+    "$from:String!,$to:String!",
+    { from, to },
+  ],
+  mcp: ["renameAccount", { from, to }],
+});
+
 /** Writes that a repeat cannot make twice, and how it is refused. */
 const REFUSED_IF_MADE: [string, Write, string][] = [
   [
@@ -542,19 +569,7 @@ const REFUSED_IF_MADE: [string, Write, string][] = [
   ],
   [
     "a renamed account",
-    {
-      rest: [
-        "POST",
-        "rename-account",
-        { from: "Assets:Probe", to: "Assets:Test" },
-      ],
-      gql: [
-        `renameLedgerAccount(${LEDGER},from:$from,to:$to)`,
-        "$from:String!,$to:String!",
-        { from: "Assets:Probe", to: "Assets:Test" },
-      ],
-      mcp: ["renameAccount", { from: "Assets:Probe", to: "Assets:Test" }],
-    },
+    renameAccount("Assets:Probe", "Assets:Test"),
     "NOT_FOUND",
   ],
   [
@@ -650,6 +665,41 @@ describe.each(SURFACES)("a write whose answer is lost, via %s", (surface) => {
       expect(f.ledger.shas()).toHaveLength(3);
     },
   );
+
+  // w31-routine/793: they move only after the commit's answer.
+  it("a renamed account with a bank mapping: the same call again moves it, once", async () => {
+    const write = renameAccount("Assets:Cash", "Assets:Wallet");
+    f.state.loss = "made";
+    expect(await f.send(surface, write)).toMatchObject(
+      unconfirmed("moves the bank mappings that still name Assets:Cash"),
+    );
+    const made = f.ledger.snapshot();
+    expect(made["main.bean"]).toContain("open Assets:Wallet USD");
+    expect(f.mappings[0]!.ledgerAccount).toBe("Assets:Cash");
+    f.state.loss = undefined;
+    expect(await f.send(surface, write)).toEqual({ ok: true });
+    expect(f.mappings[0]!.ledgerAccount).toBe("Assets:Wallet");
+    expect(f.ledger.snapshot()).toEqual(made);
+    expect(await f.send(surface, write)).toMatchObject({
+      ok: false,
+      code: "NOT_FOUND",
+    });
+  });
+
+  it("an account renamed to one under it: read first, since a repeat goes deeper", async () => {
+    const write = renameAccount("Assets:Cash", "Assets:Cash:Wallet");
+    f.state.loss = "made";
+    const answer = await f.send(surface, write);
+    expect(answer).toMatchObject(
+      unconfirmed("it would rename Assets:Cash:Wallet too"),
+    );
+    expect(answer.hint).not.toContain("can be sent again as it is");
+    f.state.loss = undefined;
+    expect(await f.send(surface, write)).toEqual({ ok: true });
+    expect(f.ledger.snapshot()["main.bean"]).toContain(
+      "Assets:Cash:Wallet:Wallet",
+    );
+  });
 
   it("moved entries: read first", async () => {
     f.state.loss = "made";

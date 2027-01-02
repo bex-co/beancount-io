@@ -3,6 +3,7 @@ import type {
   Api as GiteaApi,
   ContentsResponse,
 } from "@/features/gitea/client/gitea-api";
+import { listAllTreeEntries } from "@/foundation/rustledger/file-map-loader";
 import { toSafeRepoUrlPath } from "@/shared/safe-repo-path";
 import { isGiteaNotFound } from "./gitea-error";
 import { readGiteaFileText } from "./gitea-file-content";
@@ -17,7 +18,8 @@ const MAX_COMMITS_READ = 50;
 /** A file as a write would leave it, and the blob the write replaces. */
 interface WrittenFile {
   path: string;
-  contentBase64: string;
+  /** `null` for a file the write removes, which needs a `base` to be found. */
+  contentBase64: string | null;
   /** Absent when the write creates the file. */
   sha?: string;
 }
@@ -52,7 +54,8 @@ export async function findLandedCommit(
   const [first, ...others] = files.map((file) => ({
     path: file.path,
     replaced: file.sha,
-    written: blobSha(file.contentBase64),
+    written:
+      file.contentBase64 === null ? undefined : blobSha(file.contentBase64),
   }));
   if (!first) return undefined;
   const blobAt = async (path: string, ref: string) => {
@@ -70,16 +73,20 @@ export async function findLandedCommit(
     }
   };
 
+  // One listing: an account's documents can be hundreds of files to read.
+  const blobsAt = async (ref: string) => {
+    const { entries } = await listAllTreeEntries(client, owner, repo, ref);
+    return new Map(entries.map(({ path, sha }) => [path, sha]));
+  };
+
   const listed = await commitsOf(client, owner, repo, first.path, base);
   const commits = listed.map(({ sha }) => sha);
   if (base) commits.reverse();
   for (const commit of commits.slice(0, MAX_COMMITS_READ)) {
     const blob = await blobAt(first.path, commit);
     if (blob === first.written) {
-      const blobs = await Promise.all(
-        others.map(({ path }) => blobAt(path, commit)),
-      );
-      if (others.every(({ written }, index) => written === blobs[index])) {
+      const blobs = others.length > 0 ? await blobsAt(commit) : new Map();
+      if (others.every(({ path, written }) => written === blobs.get(path))) {
         return commit;
       }
     }
