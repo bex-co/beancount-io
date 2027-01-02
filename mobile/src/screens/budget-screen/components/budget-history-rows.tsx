@@ -22,6 +22,8 @@ import { formatLedgerDate, formatLedgerDateShort } from "@/common/date-format";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { AmountText } from "@/components";
+import { HERO_AMOUNT_FIT } from "@/components/amount-text/hero-amount-fit";
+import { WholeWords } from "@/components/whole-words";
 import { useLedgerAccess } from "@/common/hooks/use-ledger-access";
 import { useToday } from "@/common/hooks/use-today";
 import { journalRowKeys } from "@/screens/transactions-screen/utils/merge-journal-page";
@@ -75,15 +77,25 @@ const getStyles = (theme: ColorTheme) =>
     rowCurrent: {
       backgroundColor: theme.black20,
     },
+    // What does not fit beside the rest takes a new line, and the bin keeps its
+    // column: a long amount broke the interval inside its word, or left it no
+    // room at all (w23-routine/591).
+    entry: {
+      flex: 1,
+      flexDirection: "row",
+      flexWrap: "wrap",
+      alignItems: "center",
+      columnGap: space.xs,
+      marginEnd: space.sm,
+    },
     date: {
       width: 96,
-      marginEnd: space.sm,
+      marginEnd: space.xs,
       fontSize: fontSizes.sm,
       color: theme.text01,
       textAlign: LEADING_TEXT_ALIGN,
     },
     interval: {
-      flex: 1,
       fontSize: fontSizes.sm,
       color: theme.black80,
       textAlign: LEADING_TEXT_ALIGN,
@@ -92,7 +104,8 @@ const getStyles = (theme: ColorTheme) =>
       fontSize: fontSizes.sm,
       fontWeight: fontWeights.medium,
       color: theme.text01,
-      marginEnd: space.sm,
+      // At the end of its line, alone on it or not.
+      marginStart: "auto",
     },
     // A 44 pt target around the 18 pt bin: it is destructive, and was 26 pt
     // (w21/485).
@@ -204,15 +217,22 @@ export function BudgetHistoryRows({
             key={keys.get(row)}
             style={[styles.row, row.isCurrent && styles.rowCurrent]}
           >
-            <Text key={`date-${fontScale}`} style={styles.date}>
-              {formatLedgerDateShort(row.date, locale)}
-            </Text>
-            <Text key={`interval-${fontScale}`} style={styles.interval}>
-              {t(intervalLabelKey(row.interval))}
-            </Text>
-            <AmountText style={styles.amount}>
-              {formatBudgetEntryAmount(row.amount, group.currency)}
-            </AmountText>
+            <View style={styles.entry}>
+              <Text key={`date-${fontScale}`} style={styles.date}>
+                {formatLedgerDateShort(row.date, locale)}
+              </Text>
+              <WholeWords
+                text={t(intervalLabelKey(row.interval))}
+                style={styles.interval}
+              >
+                <Text key={`interval-${fontScale}`} style={styles.interval}>
+                  {t(intervalLabelKey(row.interval))}
+                </Text>
+              </WholeWords>
+              <AmountText style={styles.amount} {...HERO_AMOUNT_FIT}>
+                {formatBudgetEntryAmount(row.amount, group.currency)}
+              </AmountText>
+            </View>
             {showDelete && (
               <TouchableOpacity
                 style={styles.deleteButton}

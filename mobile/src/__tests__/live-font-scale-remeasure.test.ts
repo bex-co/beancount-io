@@ -7427,6 +7427,7 @@ describe("Home BudgetCard live font-scale remeasurement", () => {
         selectCardLoadState: () => "ready",
       },
       "@/components/card-load-failure": { CardLoadFailure: "CardLoadFailure" },
+      "@/components/whole-words": { WholeWords: "WholeWords" },
       "expo-router": {
         useRouter: () => ({ push: (arg: unknown) => pushed.push(arg) }),
       },
@@ -7578,6 +7579,43 @@ describe("Home BudgetCard live font-scale remeasurement", () => {
       pathname: "/budget",
       params: { account: "Expenses:Entertainment:Streaming", currency: "USD" },
     });
+  });
+
+  // w23-routine/591: at xxxLarge two rial amounts took the whole row and the
+  // budget had no name. The row wraps, the account asks for its longest word,
+  // and no size gives a child a fixed basis, so the kept nodes are safe as on
+  // the Budget card (w23-routine/419, /586).
+  it("wraps the amounts under an account they leave no room for", () => {
+    const styleOf = (node: Node) =>
+      Object.assign({}, ...[node.props.style].flat().filter(Boolean));
+    for (const [scale, direction, wrap] of [
+      [1, "row", "wrap"],
+      [1.353, "row", "wrap"],
+      [1.786, "column", "nowrap"],
+      [2.143, "column", "nowrap"],
+      [1, "row", "wrap"],
+    ] as const) {
+      fontScale = scale;
+      const tree = render(BudgetCard, { ledgerId: "qa/mcp-agent-eval" });
+      const headers = findAll(tree, (node) =>
+        node.children.some((child) => (child as Node).type === "WholeWords"),
+      );
+      expect(headers.length).toBe(2);
+      for (const header of headers) {
+        expect(styleOf(header).flexDirection).toBe(direction);
+        expect(styleOf(header).flexWrap).toBe(wrap);
+        expect(header.props.key).toBe(undefined);
+        const [label, amounts] = header.children as Node[];
+        const [account] = label.children as Node[];
+        expect(label.props.text).toBe(account.props.accessibilityLabel);
+        for (const style of [label.props.style, styleOf(account)]) {
+          expect(style.flex).toBe(undefined);
+          expect(style.flexBasis).toBe(undefined);
+        }
+        expect(amounts.type).toBe("AmountText");
+        expect(styleOf(amounts).textAlign).toBe("right");
+      }
+    }
   });
 });
 

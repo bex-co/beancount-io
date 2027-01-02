@@ -1,6 +1,7 @@
 import { budgetPanelEmptyKey } from "../selectors/budget-panel-empty";
 import { isolateAccountPath } from "@/common/bidi";
 import { AccountText } from "@/components/account-text";
+import { WholeWords } from "@/components/whole-words";
 import { useMemo } from "react";
 import { BudgetSkeleton } from "./home-skeletons";
 import { selectCardLoadState } from "@/common/apollo/card-load-state";
@@ -58,9 +59,14 @@ const getStyles = (theme: ColorTheme) =>
       paddingVertical: space.sm,
       justifyContent: "center",
     },
+    // Amounts that leave too little room for a word of the account take a line of
+    // their own, trailing: beside two rial amounts at xxxLarge the row had no
+    // name at all (w23-routine/591).
     rowHeader: {
       flexDirection: "row",
+      flexWrap: "wrap",
       alignItems: "baseline",
+      justifyContent: "flex-end",
       marginBottom: space.xs,
     },
     // At large text sizes the account takes the row and the amounts sit under
@@ -68,21 +74,24 @@ const getStyles = (theme: ColorTheme) =>
     // "Housing…" (w21/685).
     rowHeaderStacked: {
       flexDirection: "column",
+      flexWrap: "nowrap",
       alignItems: "stretch",
     },
     amountsStacked: {
       alignSelf: "flex-end",
     },
     account: {
-      flex: 1,
       fontSize: fontSizes.md,
       color: theme.text01,
       marginEnd: space.sm,
       textAlign: LEADING_TEXT_ALIGN,
     },
+    // Two amounts too long for one line break at their slash, the second under
+    // the end of the first.
     amounts: {
       fontSize: fontSizes.sm,
       color: theme.black80,
+      textAlign: "right",
     },
     notInTotal: {
       marginTop: space.xs,
@@ -194,18 +203,20 @@ export function BudgetCard({
       }}
     >
       <View style={[styles.rowHeader, stacked && styles.rowHeaderStacked]}>
-        <AccountText
-          key={`account-${fontScale}`}
-          style={styles.account}
-          // The Budget card's rule (w23-routine/382): the account wraps at its
-          // colons onto up to three lines and loses its head, never its leaf.
-          // One tail-cut line read "Entertainment:Streami…" at AX2, and two
-          // budgets under the same parent read the same.
-          numberOfLines={3}
-          ellipsizeMode="head"
-          account={row.shortAccount}
-          format={isolateAccountPath}
-        />
+        <WholeWords text={row.shortAccount} style={styles.account}>
+          <AccountText
+            key={`account-${fontScale}`}
+            style={styles.account}
+            // The Budget card's rule (w23-routine/382): the account wraps at its
+            // colons onto up to three lines and loses its head, never its leaf.
+            // One tail-cut line read "Entertainment:Streami…" at AX2, and two
+            // budgets under the same parent read the same.
+            numberOfLines={3}
+            ellipsizeMode="head"
+            account={row.shortAccount}
+            format={isolateAccountPath}
+          />
+        </WholeWords>
         <AmountText style={[styles.amounts, stacked && styles.amountsStacked]}>
           {`${formatSignedMoneyWithCurrency(row.actualExact ?? row.actual, row.currency, false, row.scale)} / ${formatMoneyWithCurrency(row.budgetExact ?? row.budget, row.currency, row.scale)}`}
         </AmountText>

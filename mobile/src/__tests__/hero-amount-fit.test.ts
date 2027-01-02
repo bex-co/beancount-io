@@ -41,6 +41,11 @@ const HERO_SITES = [
     tag: "<AmountText",
     usage: "style={styles.headline}",
   },
+  {
+    file: "screens/budget-screen/components/budget-history-rows.tsx",
+    tag: "<AmountText",
+    usage: "style={styles.amount}",
+  },
 ];
 
 const read = (file: string) =>

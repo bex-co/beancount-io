@@ -7,8 +7,9 @@ import type { TextProps } from "react-native";
  * default text size — w1/034), the Money flow posting amount
  * (w23-routine/327), the transaction list row amount (w23-routine/328), the
  * account journal row change (w23-routine/336), the amount read off a receipt
- * (w23-routine/570), and the Budget card's three amounts and the Expenses and
- * Income totals in Reports (w23-routine/586).
+ * (w23-routine/570), the Budget card's three amounts and the Expenses and
+ * Income totals in Reports (w23-routine/586), and the amount of a budget's dated
+ * entry (w23-routine/591).
  *
  * A hero amount must stay one visual unit. Left to wrap, `-$26,560,000,000.00`
  * broke after its leading minus and `$640,480,000,000.00` broke inside a digit
