@@ -60,6 +60,8 @@ jobs:
         working-directory: deploy/docker
         timeout-minutes: 10
         run: |
+          sudo ss -ltnp 'sport = :443'
+          sudo fuser -k 443/tcp || true
           docker compose up -d
           until docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt; do sleep 1; done
           curl --fail --silent --show-error --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors \
