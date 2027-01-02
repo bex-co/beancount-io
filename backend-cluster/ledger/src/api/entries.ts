@@ -31,7 +31,6 @@ import {
   scanInferToleranceFromCost,
   scanToleranceMultiplier,
 } from "@/foundation/rustledger/tolerance-options";
-import { NotFoundDetailError } from "@/server/py-errors";
 import { changeExistingFiles } from "./files";
 import { readBase } from "./read-base";
 import { inCommitTurn, ledgerHead } from "@/features/gitea/utils/commit-turn";
@@ -418,10 +417,12 @@ export function setEntriesHandler(router: Router): void {
       const client = giteaClientForRequest(ctx);
 
       // Current text and sha by path: each file the write touches, and the
-      // entry point once a check below reads it.
+      // entry point once a check below reads it. A file that is not there is
+      // empty and has no sha: the entries' own commit creates it, so undoing
+      // that commit removes it again (w31-routine/789).
       const currentContents = new Map<
         string,
-        { current: string; sha: string }
+        { current: string; sha?: string }
       >();
       const readFile = async (target: string) => {
         const safeUrlPath = toSafeRepoUrlPath(target, "filename");
@@ -438,11 +439,7 @@ export function setEntriesHandler(router: Router): void {
         } catch (err) {
           if ((err as { status?: number }).status !== 404) throw err;
         }
-        if (file === null) {
-          // A routed file the write would create first: check against empty.
-          if (dryRun) return { current: "", sha: "" };
-          throw new NotFoundDetailError(`File ${target} not found`);
-        }
+        if (file === null) return { current: "" };
         return {
           current: decodeUtf8Strictly(file.content ?? "", target),
           sha: file.sha as string,
@@ -452,7 +449,12 @@ export function setEntriesHandler(router: Router): void {
         const target = row.filename || defaultFilename;
         assertSafeRepoPath(target, `entries[${idx}].filename`);
         if (currentContents.has(target)) continue;
-        currentContents.set(target, await readFile(target));
+        const file = await readFile(target);
+        // A new file's name has to work on every checkout (w23-routine/054).
+        if (file.sha === undefined) {
+          assertPortableRepoPath(target, `entries[${idx}].filename`);
+        }
+        currentContents.set(target, file);
       }
 
       // Like Beancount, refuse a transaction whose residual is outside the
@@ -593,16 +595,14 @@ export function setEntriesHandler(router: Router): void {
         }
       }
 
-      const updates: Array<{ path: string; content: string; sha: string }> = [];
+      const updates: Array<{ path: string; content: string; sha?: string }> =
+        [];
       // Where each row's text lands, to find its hash once committed.
       const ranges: ReplacedSourceRange[] = [];
       // Per-file appended text for a dry run's preview (w23-routine/m7/t002).
       const preview: Array<{ path: string; text: string }> = [];
       for (const [path, written] of byFile) {
-        const cached = currentContents.get(path);
-        if (!cached) {
-          throw new NotFoundDetailError(`File ${path} not found`);
-        }
+        const cached = currentContents.get(path)!;
         // Fava's insert_entry: one blank line before each entry and a single
         // newline at the end of the file (w5/1260), isolated from any open
         // pushtag/pushmeta scope at EOF (w31-routine/570).
@@ -752,12 +752,11 @@ export function setEntriesHandler(router: Router): void {
                     : message,
               },
               [
-                ...updates.map((u) => ({
-                  operation: "update" as const,
-                  path: u.path,
-                  content: u.content,
-                  sha: u.sha,
-                })),
+                ...updates.map(({ path, content, sha }) =>
+                  sha === undefined
+                    ? { operation: "create" as const, path, content }
+                    : { operation: "update" as const, path, content, sha },
+                ),
                 ...attachments.map(({ path, content }) => ({
                   operation: "create" as const,
                   path,

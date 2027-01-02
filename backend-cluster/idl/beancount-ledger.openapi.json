@@ -5322,7 +5322,7 @@
           "entries"
         ],
         "summary": "Add Bulk Entries",
-        "description": "Add multiple entries of mixed directive types in a single atomic commit.\n\nThis is the canonical entry-insertion endpoint. All-or-nothing: an un-buildable item\n(400) or a missing target file (404) aborts the whole request before any write. Valid\nentries (possibly across several files) are committed together via one Gitea commit.",
+        "description": "Add multiple entries of mixed directive types in a single atomic commit.\n\nThis is the canonical entry-insertion endpoint. All-or-nothing: an un-buildable item\n(400) aborts the whole request before any write. Valid entries (possibly across several\nfiles) are committed together via one Gitea commit, which also creates a target file\nthat does not exist yet.",
         "operationId": "addBulkEntries",
         "security": [
           {

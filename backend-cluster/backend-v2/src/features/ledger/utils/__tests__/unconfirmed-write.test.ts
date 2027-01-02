@@ -8,7 +8,6 @@ import {
   type EntryWriteRun,
   sendCommit,
 } from "@/features/ledger/utils/entry-write-idempotency";
-import { ensureRoutedFiles } from "@/features/ledger/operations/routed-entry-files";
 import { LedgerPublicKeyService } from "@/features/ledger/service/ledger-public-key-service";
 import { LedgerCollaboratorsWorkflow } from "@/features/ledger/workflow/ledger-collaborators-workflow";
 import { LedgerReceiptWorkflow } from "@/features/ledger/workflow/ledger-receipt-workflow";
@@ -226,23 +225,6 @@ describe("a write whose answer is lost", () => {
       expect(error).toBeInstanceOf(ServiceUnavailableError);
       expect(error).not.toBeInstanceOf(UnconfirmedWriteError);
     }
-  });
-
-  // The entries come after it, and a repeat finds the file or makes it.
-  it("is a plain outage for the empty file that entries are routed to", async () => {
-    const f = setup();
-    const error = await ensureRoutedFiles({
-      client: f.client(),
-      owner: "alice",
-      repo: "main",
-      routes: [{ path: "2027.bean" }],
-      check: async () => undefined,
-    }).catch((e: unknown) => e);
-    expect(error).toMatchObject({
-      message: "Ledger API is temporarily unavailable",
-      metadata: { service: "Ledger API" },
-    });
-    expect(error).not.toBeInstanceOf(UnconfirmedWriteError);
   });
 
   it("a receipt would be booked again without an id, and goes out again under one", async () => {

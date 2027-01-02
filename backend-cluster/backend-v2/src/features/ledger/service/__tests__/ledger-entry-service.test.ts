@@ -1041,25 +1041,41 @@ describe("LedgerEntryService", () => {
   });
 
   describe("file routing", () => {
-    it("creates a missing target file before committing", async () => {
+    /**
+     * A missing routed file was created empty in a commit of its own, which a
+     * refused write (w21/683) and the undo of one that succeeded
+     * (w31-routine/789) left behind. The ledger's bulk write creates it in the
+     * entries' commit, or not at all, so each attempt is that one call.
+     */
+    it("leaves a missing target file to the entries' own commit, refused or not", async () => {
       mockGetLedgerFile.mockResolvedValue({ data: { success: false } });
+      mockAddBulkEntries.mockResolvedValueOnce(failResponse);
+      const add = () =>
+        service.addBulkEntries(
+          IDENTITY,
+          "testuser",
+          "test-ledger",
+          [
+            {
+              type: "commodity",
+              entry: { date: "2024-01-01", currency: "USD" },
+            },
+          ],
+          "web",
+        );
 
-      await service.addBulkEntries(
-        IDENTITY,
-        "testuser",
-        "test-ledger",
-        [{ type: "commodity", entry: { date: "2024-01-01", currency: "USD" } }],
-        "web",
-      );
+      await expect(add()).rejects.toThrow();
+      expect((await add()).success).toBe(true);
 
-      expect(mockCreateLedgerFile).toHaveBeenCalledWith(
-        "testuser",
-        "test-ledger",
-        expect.objectContaining({
-          path: "main.bean",
-          message: "chore: create file",
-        }),
-      );
+      expect(mockAddBulkEntries).toHaveBeenCalledTimes(2);
+      for (const [, , body] of mockAddBulkEntries.mock.calls) {
+        expect(body).toMatchObject({
+          allowInvalid: false,
+          entries: [{ filename: "main.bean" }],
+        });
+        expect(body.dryRun).toBeFalsy();
+      }
+      expect(mockCreateLedgerFile).not.toHaveBeenCalled();
     });
 
     it.each(["2026-13-45", "2026-02-30", "not-a-date"])(
@@ -1352,74 +1368,7 @@ describe("LedgerEntryService", () => {
       });
     });
 
-    it("skips file creation when the target file already exists", async () => {
-      await service.addBulkEntries(
-        IDENTITY,
-        "testuser",
-        "test-ledger",
-        [{ type: "commodity", entry: { date: "2024-01-01", currency: "USD" } }],
-        "web",
-      );
-
-      expect(mockCreateLedgerFile).not.toHaveBeenCalled();
-    });
-
-    /**
-     * w21/683 (replacing w1/m10/t016's boundary, which kept the created file).
-     *
-     * A missing routed file is created only after the ledger has accepted the
-     * entries in a dry run, so a refused write leaves no empty file and no
-     * "chore: create file" commit. A retry then finds nothing to clean up.
-     */
-    it("creates nothing when the ledger refuses the entries, and creates the file once they are accepted", async () => {
-      mockGetLedgerFile.mockResolvedValue({ data: { success: false } });
-      mockAddBulkEntries.mockResolvedValueOnce(failResponse);
-
-      const entries = [
-        {
-          type: "commodity" as const,
-          entry: { date: "2024-01-01", currency: "USD" },
-        },
-      ];
-      await expect(
-        service.addBulkEntries(
-          IDENTITY,
-          "testuser",
-          "test-ledger",
-          entries,
-          "web",
-        ),
-      ).rejects.toThrow();
-
-      expect(mockCreateLedgerFile).not.toHaveBeenCalled();
-      expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
-      expect(mockAddBulkEntries.mock.calls[0][2]).toMatchObject({
-        dryRun: true,
-        allowInvalid: false,
-      });
-
-      // Retry: accepted by the dry run, so the file is created and written.
-      const retried = await service.addBulkEntries(
-        IDENTITY,
-        "testuser",
-        "test-ledger",
-        entries,
-        "web",
-      );
-      expect(retried.success).toBe(true);
-      expect(mockCreateLedgerFile).toHaveBeenCalledTimes(1);
-      expect(mockAddBulkEntries).toHaveBeenCalledTimes(3);
-      expect(mockAddBulkEntries.mock.calls[1][2]).toMatchObject({
-        dryRun: true,
-        allowInvalid: false,
-      });
-      expect(mockAddBulkEntries.mock.calls[2][2]).toMatchObject({
-        allowInvalid: false,
-      });
-      expect(mockAddBulkEntries.mock.calls[2][2].dryRun).toBeFalsy();
-    });
-
-    it("forwards allowInvalid on the missing-file pre-check and keeps caller dryRun previews non-refusing (w31-routine/092)", async () => {
+    it("forwards allowInvalid for a missing file and keeps caller dryRun previews non-refusing (w31-routine/092)", async () => {
       mockGetLedgerFile.mockResolvedValue({ data: { success: false } });
       const entries = [
         {
@@ -1428,7 +1377,6 @@ describe("LedgerEntryService", () => {
         },
       ];
 
-      // Missing routed file with caller allowInvalid: true forwards true on both pre-check and commit.
       await service.addBulkEntries(
         IDENTITY,
         "testuser",
@@ -1438,15 +1386,11 @@ describe("LedgerEntryService", () => {
         true,
         false,
       );
-      expect(mockAddBulkEntries).toHaveBeenCalledTimes(2);
+      expect(mockAddBulkEntries).toHaveBeenCalledTimes(1);
       expect(mockAddBulkEntries.mock.calls[0][2]).toMatchObject({
-        dryRun: true,
         allowInvalid: true,
       });
-      expect(mockAddBulkEntries.mock.calls[1][2]).toMatchObject({
-        allowInvalid: true,
-      });
-      expect(mockAddBulkEntries.mock.calls[1][2].dryRun).toBeFalsy();
+      expect(mockAddBulkEntries.mock.calls[0][2].dryRun).toBeFalsy();
 
       // Caller-facing dryRun preview still rides allowInvalid: true (w23-routine/219).
       mockAddBulkEntries.mockClear();

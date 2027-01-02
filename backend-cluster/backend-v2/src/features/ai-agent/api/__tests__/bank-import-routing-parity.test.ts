@@ -82,9 +82,11 @@ const mainWith = (options: Options) =>
 /**
  * A ledger service over `files`. Its bulk write follows the real one's
  * contract (`backend-cluster/ledger/src/api/entries.ts`): an entry goes to its
- * own file, else the request's, else `main.bean`; a commit needs the file to
- * exist; one that nothing includes is included from `main.bean`; and an entry
- * on an account the ledger lacks refuses the batch.
+ * own file, else the request's, else `main.bean`; the commit creates one that
+ * does not exist yet, and includes one that nothing includes from `main.bean`;
+ * and an entry on an account the ledger lacks refuses the batch. It offers no
+ * other way to create a file, which would be a commit of its own
+ * (w31-routine/789).
  */
 function ledgerOver(files: Files) {
   const envelope = (data: unknown) => ({ data: { success: true, data } });
@@ -111,10 +113,6 @@ function ledgerOver(files: Files) {
       ledgers: {
         getLedgerFile: async (_o: string, _r: string, query: Files) =>
           envelope(query.path in files ? { content: files[query.path] } : null),
-        createLedgerFile: async (_o: string, _r: string, body: Files) => {
-          files[body.path] = body.content;
-          return envelope({});
-        },
       },
       entries: {
         addBulkEntries: async (_o: string, _r: string, body: BulkBody) => {
@@ -134,11 +132,8 @@ function ledgerOver(files: Files) {
               !files["main.bean"].includes(`include "${path}"`),
           );
           body.entries.forEach(({ item }, index) => {
-            if (!(targets[index] in files))
-              throw new FavaApiError("not found", 404, {
-                error: "not found",
-              });
-            files[targets[index]] += `${item.date} * "${item.narration}"\n`;
+            files[targets[index]] =
+              `${files[targets[index]] ?? ""}${item.date} * "${item.narration}"\n`;
           });
           for (const path of included)
             files["main.bean"] += `include "${path}"\n`;

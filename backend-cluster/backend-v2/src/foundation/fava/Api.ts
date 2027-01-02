@@ -6446,7 +6446,7 @@ export class Api<
   };
   entries = {
     /**
-     * @description Add multiple entries of mixed directive types in a single atomic commit. This is the canonical entry-insertion endpoint. All-or-nothing: an un-buildable item (400) or a missing target file (404) aborts the whole request before any write. Valid entries (possibly across several files) are committed together via one Gitea commit.
+     * @description Add multiple entries of mixed directive types in a single atomic commit. This is the canonical entry-insertion endpoint. All-or-nothing: an un-buildable item (400) aborts the whole request before any write. Valid entries (possibly across several files) are committed together via one Gitea commit, which also creates a target file that does not exist yet.
      *
      * @tags entries
      * @name AddBulkEntries

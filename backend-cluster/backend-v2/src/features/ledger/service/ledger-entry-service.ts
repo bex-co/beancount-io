@@ -35,8 +35,8 @@ import {
 import { assertBulkEntriesSize } from "@/features/ledger/utils/bulk-entries-cap";
 import type { routeEntry } from "@/features/ledger/utils/entry-file-resolver";
 import {
-  ensureRoutedFiles,
   includedFilesNote,
+  refuseUnstorableRoutes,
   routeEntries,
 } from "@/features/ledger/operations/routed-entry-files";
 import { parseDirectiveDate } from "@/features/ledger/utils/directive-date";
@@ -488,7 +488,7 @@ export interface ILedgerEntryWriter {
      * Controls dry-run refusal behavior (w31-routine/092): caller previews return new
      * errors with `valid: false` instead of refusing (w23-routine/219), while internal
      * pre-write guards pass `{ refuseOnError: true }` so invalid entries throw
-     * before any file creation, S3 promotion, or Git receipt commit.
+     * before any S3 promotion or Git receipt commit.
      *
      * `attachments` are new files the entries' own commit creates, such as
      * the receipt a `document` entry names: the check counts each as present,
@@ -673,8 +673,9 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
 
   /**
    * Build every entry into its Fava directive, route each to its target file,
-   * ensure those files exist, then commit them atomically via the single
-   * canonical bulk endpoint. All-or-nothing: throws on any failure.
+   * then commit them atomically via the single canonical bulk endpoint, which
+   * creates a file that does not exist yet. All-or-nothing: throws on any
+   * failure.
    */
   async writeBulkEntries(
     userId: string,
@@ -916,7 +917,8 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
     const entries: BulkEntries = inputs.map((input, index) =>
       this.buildEntry(input, routes[index].path, budgetRoots),
     );
-    const add = (asDryRun: boolean, base?: string, refuse = refuseOnError) =>
+    await refuseUnstorableRoutes({ ...target, routes });
+    const add = (asDryRun: boolean, base?: string) =>
       this.addEntries(
         favaApiClient,
         ledgerOwner,
@@ -925,13 +927,8 @@ class FavaLedgerEntryWriter implements ILedgerEntryWriter {
         platform,
         allowInvalid,
         asDryRun,
-        { refuseOnError: refuse, attachments, base },
+        { refuseOnError, attachments, base },
       );
-    await ensureRoutedFiles({
-      ...target,
-      routes,
-      ...(!dryRun && { check: () => add(true, undefined, true) }),
-    });
     const written = run
       ? await this.addOnce(run, favaApiClient, ledgerOwner, ledgerName, add)
       : await add(dryRun);

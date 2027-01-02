@@ -1,6 +1,5 @@
 import {
   rethrowFavaError,
-  unwrapFavaResponse,
   type BcioOptionsPublic,
   type FavaApiClient,
 } from "@/foundation/fava";
@@ -9,20 +8,13 @@ import {
   type EntryRoute,
 } from "@/features/ledger/utils/entry-file-resolver";
 import { LEDGER_ENTRY_POINT } from "@/features/ledger/utils/ledger-entry-point";
-import { operationNotAllowedFromCause } from "@/features/ledger/utils/operation-not-allowed-from-cause";
-import {
-  ServiceUnavailableError,
-  UnconfirmedWriteError,
-} from "@/shared/errors";
-import { logger } from "@/shared/logger";
 
 /**
- * Which file each new entry goes to, and that file's creation: the one
- * implementation behind every caller of the ledger's bulk write, whose own
- * default is `main.bean` whatever the ledger's options say. A bank import
- * that called it without these wrote every row there (w31-routine/678).
+ * Which file each new entry goes to: the one implementation behind every
+ * caller of the ledger's bulk write, whose own default is `main.bean` whatever
+ * the ledger's options say. A bank import that called it without these wrote
+ * every row there (w31-routine/678).
  */
-const routingLogger = logger.child({ module: "routed-entry-files" });
 
 interface RoutedLedger {
   client: Pick<FavaApiClient, "ledgers" | "reports">;
@@ -59,62 +51,25 @@ export async function routeEntries({
 }
 
 /**
- * Each routed file must exist before the entries are committed. `check` asks
- * the ledger whether it accepts them, and runs before any file is created: a
- * refused write (unbalanced, a new bean-check error, the directive limit)
- * must not leave an empty routed file and a "chore: create file" commit
- * behind (w21/683, w31-routine/092).
- *
- * A preview passes no `check` and creates nothing. It still asks after a file
- * with an unportable path, so it is refused, naming the option, as its commit
- * is (w31-routine/451).
+ * Refuse a route to a new file whose path not every system can store, naming
+ * the option, in a preview as in the write (w31-routine/451). Any other file
+ * that is not there yet is created by the entries' own commit, so undoing that
+ * commit leaves nothing behind, and nor does a write the ledger refuses
+ * (w21/683, w31-routine/092, w31-routine/789).
  */
-export async function ensureRoutedFiles({
+export async function refuseUnstorableRoutes({
   client,
   owner,
   repo,
   routes,
-  check,
-}: RoutedLedger & {
-  routes: EntryRoute[];
-  check?: () => Promise<unknown>;
-}): Promise<void> {
+}: RoutedLedger & { routes: EntryRoute[] }): Promise<void> {
   const byPath = new Map(routes.map((route) => [route.path, route]));
-  const missing: string[] = [];
   for (const { path, newFileRefusal } of byPath.values()) {
-    if (!check && !newFileRefusal) continue;
+    if (!newFileRefusal) continue;
     const existing = await client.ledgers
       .getLedgerFile(owner, repo, { path })
       .catch(rethrowFavaError("check for the ledger file"));
-    if (existing.data.success && existing.data.data) continue;
-    if (newFileRefusal) throw newFileRefusal;
-    missing.push(path);
-  }
-  if (!check || missing.length === 0) return;
-  await check();
-  for (const path of missing) {
-    routingLogger.info("Creating missing ledger file", {
-      filename: path,
-      ledgerOwner: owner,
-      ledgerName: repo,
-    });
-    const operation = "create ledger file before inserting entry";
-    await unwrapFavaResponse(
-      client.ledgers.createLedgerFile(owner, repo, {
-        path,
-        content: "",
-        message: "chore: create file",
-      }),
-      operation,
-      (cause) => {
-        const error = operationNotAllowedFromCause(operation, cause);
-        // The entries have not been sent, and a repeat takes an empty file as
-        // it finds it: to the caller this is an outage (w31-routine/791).
-        return error instanceof UnconfirmedWriteError
-          ? new ServiceUnavailableError("Ledger API")
-          : error;
-      },
-    );
+    if (!existing.data.success || !existing.data.data) throw newFileRefusal;
   }
 }
 

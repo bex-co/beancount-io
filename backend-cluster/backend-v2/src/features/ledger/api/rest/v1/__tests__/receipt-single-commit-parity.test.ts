@@ -46,10 +46,11 @@ jest.mock(
  * Here the insert and the revert are the real workflows over a fake
  * repository with a commit history (`fake-ledger.ts`), and its ledger
  * service's bulk route stands in for the real one's contract: the entries go
- * at the end of their file, the attachments are created in the same commit,
- * and a `document` naming a file the commit's tree lacks, or an account
- * closed by its date, refuses the write. Each surface inserts and undoes
- * through its own adapters.
+ * at the end of their file, which the same commit creates and includes when
+ * it is new (w31-routine/789), as it creates the attachments, and a
+ * `document` naming a file the commit's tree lacks, or an account closed by
+ * its date, refuses the write. Each surface inserts and undoes through its
+ * own adapters.
  */
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
 const caller: Identity = {
@@ -138,7 +139,7 @@ beforeAll(async () => {
 
 beforeEach(() => clearRateLimitShadows());
 
-async function fixture() {
+async function fixture(routing: Record<string, string> = {}) {
   const ledger = createFakeLedger([START]);
   const uploads = new Set([receiptObjectKey]);
   const publicClient = async () => {
@@ -152,7 +153,11 @@ async function fixture() {
       reports: {
         ...client.reports,
         getLedgerBcioOptions: async () =>
-          envelope({ default_file: "main.bean", receipt_storage: "git" }),
+          envelope({
+            default_file: "main.bean",
+            receipt_storage: "git",
+            ...routing,
+          }),
       },
       ledgers: {
         ...client.ledgers,
@@ -243,10 +248,17 @@ async function fixture() {
             const file = row.filename ?? "main.bean";
             byFile.set(file, [...(byFile.get(file) ?? []), rendered(row)]);
           }
+          const included = [...byFile.keys()].filter((path) => !head[path]);
+          if (included.length > 0) {
+            byFile.set("main.bean", [
+              ...included.map((path) => `include "${path}"`),
+              ...(byFile.get("main.bean") ?? []),
+            ]);
+          }
           await commit(
             [
               ...[...byFile].map(([path, blocks]) => ({
-                operation: "update",
+                operation: path in head ? "update" : "create",
                 path,
                 content: Buffer.from(
                   `${head[path] ?? ""}\n${blocks.join("\n\n")}\n`,
@@ -262,7 +274,7 @@ async function fixture() {
           );
           return envelope({
             entry_hashes: body.entries.map((_, index) => `hash-${index}`),
-            included_files: [],
+            included_files: included,
             commit: ledger.shas().at(-1),
             ...verdict,
           });
@@ -484,6 +496,25 @@ describe.each(surfaces)("a git-stored receipt via %s", (surface) => {
       expect(f.ledger.snapshot()).toEqual(START);
       expect(f.ledger.errors()).toEqual([]);
       expect(f.ledger.shas()).toEqual(["c0", "c1", "c2"]);
+    } finally {
+      await f.close();
+    }
+  });
+
+  it("is undone whole when its entries start new files", async () => {
+    const f = await fixture({
+      document_file: "docs/{year}.bean",
+      transaction_file: "txns/{year}.bean",
+    });
+    try {
+      const { commit } = succeeded(await f.insert(surface));
+      expect(f.ledger.shas()).toEqual(["c0", commit]);
+      const written = f.ledger.snapshot();
+      expect(written["docs/2026.bean"]).toContain("document Expenses:Food");
+      expect(written["txns/2026.bean"]).toContain("Team breakfast");
+
+      succeeded(await f.revert(surface, commit as string));
+      expect(f.ledger.snapshot()).toEqual(START);
     } finally {
       await f.close();
     }

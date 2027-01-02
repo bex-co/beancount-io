@@ -1139,7 +1139,9 @@ anywhere else would never appear in a report. Create and `include` a new file
 first. A file the routing rules pick that nothing includes — a new year's file
 under per-year includes — gains an `include` in `main.bean` in the same commit,
 and the message says so ("main.bean now includes txns/2027.bean"); a glob
-include that already covers it needs nothing (w23-routine/062). An option's file is a
+include that already covers it needs nothing (w23-routine/062). That commit also
+creates the file when it does not exist yet, so reverting it removes the file
+again (w31-routine/789). An option's file is a
 path from the ledger root, read the way Beancount reads an `include` in
 `main.bean`, so `./txns/{year}.bean` routes to `txns/2026.bean`. One that
 leads outside the ledger (`../x.bean`, `/x.bean`) is refused as
@@ -3930,7 +3932,8 @@ Every write that adds one, the text and file writes included, previews it as
 
 The tool uses the real entry writer, including file routing and the normal web
 quota policy. A routed file nothing includes is included from `main.bean` in
-the same commit, and the summary says so (w23-routine/062). When a target file
+the same commit, which creates the file when it is new, and the summary says so
+(w23-routine/062, w31-routine/789). When a target file
 ends inside an unpopped `pushtag` or `pushmeta` scope, appended entries are
 isolated from it — stepping above trailing plain pushes, or popping the open
 scopes before the batch and re-pushing them after — so added entries keep only

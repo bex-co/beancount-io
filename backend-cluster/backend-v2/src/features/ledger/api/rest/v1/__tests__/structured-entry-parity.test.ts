@@ -143,7 +143,7 @@ async function fixture(
     transactionFile: null as string | null,
     /** bcio `note_file` routing template (w31-routine/451). */
     noteFile: null as string | null,
-    /** Paths treated as missing by getLedgerFile until created (w21/683, w31-routine/092). */
+    /** Paths getLedgerFile does not find (w21/683, w31-routine/092). */
     missingFiles: new Set<string>(),
     /** The sha of the commit the ledger reports for a write (w23-routine/m42). */
     commit: undefined as string | undefined,
@@ -288,10 +288,8 @@ async function fixture(
       ...projected,
     });
   });
-  const createFile = jest.fn(async (_owner, _name, body: { path: string }) => {
-    state.missingFiles.delete(body.path);
-    return envelope({ path: body.path });
-  });
+  /** A file created so is a commit beside the entries' own. */
+  const createFile = jest.fn(async () => envelope({}));
   const getBcioOptions = jest.fn(async () =>
     envelope({
       default_file: "main.bean",
@@ -3787,23 +3785,7 @@ describe.each(["rest", "gql", "mcp"])(
         expect(f.committed).toEqual([
           expect.objectContaining({ filename: "txns/2026.bean" }),
         ]);
-        expect(f.createFile).toHaveBeenCalledTimes(1);
-        expect(f.createFile.mock.calls[0]?.[2]).toMatchObject({
-          path: "txns/2026.bean",
-        });
-      } finally {
-        await f.close();
-      }
-    });
-
-    it("updates an existing txns/2026.bean without creating it again", async () => {
-      const f = await fixture();
-      f.state.transactionFile = "./txns/{year}.bean";
-      try {
-        expect((await f.call(surface, coffee)).success).toBe(true);
-        expect(f.committed).toEqual([
-          expect.objectContaining({ filename: "txns/2026.bean" }),
-        ]);
+        // The entries' own commit creates it (w31-routine/789).
         expect(f.createFile).not.toHaveBeenCalled();
       } finally {
         await f.close();
@@ -4955,11 +4937,12 @@ describe.each(["rest", "gql", "mcp"])(
   },
 );
 
-// w21/683 + w31-routine/092: w23-routine/219 set allowInvalid: true on every dryRun hop,
-// disabling the missing-routed-file pre-write guard so refused writes created
-// empty routed files and "chore: create file" commits before failing.
+// A refused write to a routed file that does not exist yet left the file
+// behind, empty, in a commit of its own (w21/683, w31-routine/092), and so did
+// undoing one that succeeded (w31-routine/789). The entries' commit creates it
+// now, so each write is one call to the ledger.
 describe.each(["rest", "gql", "mcp"])(
-  "missing routed file pre-write guard via %s (w21/683, w31-routine/092)",
+  "entries for a missing routed file via %s (w21/683, w31-routine/092, w31-routine/789)",
   (surface) => {
     const routedTx: LedgerEntryInput[] = [
       {
@@ -4982,7 +4965,7 @@ describe.each(["rest", "gql", "mcp"])(
       },
     ];
 
-    it("refuses unbalanced entries before creating a missing routed file", async () => {
+    it("refuses unbalanced entries without creating it", async () => {
       const f = await fixture();
       f.state.transactionFile = "qa-route/{year}.bean";
       f.state.missingFiles.add("qa-route/2099.bean");
@@ -4994,7 +4977,6 @@ describe.each(["rest", "gql", "mcp"])(
         expect(f.committed).toEqual([]);
         expect(f.write).toHaveBeenCalledTimes(1);
         expect(f.write.mock.calls[0]?.[2]).toMatchObject({
-          dryRun: true,
           allowInvalid: false,
         });
         if (surface === "rest") {
@@ -5018,7 +5000,7 @@ describe.each(["rest", "gql", "mcp"])(
       }
     });
 
-    it("refuses breaking entries before creating a missing routed file", async () => {
+    it("refuses breaking entries without creating it", async () => {
       const f = await fixture();
       f.state.transactionFile = "qa-route/{year}.bean";
       f.state.missingFiles.add("qa-route/2099.bean");
@@ -5030,7 +5012,6 @@ describe.each(["rest", "gql", "mcp"])(
         expect(f.committed).toEqual([]);
         expect(f.write).toHaveBeenCalledTimes(1);
         expect(f.write.mock.calls[0]?.[2]).toMatchObject({
-          dryRun: true,
           allowInvalid: false,
         });
         if (surface === "rest") {
@@ -5049,6 +5030,22 @@ describe.each(["rest", "gql", "mcp"])(
             error: { code: "VALIDATION_FAILED" },
           });
         }
+      } finally {
+        await f.close();
+      }
+    });
+
+    it("writes accepted entries in one call, which creates it", async () => {
+      const f = await fixture();
+      f.state.transactionFile = "qa-route/{year}.bean";
+      f.state.missingFiles.add("qa-route/2099.bean");
+      try {
+        expect((await f.call(surface, routedTx)).success).toBe(true);
+        expect(f.createFile).not.toHaveBeenCalled();
+        expect(f.write).toHaveBeenCalledTimes(1);
+        expect(f.committed).toEqual([
+          expect.objectContaining({ filename: "qa-route/2099.bean" }),
+        ]);
       } finally {
         await f.close();
       }

@@ -37,8 +37,8 @@ import {
 import { createLedgerId, parseLedgerId } from "@/shared/str";
 import type { DirectiveLimitPreview } from "@/features/ledger/operations/directive-limit-preview";
 import {
-  ensureRoutedFiles,
   includedFilesNote,
+  refuseUnstorableRoutes,
   routeEntries,
 } from "@/features/ledger/operations/routed-entry-files";
 import type { IPlaidClient } from "./plaid-client";
@@ -1162,12 +1162,12 @@ export class PlaidSyncService implements IPlaidSyncService {
           })),
           wayAround: NAME_IMPORT_FILE_HINT,
         });
+    await refuseUnstorableRoutes({ ...ledger, routes });
 
     // Everything above is validation and construction — ownership, ledger
     // access, already-synced checks, account mapping, and the target file — so
     // a preview here is the exact set the write would append, not an estimate.
     if (dryRun) {
-      await ensureRoutedFiles({ ...ledger, routes });
       // The write is refused at the ledger service's commit when the owner's
       // directive limit is crossed; the preview refuses it the same way.
       await this.limitPreview?.assertRoom({
@@ -1186,33 +1186,23 @@ export class PlaidSyncService implements IPlaidSyncService {
       };
     }
 
-    const addEntries = (check = false) =>
-      unwrapFavaResponse(
-        favaApiClient.entries.addBulkEntries(ledgerOwner, ledgerName, {
-          entries: beancountTransactions.map((item, index) => ({
-            type: "transaction",
-            item,
-            filename: routes[index].path,
-          })),
-          ...(check && { dryRun: true }),
-        }),
-        "add transactions to ledger",
-        (cause) =>
-          operationNotAllowedFromCause("add transactions to ledger", cause),
-      ).catch((error: unknown) => {
-        // The bank import takes no allowInvalid, so its refusals must not
-        // offer one (w1/202).
-        throw withoutAllowInvalidOffer(error);
-      });
-    if (!filename) {
-      await ensureRoutedFiles({
-        ...ledger,
-        routes,
-        check: () => addEntries(true),
-      });
-    }
     // A ledger service older than w23-routine/060 answers `null`.
-    const written = (await addEntries()) as {
+    const written = (await unwrapFavaResponse(
+      favaApiClient.entries.addBulkEntries(ledgerOwner, ledgerName, {
+        entries: beancountTransactions.map((item, index) => ({
+          type: "transaction",
+          item,
+          filename: routes[index].path,
+        })),
+      }),
+      "add transactions to ledger",
+      (cause) =>
+        operationNotAllowedFromCause("add transactions to ledger", cause),
+    ).catch((error: unknown) => {
+      // The bank import takes no allowInvalid, so its refusals must not
+      // offer one (w1/202).
+      throw withoutAllowInvalidOffer(error);
+    })) as {
       entry_hashes?: string[];
       included_files?: string[];
     } | null;
