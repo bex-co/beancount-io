@@ -315,7 +315,57 @@ const LEFT: [entries: string[], write: [name: string, written: string]][] = [
   ],
 ];
 
-/** Edits and deletions of other entries, through the journal service. */
+/**
+ * Entries that are added under the balance (w31-routine/806), as one of a
+ * statement that is entered before its last day is.
+ */
+const COMPLETED: [
+  name: string,
+  entries: string[],
+  added: string,
+  code: string,
+  holds: string,
+][] = [
+  [
+    "the day's spending",
+    [OPENING, ...PAID],
+    food("2026-08-20"),
+    CLOSING_DAY_CODE,
+    "6702.01",
+  ],
+  [
+    "what a card owes, where the books had nothing",
+    CREDIT,
+    entry("2026-08-05", "shop", "Debts:Card", "-150.00"),
+    UNSIGNED_CODE,
+    "-150.00",
+  ],
+];
+
+const ADDED: [name: string, entries: string[], added: string][] = [
+  [
+    "a part of the day's spending",
+    [OPENING, ...PAID],
+    food("2026-08-20").replace("62.10", "40.00"),
+  ],
+  [
+    "a part of what the pad stands for",
+    [OPENING, ...PAID],
+    food("2026-08-18").replace("62.10", "40.00"),
+  ],
+  [
+    "a part of what a card owes",
+    CREDIT,
+    entry("2026-08-05", "shop", "Debts:Card", "-100.00"),
+  ],
+  [
+    "spending on the day after one that counts twice",
+    [OPENING, food("2026-08-20"), ...PAID],
+    food("2026-08-21"),
+  ],
+];
+
+/** Writes that bring neither the balance nor its pad. */
 export async function verifySpoiledBalances(): Promise<void> {
   const OPENS = MAIN.split("include")[0]!;
   const preview = { dryRun: true, allowInvalid: true };
@@ -323,6 +373,7 @@ export async function verifySpoiledBalances(): Promise<void> {
     const files = { "main.bean": [OPENS, ...entries].join("\n") };
     const { factory, commits } = committingRepo(files);
     const journal = new LedgerJournalService(factory as never, {} as never);
+    const data = new LedgerDataService(factory as never, {} as never);
     const params = { ledgerId: "synthetic/spoiled", userId: "usr_1" };
     const named = async (isIt: (row: Record<string, unknown>) => boolean) => {
       const { data } = await journal.getJournal({
@@ -365,7 +416,31 @@ export async function verifySpoiledBalances(): Promise<void> {
       add: (told: string) => {
         files["main.bean"] += `\n${told}\n`;
       },
+      /** The errors with `added` at the end, which an import does not ask about. */
+      errorsWith: (added: string, isImport = false) => {
+        const main = files["main.bean"];
+        const startLine = main.split("\n").length;
+        const lineCount = added.split("\n").length;
+        const content = Buffer.from(`${main}\n${added}\n`).toString("base64");
+        return data.checkProjectedErrors({
+          ...params,
+          userId: undefined,
+          overlays: [{ path: "main.bean", content }],
+          ...(!isImport && {
+            written: [{ file: "main.bean", startLine, lineCount }],
+          }),
+        });
+      },
     };
+  };
+  /** The ledger's errors, and what the account of a balance holds. */
+  const standing = async (files: Record<string, string>, told: string) => {
+    const { directives, errors } = await parseLedgerFiles(files, "main.bean");
+    const held = directives
+      .flatMap((one) => (one.type === "transaction" ? one.postings : []))
+      .filter(({ account }) => told.includes(` ${account} `))
+      .reduce((sum, { units }) => sum + Number(units!.number), 0);
+    return [errors, held.toFixed(2)];
   };
 
   for (const [name, entries, write, code, holds] of SPOILED) {
@@ -388,16 +463,8 @@ export async function verifySpoiledBalances(): Promise<void> {
       await kept.correct(told!, isPadGone);
       if (isBalanceFirst) await kept.write(write);
       if (isPadGone) kept.add(told!);
-      const { directives, errors } = await parseLedgerFiles(
-        kept.files,
-        "main.bean",
-      );
-      const held = directives
-        .flatMap((one) => (one.type === "transaction" ? one.postings : []))
-        .filter(({ account }) => told!.includes(` ${account} `))
-        .reduce((sum, { units }) => sum + Number(units!.number), 0);
       deepStrictEqual(
-        [errors, held.toFixed(2)],
+        await standing(kept.files, told!),
         [[], holds],
         `${isBalanceFirst ? "the balance" : "the write"} first: ${name}`,
       );
@@ -409,5 +476,41 @@ export async function verifySpoiledBalances(): Promise<void> {
   }
   console.log(
     "✓ a write that leaves a balance to its pad is refused, and both ways to correct it hold (w31-routine/804)",
+  );
+
+  for (const [name, entries, added, code, holds] of COMPLETED) {
+    const ledger = open(entries);
+    const line = ledger.files["main.bean"].split("\n").length - 1;
+    const errors = await ledger.errorsWith(added);
+    deepStrictEqual(
+      errors.map((error) => [error.code, error.source?.lineno]),
+      [[code, line]],
+      `the error and its line: ${name}`,
+    );
+    deepStrictEqual(await ledger.errorsWith(added, true), [], `imported: ${name}`);
+    const [, told] = /`([^`]*)`/u.exec(errors[0]!.message)!;
+    match(errors[0]!.message, /delete it and the pad first/u);
+    for (const isBalanceFirst of [true, false]) {
+      const kept = open(entries);
+      if (!isBalanceFirst) kept.add(added);
+      await kept.correct(told!, true);
+      if (isBalanceFirst) {
+        deepStrictEqual(await kept.errorsWith(added), [], `as told: ${name}`);
+        kept.add(added);
+      }
+      deepStrictEqual(await kept.errorsWith(told!), [], `and again: ${name}`);
+      kept.add(told!);
+      deepStrictEqual(
+        await standing(kept.files, told!),
+        [[], holds],
+        `${isBalanceFirst ? "the balance" : "the entry"} first: ${name}`,
+      );
+    }
+  }
+  for (const [name, entries, added] of ADDED) {
+    deepStrictEqual(await open(entries).errorsWith(added), [], name);
+  }
+  console.log(
+    "✓ so is an entry that is added and completes the day of a balance, or a card's debt (w31-routine/806)",
   );
 }

@@ -3987,9 +3987,20 @@ the balance, and its message gives the balance to send and the order to do it in
 mostly, delete the balance and its pad, make the change, and add the balance
 again without the pad. A balance that had the slip before is not reported, unless
 more of its day now counts twice, and neither is one whose pad only puts in
-another amount, as when an opening balance is corrected. `addLedgerEntries` and
-`appendLedgerText` judge only the balances that they bring: an entry that they
-add on the day of a balance with a pad can still count twice.
+another amount, as when an opening balance is corrected.
+
+An entry that is added can do it as well, as a statement is often entered before
+the spending of its last day is. `addLedgerEntries` and `appendLedgerText`, with
+their REST and GraphQL twins, refuse two kinds with the same codes
+(w31-routine/806): an entry that completes the day of such a balance, whose
+postings are then just what the pad puts in, and one with which a card owes just
+what a balance gives it as a credit. The entry is mostly right, so the message
+says to change the balance: delete it and its pad, add the entry, and add the
+balance again as the message has it, or record the entry with `allowInvalid` and
+change the balance next. A pad can stand for another entry of the same amount, such
+as last month's rent, and the balance is right then: send the entry with
+`allowInvalid` and leave the balance. An entry that only changes what the pad puts
+in is written as before, and bank and receipt imports are not checked.
 
 Postings take string-valued `meta`, written beneath the posting line;
 so does every directive but a budget — `open`, `close`, `commodity`, `price`,

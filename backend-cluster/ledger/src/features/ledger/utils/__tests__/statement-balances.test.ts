@@ -1,6 +1,6 @@
 import { parseLedgerFiles } from "@/foundation/rustledger";
 import { toBeancountErrorsPublic } from "@/features/ledger/service/ledger-data-mappers";
-import { withEntryErrors } from "../entry-errors";
+import { withAddedEntryErrors, withEntryErrors } from "../entry-errors";
 import { paddedLedger } from "./padded-ledger";
 
 // w31-routine/802: a pad makes a statement's closing balance hold on its own
@@ -697,5 +697,155 @@ describe("a balance that a write does not bring", () => {
         ([, , options]) => options.includeSourceDetails === true,
       ),
     ).toEqual([false, false]);
+  });
+
+  // w31-routine/806: a statement that is entered before the day's spending is.
+  describe("under an entry that is added", () => {
+    const errorsAdding = (held: string[], ...added: string[]) => {
+      const [before, written] = [held.join("\n"), added.join("\n")];
+      const after = `${before}\n${written}`;
+      return withAddedEntryErrors(
+        toBeancountErrorsPublic(paddedLedger(after).errors),
+        ledgerOf(after),
+        linesOf(before, written),
+        ledgerOf(before),
+      );
+    };
+    const NEXT = "2026-09-20";
+
+    it("is refused where the entry completes its day", async () => {
+      expect(await errorsAdding([IN, ...PAID], food("2026-08-20"))).toEqual([
+        {
+          code: "CLOSING_DAY_BALANCE",
+          severity: "error",
+          source: { filename: "main.bean", lineno: 5 },
+          message:
+            "This write shows that only a pad makes the balance of 2026-08-20 hold: Assets:Checking holds 6764.11 USD at the start of 2026-08-20 and 6702.01 USD at its end, after that day's own postings (-62.10 USD \"food\"), but a balance is checked at the start of its day. The pad of 2026-08-19 from Equity:Opening would put in -62.10 USD and count that day twice. For a closing balance, use the next day's date: `2026-08-21 balance Assets:Checking 6702.01 USD`. Nothing is left to pad then, so delete that pad. That balance has to change, and not what you add: delete it and the pad first, and add the balance above after this write. Or send this write with allowInvalid and do that next. If 6702.01 USD is right for the start of 2026-08-20, the pad stands for something else that the books miss: send this write with allowInvalid, and leave the balance",
+        },
+      ]);
+    });
+
+    it("is refused where a card comes to owe what it has as a credit", async () => {
+      const [error, ...more] = await errorsAdding(
+        CREDIT,
+        entry("2026-08-05", "shop", CARD, "-150.00"),
+      );
+      expect(more).toEqual([]);
+      expect(error).toMatchObject({
+        code: "UNSIGNED_BALANCE",
+        source: { lineno: 2 },
+        message: expect.stringMatching(
+          /^This write shows that only a pad .* make the debt an asset of 150\.00 USD\. .*`2026-09-01 balance Liabilities:Card -150\.00 USD`\. .* not what you add: delete it and the pad first, .* do that next\. If the account really is in credit, record what put it there first$/u,
+        ),
+      });
+    });
+
+    it.each<[name: string, held: string[], added: string[], code: string]>([
+      [
+        "the last of the day's spending",
+        [IN, food("2026-08-20", "-22.10"), ...PAID],
+        [food("2026-08-20", "-40.00")],
+        "CLOSING_DAY_BALANCE",
+      ],
+      [
+        "a refund, which the day's spending is less",
+        [IN, food("2026-08-20", "-100.00"), ...PAID],
+        [food("2026-08-20", "37.90")],
+        "CLOSING_DAY_BALANCE",
+      ],
+      [
+        "a month in one call",
+        [IN.replace("6764.11", "7000.00"), ...PAID],
+        [food("2026-08-10", "-235.89"), food("2026-08-20")],
+        "CLOSING_DAY_BALANCE",
+      ],
+      [
+        "the rest of what a card owes that was in credit",
+        [
+          SHOP,
+          PAY,
+          ...CREDIT.with(1, balance(CARD, "175.00 USD", "2026-09-01")),
+        ],
+        [entry("2026-08-07", "shop", CARD, "-325.00")],
+        "UNSIGNED_BALANCE",
+      ],
+      [
+        "what a card owes at the end of the day",
+        CREDIT,
+        [entry("2026-09-01", "shop", CARD, "-150.00")],
+        "UNSIGNED_BALANCE",
+      ],
+    ])("is refused under %s", async (_name, held, added, code) => {
+      const errors = await errorsAdding(held, ...added);
+      expect(errors.map((error) => error.code)).toEqual([code]);
+    });
+
+    it("is corrected instead where the entry is its pad", async () => {
+      const [day] = await errorsAdding(
+        [IN, food("2026-08-20"), PAID[1]!],
+        PAID[0]!,
+      );
+      expect(day!.message).toMatch(
+        /^This write leaves only a pad to make .* leave out the pad\. Correct that balance instead of this write\. If 6702\.01 USD is right/u,
+      );
+      const [sign] = await errorsAdding([SHOP, CREDIT[1]!], CREDIT[0]!);
+      expect(sign!.message).toMatch(
+        /so look for what the books miss first\. Correct that balance instead of this write\. If the account really is in credit, record what put it there first$/u,
+      );
+    });
+
+    it("is corrected first where its pad has more to put in", async () => {
+      const [error] = await errorsAdding(
+        [IN, ...PAID, balance(BANK, "5.00 EUR")],
+        food("2026-08-20"),
+      );
+      expect(error!.message).toMatch(
+        /6702\.01 USD`\. That balance has to change, and not what you add: correct it first, and then send this write\. /u,
+      );
+    });
+
+    it.each<[name: string, held: string[], added: string]>([
+      [
+        "is a part of the day's spending",
+        [IN, ...PAID],
+        food("2026-08-20", "-40.00"),
+      ],
+      ["is of a day before", [IN, ...PAID], food("2026-08-18", "-40.00")],
+      ["is of a day after", [IN, ...PAID], food("2026-08-21")],
+      [
+        "is above the day, and the pad may stand for one more like it",
+        [
+          IN,
+          food("2026-08-20", "-4.50"),
+          pad(BANK),
+          balance(BANK, "6750.61 USD"),
+        ],
+        food("2026-08-18", "-4.50"),
+      ],
+      [
+        "comes after a slip that the ledger had",
+        [IN, food("2026-08-20"), ...PAID, SHOP, CREDIT[0]!].concat(
+          balance(CARD, "143.25 USD", "2026-09-01"),
+        ),
+        entry("2026-09-01", "shop", CARD, "-20.00"),
+      ],
+      [
+        "makes a card owe another amount, with its payment still to come",
+        [entry("2026-08-02", "pay", CARD, "20.00"), ...CREDIT],
+        entry("2026-08-05", "shop", CARD, "-100.00"),
+      ],
+      [
+        "is of a day whose gap the next balance has too",
+        [IN, ...PAID, balance(BANK, "6639.91 USD", NEXT)],
+        food("2026-08-20"),
+      ],
+      [
+        "is on a card whose credit the next balance has too",
+        [...CREDIT, balance(CARD, "150.00 USD", NEXT)],
+        entry("2026-08-05", "shop", CARD, "-150.00"),
+      ],
+    ])("is left alone where the entry %s", async (_name, held, added) => {
+      expect(await errorsAdding(held, added)).toEqual([]);
+    });
   });
 });

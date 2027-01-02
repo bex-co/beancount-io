@@ -1530,8 +1530,22 @@ only changes what the pad puts in, as Beancount means it to, and is written: an
 opening balance that is corrected, or an entry that is re-dated where the pad
 fills a gap that the books do not explain. The pad has to go with the balance
 where nothing is left for it, as stock reports an unused one, so the message says
-to delete both and add the balance again. An entry that is added is not held
-against the balances that the ledger has.
+to delete both and add the balance again.
+
+An entry that is added is held against them by a narrower rule (w31-routine/806),
+as it is mostly right, and mostly one of several that the books still miss. It is
+an error where it is of the balance's day and completes it, so that the day's
+postings are just what the pad puts in, or where a card comes to owe just the
+figure, which the balance has as a credit. An entry above the day is left alone,
+also where it shows the figure to be the closing one: the pad takes it up, and may
+stand for one more of the same amount, such as a monthly rent. So is a card that
+comes to owe another amount, as its payment may be the next to be added, and a
+balance whose gap the ledger's own next balance has too. What is left is the day
+on which the pad stands for another entry of the day's very amount: nothing in the
+ledger tells the two apart, and `allowInvalid` records it. Bank and receipt
+imports do not ask for the check. The dashboard's CSV import does, as it sends its
+rows as entries, in calls of up to 1,000 that are each written whole or not at
+all.
 
 ## Writing: the order of a day's trades
 
