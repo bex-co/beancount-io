@@ -1172,12 +1172,13 @@ export class LedgerJournalService {
    * posting takes, with a lot that its account does not hold, or with a lot
    * dated after the entry, a balance that only a pad makes hold on its
    * closing day or without its sign, a posting priced in its own currency,
-   * and one with no amount that is rounded cents off, unless the entry had it
-   * already (w31-routine/797, w31-routine/799 to w31-routine/802,
-   * w31-routine/809, w31-routine/810, w1/549, {@link withEntryErrors}). And so is an entry the write does not touch that
-   * it takes the lot from, as a sale below a purchase that is deleted
-   * (w31-routine/803), or a balance that it leaves to its pad, as one on the
-   * day that spending is re-dated to (w31-routine/804).
+   * one with no amount that is rounded cents off, and a price that cannot be
+   * right beside its day's, unless the entry had it already (w31-routine/797,
+   * w31-routine/799 to w31-routine/802, w31-routine/809 to w31-routine/811,
+   * w1/549, {@link withEntryErrors}). And so is an entry the write does not
+   * touch that it takes the lot from, as a sale below a purchase that is
+   * deleted (w31-routine/803), or a balance that it leaves to its pad, as one
+   * on the day that spending is re-dated to (w31-routine/804).
    */
   private async projectWriteErrors(
     loaded: LoadedLedgerWithManagedPrices,

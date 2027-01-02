@@ -2,6 +2,7 @@ import { UNNAMED_LOT_CODE, withLotErrors } from "./unnamed-lots";
 import { withBalanceErrors } from "./statement-balances";
 import { withRoundingErrors } from "./rounded-amounts";
 import { SELF_PRICED_CODE, withSelfPriceErrors } from "./self-prices";
+import { withPriceErrors } from "./stated-prices";
 import type { LedgerFiles } from "./written-entries";
 
 /**
@@ -19,6 +20,7 @@ const CHECKS = [
   withBalanceErrors,
   withSelfPriceErrors,
   withRoundingErrors,
+  withPriceErrors,
 ];
 
 /**
@@ -26,10 +28,11 @@ const CHECKS = [
  * not report in the entries it brings: postings that lose a lot or a gain
  * ({@link withLotErrors}), a statement's balance that only a pad makes hold
  * ({@link withBalanceErrors}), a posting priced in its own currency
- * ({@link withSelfPriceErrors}), and a posting with no amount that is rounded
- * cents off ({@link withRoundingErrors}). Of the other entries, only those are
- * looked for whose lot the write takes, and the balances that it leaves to
- * their pad.
+ * ({@link withSelfPriceErrors}), a posting with no amount that is rounded cents
+ * off ({@link withRoundingErrors}), and a `price` that cannot be right, or not
+ * beside another of its day ({@link withPriceErrors}). Of the other entries, only
+ * those are looked for whose lot the write takes, and the balances that it leaves
+ * to their pad.
  */
 export const withEntryErrors: typeof withLotErrors = async (
   errors,

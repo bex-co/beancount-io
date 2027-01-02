@@ -4033,6 +4033,30 @@ not balance with such a price is `VALIDATION_FAILED` for the price, not
 `UNBALANCED`. `allowInvalid` records the posting as it is, and an edit that keeps
 one that the entry had is written. Bank and receipt imports are not checked.
 
+Write one `price` for a pair and a day, the right way round and with no minus
+sign. Beancount parses any price, and with two for a day it uses only one:
+`2026-12-28 price USD 1.17 EUR` beside `2026-12-28 price EUR 1.17 USD` takes 1,000
+EUR from 1,170.00 to 854.70 USD, and bean-check calls that valid. The same entry
+writes refuse three kinds of `price` (w31-routine/811):
+
+- `NEGATIVE_PRICE`: a number below zero. Zero is written: a delisted share can be
+  worth nothing.
+- `SELF_PRICED`: a currency priced in itself, such as `price USD 1.17 USD`.
+- `PRICE_CONFLICT`: another value for a pair that has a price on that day, in the
+  ledger or in the same call, in either direction.
+
+The message of a conflict names the other price with its file and line. If the new
+one is right, such as a later price of the same day, correct that line with
+`updateEntrySource` instead of adding one. The same price again is no conflict, nor
+is the other direction of the same rate, as `USD 0.8547 EUR` beside `EUR 1.17 USD`:
+some rate has to read as both when it is rounded, and the two may differ by 1 % at
+most. With fewer digits than that, as `USD 1 EUR` beside `EUR 1.90 USD`, the message
+gives the price with enough of them. Prices of two days are never compared, so a
+split, a crash or a currency reform is written. So is a ledger's own price beside one
+of a managed feed, or beside one that `implicit_prices` makes of a trade.
+`allowInvalid` records any of them, such as a contract that did trade below zero,
+and an edit that keeps a price as it was is written.
+
 Postings take string-valued `meta`, written beneath the posting line;
 so does every directive but a budget — `open`, `close`, `commodity`, `price`,
 `balance`, `note`, `event`, `document`, `pad` and the transaction — written

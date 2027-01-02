@@ -1593,6 +1593,32 @@ currencies, which stock refuses, and an entry in two currencies under the
 `currency_accounts` plugin, which takes the prices off before anything is read.
 `scripts/self-prices.ts` sends the corrections back to the engine.
 
+## Validation: a price that cannot be right
+
+Stock parses any `price` directive, and no check of it looks at the value. The
+writes that judge lots refuse one below zero (`NEGATIVE_PRICE`), one of a currency
+in itself (`SELF_PRICED`), and one that gives a pair another value than a price of
+the same day does, in the ledger or in the call (`PRICE_CONFLICT`,
+`stated-prices.ts`, w31-routine/811). With both directions of a pair on a day, the
+one quoted less often is turned round and wins (`price-map.ts`), so one wrong line
+beats the right one. `bea` refuses the same (`quote_refusal` and `_price`).
+
+Only prices of one day are compared. Two in one direction agree when they are the
+same number. Two in opposite directions agree when some rate, rounded to the
+decimals that each is typed with, reads as both, and they are within 1 %. `bea`
+asks that each turned round and rounded gives the other (`reciprocal_agrees`),
+which refuses right prices: 1.1753 is 0.8508 turned round, and 0.8508 is 1.1754. Of
+pairs with four decimals each it refuses 31 % for EUR and USD and 48 % for CAD and
+USD. The limit of 1 % keeps out `1` beside `1.90`, which a rate can be rounded to as
+well; the message then gives the price with six digits.
+
+A price that says what another of its day says brings no conflict, though a third
+may disagree, so two wrong lines can be corrected one after the other. A price that
+`implicit_prices` makes has no line, and a managed feed is no file of the repository:
+neither counts. The parse that the ledger's errors come from tells whether any price
+of the days written may be wrong, so a year of right ones needs no second parse.
+`scripts/stated-prices.ts` does what each message says on the engine.
+
 ## Writing: the order of a day's trades
 
 Stock books one day's entries in the order of their lines, so a sale above its

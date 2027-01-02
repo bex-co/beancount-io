@@ -10,6 +10,7 @@ const OPEN =
   /^(\d{4}-\d{2}-\d{2}) open (\S+)(?: ([A-Z]+(?:,[A-Z]+)*))?(?: "(\w+)")?$/;
 const PAD = /^(\d{4}-\d{2}-\d{2}) pad (\S+) (\S+)$/;
 const BALANCE = /^(\d{4}-\d{2}-\d{2}) balance (\S+) +(\S+)(?: ~ (\S+))? (\S+)$/;
+const PRICE = /^(\d{4}-\d{2}-\d{2}) price (\S+) (\S+) ([A-Z]+)$/;
 const POSTING =
   /^ {2}(\S+) (\S+) (\S+)(?: \{(\S+) ([^\s,}]+)(?:, ([\d-]+))?\})?(?: @ (\S+) (\S+))?$/;
 const NO_AMOUNT = /^ {2}([A-Z]\S+)$/;
@@ -57,6 +58,7 @@ function filledIn(account: string, postings: PostingJson[]): PostingJson[] {
 export function bookedLedger(
   text: string,
   isPlaced = true,
+  filename = "main.bean",
 ): { directives: DirectiveJson[] } {
   const directives: DirectiveJson[] = [];
   const places: { filename: string; lineno: number; postingLines: number[] }[] =
@@ -94,6 +96,7 @@ export function bookedLedger(
     const header = HEADER.exec(line);
     const pad = PAD.exec(line);
     const balance = BALANCE.exec(line);
+    const price = PRICE.exec(line);
     let directive: DirectiveJson;
     if (open) {
       const [, date, account, currencies, booking] = open;
@@ -134,9 +137,17 @@ export function bookedLedger(
         amount: { number: number!, currency: currency! },
         ...(tolerance && { tolerance }),
       } as DirectiveJson;
+    } else if (price) {
+      const [, date, currency, number, quote] = price;
+      directive = {
+        type: "price",
+        date: date!,
+        currency: currency!,
+        amount: { number: number!, currency: quote! },
+      } as DirectiveJson;
     } else return;
     directives.push(directive);
-    places.push({ filename: "main.bean", lineno: index + 1, postingLines: [] });
+    places.push({ filename, lineno: index + 1, postingLines: [] });
   });
   if (isPlaced) restoreDirectiveSourceLocations(directives, places);
   return { directives };

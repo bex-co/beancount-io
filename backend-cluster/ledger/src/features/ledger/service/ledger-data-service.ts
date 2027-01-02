@@ -437,9 +437,10 @@ export class LedgerDataService {
    * closing day or without its sign. And so is an entry that the ledger has and
    * they take the lot from, as a sale below a transfer that is recorded late, or
    * such a balance that it has, where they complete its day or the debt. A
-   * posting priced in its own currency and one with no amount that Beancount
-   * rounds cents off are errors as well ({@link withAddedEntryErrors}). A file write, which gives no lines, is not
-   * judged by it.
+   * posting priced in its own currency, one with no amount that Beancount
+   * rounds cents off, and a price that cannot be right beside its day's are
+   * errors as well ({@link withAddedEntryErrors}). A file write, which gives no
+   * lines, is not judged by it.
    */
   async checkProjectedErrors(
     params: AtCommitParams & {
