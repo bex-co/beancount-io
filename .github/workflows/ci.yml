@@ -50,7 +50,10 @@ jobs:
           cache-dependency-path: mobile/yarn.lock
       - run: yarn install --frozen-lockfile
       - run: yarn format:check
-      - run: yarn lint
+      # ESLint without --fix, so CI reports instead of rewriting (`yarn lint`
+      # fixes, type-checks and runs the dead-code check locally).
+      - run: yarn lint:check
+      - run: yarn lint:deadcode
       - run: yarn typecheck
       - run: yarn test:unit
 

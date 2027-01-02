@@ -212,7 +212,7 @@ quick, otherwise carry on and name it in the summary. Never delete, skip, or wea
 - `backend-cluster/ledger/` → **`yarn lint`**, `yarn typecheck`, `yarn test`,
   `yarn verify:rustledger`
 - `backend-cluster/backend-v2/` → **`yarn lint`**, `yarn format:check`,
-  `yarn typecheck`, `yarn test`. For both packages, run `yarn lint` before
+  `yarn typecheck`, `yarn test`. For both packages and `mobile/`, run `yarn lint` before
   pushing: it applies ESLint fixes, while CI's `yarn lint:check` only reports
   them.
 - `cli/` → `make check-changed`
