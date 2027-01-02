@@ -155,6 +155,22 @@ it("refuses an edit that takes the date off a lot the entry moves", async () => 
   expect(commitMock).not.toHaveBeenCalled();
 });
 
+// w1/549 (hosted): a lot dated after the entry that buys it cannot happen.
+it("refuses an edit that dates a lot after its entry", async () => {
+  // Only the arrival's date moves: the lot it leaves keeps its own.
+  const arrived = MOVE.replace(
+    "Assets:Other 3 ACME {100 USD, 2026-08-03}",
+    "Assets:Other 3 ACME {100 USD, 2027-08-03}",
+  );
+  await expect(edit(MOVE, arrived)).rejects.toMatchObject({
+    constructor: NewLedgerErrorsError,
+    message: expect.stringMatching(
+      /opens a lot dated 2027-08-03.*`Assets:Other 3 ACME \{100 USD, 2026-08-03\}`/u,
+    ),
+  });
+  expect(commitMock).not.toHaveBeenCalled();
+});
+
 // w31-routine/800: with the cash left to fill, it gets the cost of the lot.
 it("refuses an edit that leaves the gain of a sale to no posting", async () => {
   const untaken = SALE.replace(" 600 USD\n  Income:Gains -100 USD", "");

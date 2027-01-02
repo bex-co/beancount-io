@@ -1471,6 +1471,18 @@ account names the entry that left it short. `unheld-lot-corrections.ts` finds th
 account that has the lot and words the message, and `scripts/unheld-lots.ts`
 sends its postings back to the engine.
 
+It finds a lot dated after the entry that buys it as well, with the code
+`LATE_LOT` (w1/549, the hosted half of `bea`'s `late_lots`). A lot's date is
+the day its units were acquired, so one later than its entry cannot happen;
+booking keeps the date as typed, and a later sale then has no holding period
+to count. A posting reduces, and is left alone, when what its account holds
+runs the other way — a sale that selects a lot by its date, whatever that
+date is — judged in the entry's order, as booking takes them. Units that the
+entry moves keep the date of their lot: one that arrives with it is left alone,
+and one that arrives with another late date is told it. Accounts booked `NONE`
+or `AVERAGE` are left alone, as for a move. `scripts/late-lots.ts`
+sends the postings back to the engine.
+
 ## Validation: a statement's balance that only a pad makes hold
 
 Stock checks a balance at the start of its day and holds a debt as a negative

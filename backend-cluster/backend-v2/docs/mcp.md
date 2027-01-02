@@ -3915,6 +3915,16 @@ Left alone are such a short, more of a short and its cover, a lot that an entry
 of the same call or day brings in, an entry that posts to equity, an account
 that is no asset, and an account booked `NONE`.
 
+A lot's date is the day its units were acquired, so one dated after the entry
+that buys it — `{100 USD, 2026-06-01}` on a 2025-06-01 purchase, a mistyped
+year — cannot happen, and bean-check keeps the date as typed. The entry writes
+refuse it too, with the code `LATE_LOT` (w1/549), and the message gives both
+dates and both ways to send it: drop the lot's date, or date the entry on the
+lot's day. Where the entry moves the lot, it gives the date of the lot moved.
+Left alone are a lot dated on or before its entry, such as a transfer-in that
+keeps the original purchase date, a sale or a move that names a lot the ledger
+has by its date, whatever that date is, and accounts booked `NONE` or `AVERAGE`.
+
 Beancount books one day's entries in the order of their lines, so a purchase
 goes above its sale. Below it, the sale is a short that the purchase covers:
 bean-check calls both valid, and `capital-gains` has no sale. Brokers list the
