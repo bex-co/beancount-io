@@ -1471,6 +1471,16 @@ account names the entry that left it short. `unheld-lot-corrections.ts` finds th
 account that has the lot and words the message, and `scripts/unheld-lots.ts`
 sends its postings back to the engine.
 
+A source-slice update, delete or move is also held against the entries that it
+does not touch (`stranded-lots.ts`, w31-routine/803), with the same code. The walk
+runs over the ledger before and after the write, and a posting that had a lot
+before and has none after is an error at its own line. How the posting reads does
+not matter, as its lot is known. `bea update` refuses the same of an account that
+changes (`stranded_by` in `unheld_lots.py`). Two things differ: a sale that posts
+to equity is judged here, and so is one whose purchase comes to stand below it on
+its day, which stock books as a short that the purchase covers.
+`scripts/stranded-lots.ts` does what each message says on the engine.
+
 It finds a lot dated after the entry that buys it as well, with the code
 `LATE_LOT` (w1/549, the hosted half of `bea`'s `late_lots`). A lot's date is
 the day its units were acquired, so one later than its entry cannot happen;

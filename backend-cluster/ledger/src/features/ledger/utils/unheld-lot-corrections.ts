@@ -25,11 +25,13 @@ export interface Told {
 
 /** What a message needs of an entry and its ledger besides its postings. */
 interface Reader {
+  /** The entry, where a write took its lot and left it as it was. */
+  stranded: string | undefined;
   /** Whether the cost of a posting names a date. */
   statesDate: (leg: Leg) => boolean;
   /** Whether the price of a posting is a total (`@@`). */
   isTotal: (leg: Leg) => boolean;
-  /** The first day after the entry that brings such a lot into the account. */
+  /** The first day that brings such a lot into the account after the entry. */
   comesInOn: (one: AtCost) => string | undefined;
   /** What the posting with no amount is to get, once `legs` sell their lots. */
   amountOfBlank: (legs: readonly AtCost[]) => string | undefined;
@@ -255,7 +257,7 @@ function correctionOf(
       (its) => its.units.gt(0) && group.some((one) => isSameCost(its, one.lot)),
     );
   const isAny: Names = (its, asked) =>
-    !isKnown && its.currency === asked.currency;
+    !read.stranded && !isKnown && its.currency === asked.currency;
   let told: Told[] | undefined;
   for (const names of [isNamed, isSameCost, isAny]) {
     for (const from of ways) {
@@ -272,7 +274,11 @@ function correctionOf(
     told ??= takenFrom(group, currency, own, isNamed, around);
   }
 
-  const sendings = told ? sendingsOf(deed, told, read) : [];
+  // The write has put the units where the entry it stranded moves them.
+  const isDone =
+    read.stranded !== undefined &&
+    having.some((held) => takes(held) && held.account === told?.[0]!.account);
+  const sendings = told && !isDone ? sendingsOf(deed, told, read) : [];
   const formOf = (
     { leg: from }: AtCost,
     to: Omit<Told, "lots">,
@@ -311,6 +317,7 @@ function correctionOf(
   /** Where the units are, and what to send. */
   const whereFrom = (): string[] => {
     const all = having.map((held) => say(held)).join("; ");
+    if (!told && read.stranded) return all ? [all] : [];
     if (!told) {
       if (all) {
         return [
@@ -341,6 +348,7 @@ function correctionOf(
       return [`${all}. Name the account that holds each lot: ${listed(forms)}`];
     }
     const held = having.find(({ account }) => account === home)!;
+    if (isDone) return [`${say(held)}, so that entry has nothing to move`];
     const others = having
       .filter((one) => one !== held && !takes(one))
       .filter((one) => takenFrom(group, commodity, [one], isNamed, around))
@@ -379,13 +387,50 @@ function correctionOf(
     ];
   };
 
+  const costOf = ({ leg: from, lot: its }: AtCost) =>
+    costText({ ...its, date: read.statesDate(from) ? its.date : undefined });
+  const posted = group
+    .map((one) => formOf(one, one.leg, one.leg.units, costOf(one)))
+    .join(" and ");
+  const isMany = group.length > 1;
+  const need = sumOf(group.map((one) => one.leg.units)).abs();
+
+  /** What became of the lot that a write took from the entry, and what to do. */
+  const whereGone = (isFirst: boolean): string[] => {
+    const day = read.comesInOn(group[0]!);
+    if (day === date) {
+      return [
+        `${giver} takes that lot in on the same day, but further down, and Beancount books a day in the order of its lines. Keep that entry below it`,
+      ];
+    }
+    if (!told) {
+      return [
+        ...whereFrom(),
+        ...(day ? [`${giver} would take that lot in only on ${day}`] : []),
+        ...(isFirst
+          ? ["Leave the lot as it was, or correct or delete that entry first"]
+          : []),
+      ];
+    }
+    return [
+      ...whereFrom(),
+      ...(isFirst
+        ? [
+            `That entry has to change too: send this write with allowInvalid and ${isDone ? "delete that entry next" : "correct that entry next, or delete that entry first and add it again after"}`,
+          ]
+        : []),
+    ];
+  };
+
   const message = (isFirst: boolean): string => {
-    const costOf = ({ leg: from, lot: its }: AtCost) =>
-      costText({ ...its, date: read.statesDate(from) ? its.date : undefined });
-    const posted = group
-      .map((one) => formOf(one, one.leg, one.leg.units, costOf(one)))
-      .join(" and ");
-    const isMany = group.length > 1;
+    const short = `Beancount would open a short of ${need.toFixed()} ${commodity} there instead`;
+    if (read.stranded) {
+      return [
+        `This write ${isFirst ? "takes" : "also takes"} the lot from under ${read.stranded}: ${posted} ${isMany ? "give" : "gives"} up what ${giver} would not hold then`,
+        ...(isFirst ? [short] : []),
+        ...whereGone(isFirst),
+      ].join(". ");
+    }
     const lacks = `${posted} ${isMany ? "give up lots" : "gives up a lot"} that ${giver} does not hold`;
     const advice = [
       ...whereFrom(),
@@ -394,14 +439,13 @@ function correctionOf(
     if (!isFirst) return `${lacks} either. ${advice.join(". ")}`;
 
     const spent = sumOf(besides.map((one) => one.leg.units)).abs();
-    const need = sumOf(group.map((one) => one.leg.units)).abs();
     const day = read.comesInOn(group[0]!);
     const isOther = told !== undefined && told[0]!.currency !== commodity;
     const mayBeShort =
       kind === "sale" && !isMany && !isOther && !day && spent.isZero();
     return [
       `${lacks}: it has no ${spent.isZero() ? "" : "more "}${commodity} at cost on ${date}${spent.isZero() ? "" : ` than the ${spent.toFixed()} that the entry gives up besides`}`,
-      `Beancount would open a short of ${need.toFixed()} ${commodity} there instead`,
+      short,
       ...advice,
       ...(day
         ? [`${giver} takes that lot in only on ${day}, so check the date`]
@@ -415,8 +459,13 @@ function correctionOf(
         : []),
     ].join(". ");
   };
+  // What an entry with no lot left moves on is not there either.
+  const isVoid = read.stranded !== undefined && (isDone || !told);
   const instead: Correction["told"] = new Map(
-    group.map((one) => [one.leg.posting, undefined]),
+    [...group, ...(isVoid ? takers : [])].map((one) => [
+      one.leg.posting,
+      undefined,
+    ]),
   );
   for (const { from, to } of sendings) instead.set(from.leg.posting, to);
   return { leg, told: instead, forms, message };

@@ -63,7 +63,7 @@ export const parsePlaced = ({
 /** What `found` has and the entries `had` did not, one for one. */
 export function notHad<T extends Pick<EntryError, "key">>(
   found: readonly T[],
-  had: readonly EntryError[],
+  had: readonly Pick<EntryError, "key">[],
 ): T[] {
   const keys = had.map(({ key }) => key);
   return found.filter(({ key }) => {

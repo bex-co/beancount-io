@@ -1173,7 +1173,9 @@ export class LedgerJournalService {
    * dated after the entry, and a balance that only a pad makes hold on its
    * closing day or without its sign, unless the entry had it already
    * (w31-routine/797, w31-routine/799 to w31-routine/802, w1/549,
-   * {@link withEntryErrors}).
+   * {@link withEntryErrors}). And so is an entry the write does not touch that
+   * it takes the lot from, as a sale below a purchase that is deleted
+   * (w31-routine/803).
    */
   private async projectWriteErrors(
     loaded: LoadedLedgerWithManagedPrices,
@@ -1199,9 +1201,10 @@ export class LedgerJournalService {
         (await parseLedgerFiles(fileMap, entryPoint, { repoPaths })).errors,
       );
     const after = await errorsOf(projected);
-    const replaced = action === "update" ? [...(edits ?? [])] : [];
+    // Only an edit rewrites an entry: one that is moved stays as it is.
+    const rewritten = action === "update" ? [...(edits ?? [])] : [];
     const linesOf = (count: (edit: LineEdit) => number) =>
-      replaced.flatMap(([file, ranges]) =>
+      rewritten.flatMap(([file, ranges]) =>
         ranges.map((edit) => ({
           file,
           startLine: edit.start,
@@ -1209,17 +1212,15 @@ export class LedgerJournalService {
         })),
       );
     const checked = await projectNewLedgerErrors(
-      replaced.length === 0
-        ? after
-        : await withEntryErrors(
-            after,
-            { files: projected, entryPoint, repoPaths },
-            linesOf(({ lines }) => lines),
-            {
-              ledger: { files, entryPoint, repoPaths },
-              lines: linesOf(({ start, end }) => end - start),
-            },
-          ),
+      await withEntryErrors(
+        after,
+        { files: projected, entryPoint, repoPaths },
+        linesOf(({ lines }) => lines),
+        {
+          ledger: { files, entryPoint, repoPaths },
+          lines: linesOf(({ start, end }) => end - start),
+        },
+      ),
       () => errorsOf(files),
       moved,
     );

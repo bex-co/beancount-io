@@ -28,6 +28,7 @@ import {
   type Leg,
   type Transaction,
 } from "./lot-legs";
+import { lackKey, strandedBy, type Lack } from "./stranded-lots";
 import { isNamed, isNamedForGains } from "./trade-accounts";
 import {
   undatedMoves,
@@ -51,6 +52,7 @@ import {
 import {
   isSameCost,
   isShortStill,
+  isTold,
   lackingIn,
   unheldLots,
   UNHELD_LOT_CODE,
@@ -84,7 +86,9 @@ import {
  * (`undated-moves.ts`), the sales whose gain no posting takes
  * (`untaken-gains.ts`), the lots given up by an account that does not hold
  * them (`unheld-lots.ts`), and the lots an entry opens or adds to that are
- * dated after it, which `bea` refuses in its writes (`late_lots`).
+ * dated after it, which `bea` refuses in its writes (`late_lots`). Of the
+ * entries that a write leaves alone, it finds those that lose their lot to it
+ * (`stranded-lots.ts`).
  */
 export const UNNAMED_LOT_CODE = "UNNAMED_LOT";
 
@@ -242,6 +246,10 @@ const named = ({ date, narration }: Transaction) =>
 /** What one pass over a ledger's entries found. */
 interface Reading {
   found: EntryError[];
+  /** The errors of the entries that a write stranded. */
+  lost: BeancountErrorPublic[];
+  /** What the entries not judged give up where no lot is known to be. */
+  lacks: Lack[];
   /** Why an entry finds no lot ({@link refusalKey}), for its error to say. */
   causes: Map<string, string>;
 }
@@ -315,11 +323,15 @@ function blankReader(files: FileMap) {
  * One at a cost and a price is held against all of its entry: where it closes
  * a lot, some posting has to take the gain ({@link untakenGain}). One that
  * gives units up closes a lot, or reads as a short ({@link unheldLots}).
+ *
+ * The entries not judged are left as they are, but for the postings
+ * `stranded`, which are reported with what to send instead.
  */
 function readLots(
   { directives }: LedgerSnapshot,
   { files, entryPoint }: LedgerFiles,
   judged: (entry: Transaction) => boolean,
+  stranded: ReadonlySet<PostingJson> = new Set(),
 ): Reading {
   const source = files[entryPoint];
   const lineOf = lineReader(files);
@@ -329,9 +341,11 @@ function readLots(
   const methods = new Map<string, string>();
   const methodOf = (account: string) => methods.get(account) ?? defaultMethod;
   const found: EntryError[] = [];
+  const lost: Reading["lost"] = [];
+  const lacks: Lack[] = [];
   const causes: Reading["causes"] = new Map();
   const explained = new Set<
-    Correction["kind"] | "undated" | "untaken" | "unheld" | "late"
+    Correction["kind"] | "undated" | "untaken" | "unheld" | "late" | "stranded"
   >();
   /** The open accounts that are named for gains. */
   const gainsAccounts = new Set<string>();
@@ -356,26 +370,34 @@ function readLots(
       holders.get(currency)!.push({ account, holding });
     }
   }
-  if (holdings.size === 0) return { found, causes };
+  if (holdings.size === 0) return { found, lost, lacks, causes };
 
+  const errorAt = (
+    entry: Transaction,
+    leg: Leg,
+    code: string,
+    message: string,
+  ): BeancountErrorPublic => {
+    const at = getDirectiveSourceLocation(entry);
+    return {
+      message,
+      code,
+      severity: "error",
+      source: at && {
+        filename: at.filename,
+        lineno: getPostingSourceLine(leg.posting) ?? at.lineno,
+      },
+    };
+  };
   const fault = (
     entry: Transaction,
     leg: Leg,
     code: string,
     message: string,
   ) => {
-    const at = getDirectiveSourceLocation(entry);
     found.push({
       key: [code, keyOf(leg), leg.units.toFixed()].join("\u0000"),
-      error: {
-        message,
-        code,
-        severity: "error",
-        source: at && {
-          filename: at.filename,
-          lineno: getPostingSourceLine(leg.posting) ?? at.lineno,
-        },
-      },
+      error: errorAt(entry, leg, code, message),
     });
   };
 
@@ -624,56 +646,75 @@ function readLots(
   const lotKey = (account: string, lot: Lot) =>
     methodOf(account) === "AVERAGE" ? lot.currency : lot.cost;
 
-  /** The lots that `entry` gives up and its accounts do not hold. */
-  const unheldIn = (entry: Transaction) => {
+  /** Whether entries below `entry` on its day bring what `leg` gives up. */
+  const comesInThatDay = (entry: Transaction, leg: Leg): boolean => {
+    const day = onDay(entry.date);
+    const later = day
+      .slice(day.indexOf(entry) + 1)
+      .filter((other) => !isUnbookedDirective(other))
+      .flatMap(atCostOf);
+    const same = later.filter((one) => keyOf(one.leg) === keyOf(leg));
+    return sumOf(same.map((one) => one.leg.units)).gt(0);
+  };
+
+  const around: LedgerAround = {
+    roots,
+    methodOf,
+    holdingOf: (leg) => holdings.get(keyOf(leg)),
+    holders,
+  };
+
+  /** What `entry` gives up that its accounts do not hold, if anything. */
+  const lackingOf = (entry: Transaction, isJudged: boolean) => {
     const atCost = atCostOf(entry);
-    const around: LedgerAround = {
-      roots,
-      methodOf,
-      holdingOf: (leg) => holdings.get(keyOf(leg)),
-      holders,
-      comesInThatDay: (leg) => {
-        const day = onDay(entry.date);
-        const later = day
-          .slice(day.indexOf(entry) + 1)
-          .filter((other) => !isUnbookedDirective(other))
-          .flatMap(atCostOf);
-        const same = later.filter((one) => keyOf(one.leg) === keyOf(leg));
-        return sumOf(same.map((one) => one.leg.units)).gt(0);
-      },
-    };
     const lacking = lackingIn(atCost, around);
     if (lacking.length === 0) return undefined;
     const sent: Sent = { entry, atCost, blank: blankOf(entry) };
-    const unheld = unheldLots(lacking, sent, around);
-    if (unheld.length === 0) return undefined;
-    const mistaken = unheld
-      .filter((one) => !isShortStill(one, sent, around))
-      .map(({ leg }) => leg.posting);
-    return { unheld, sent, around, mistaken: new Set(mistaken) };
+    const forGood = lacking.filter(({ leg }) => !comesInThatDay(entry, leg));
+    const taken = lacking.filter(({ leg }) => stranded.has(leg.posting));
+    const isStranded = !isJudged && taken.length > 0;
+    const unheld = isStranded ? taken : unheldLots(forGood, sent, around);
+    const mistaken = unheld.filter((one) => !isShortStill(one, sent, around));
+    return { lacking, forGood, unheld, isStranded, mistaken, sent };
+  };
+
+  /** What `leg` of an entry that is not judged lacks, given what the entry does. */
+  const lackOf = (
+    entry: Transaction,
+    leg: Leg,
+    lack: ReturnType<typeof lackingOf>,
+  ): Lack["kind"] | undefined => {
+    if (isUnbookedDirective(entry) || !isTold(leg, around)) return "unknown";
+    const one = lack?.lacking.find((its) => its.leg.posting === leg.posting);
+    if (!lack || !one) return undefined;
+    if (!lack.forGood.includes(one)) return "later";
+    return isShortStill(one, lack.sent, around) ? "short" : "unheld";
   };
 
   /** How to send the lots that an entry gives up where they are not held. */
   const correctUnheld = (
     entry: Transaction,
-    { unheld, sent, around }: NonNullable<ReturnType<typeof unheldIn>>,
+    { unheld, sent, isStranded }: NonNullable<ReturnType<typeof lackingOf>>,
   ): UnheldCorrection[] =>
     correctionsOf(unheld, sent, around, {
+      stranded: isStranded ? named(entry) : undefined,
       statesDate: (leg) => statesDate(lineOf(entry, leg)),
       isTotal: (leg) =>
         postingAmounts(lineOf(entry, leg))?.price?.total === true,
       comesInOn: ({ leg, lot }) =>
-        directives.find(
-          (later): later is Transaction =>
-            later.type === "transaction" &&
-            later.date > entry.date &&
-            atCostOf(later).some(
-              (one) =>
-                keyOf(one.leg) === keyOf(leg) &&
-                one.leg.units.gt(0) &&
-                isSameCost(one.lot, lot),
-            ),
-        )?.date,
+        directives
+          .slice(directives.indexOf(entry) + 1)
+          .find(
+            (later): later is Transaction =>
+              later.type === "transaction" &&
+              (isStranded || later.date > entry.date) &&
+              atCostOf(later).some(
+                (one) =>
+                  keyOf(one.leg) === keyOf(leg) &&
+                  one.leg.units.gt(0) &&
+                  isSameCost(one.lot, lot),
+              ),
+          )?.date,
       amountOfBlank: (legs) =>
         sent.blank
           ? amountOfBlank(
@@ -769,28 +810,40 @@ function readLots(
       }
     }
     const refused = isUnbookedDirective(entry);
-    const unheld =
-      !refused && legs.some(({ posting, units }) => posting.cost && units.lt(0))
-        ? unheldIn(entry)
-        : undefined;
+    const given = legs.filter(
+      ({ posting, units }) => posting.cost && units.lt(0),
+    );
+    const lack =
+      !refused && given.length > 0 ? lackingOf(entry, isJudged) : undefined;
+    if (!isJudged && !isGeneratedDirective(entry)) {
+      for (const leg of given) {
+        const kind = lackOf(entry, leg, lack);
+        if (!kind) continue;
+        lacks.push({ key: lackKey(entry, leg), kind, posting: leg.posting });
+      }
+    }
+    const unheld = lack?.unheld.length ? correctUnheld(entry, lack) : [];
+    const isStranded = lack?.isStranded === true;
+    // A parse that places no posting may find too much. Its messages are not
+    // read.
+    const isSure = lack?.sent.blank !== undefined;
     const told = new Map<PostingJson, Told | undefined>();
-    const mistaken = unheld?.mistaken ?? new Set();
-    for (const one of unheld ? correctUnheld(entry, unheld) : []) {
+    const mistaken = new Set(lack?.mistaken.map(({ leg }) => leg.posting));
+    for (const one of unheld) {
       const { leg, forms, message } = one;
-      // A parse that places no posting may find too much. Its messages are not
-      // read.
-      const isSure = unheld!.sent.blank !== undefined;
       if (isSure && mistaken.has(leg.posting)) {
         holdings.get(keyOf(leg))!.mistake = { entry, leg, forms };
       }
-      if (!isJudged) continue;
-      const text = isSure ? message(!explained.has("unheld")) : "";
-      explained.add("unheld");
-      fault(entry, leg, UNHELD_LOT_CODE, text);
+      if (!isJudged && !isStranded) continue;
+      const kind = isStranded ? "stranded" : "unheld";
+      const text = isSure ? message(!explained.has(kind)) : "";
+      explained.add(kind);
+      if (isStranded) lost.push(errorAt(entry, leg, UNHELD_LOT_CODE, text));
+      else fault(entry, leg, UNHELD_LOT_CODE, text);
       one.told.forEach((to, posting) => told.set(posting, to));
     }
     // An entry is judged again once it names the account that has its lot.
-    if (isJudged && !unheld && !refused) {
+    if (isJudged && unheld.length === 0 && !refused) {
       reportLateLots(entry, legs);
       if (legs.length > 1) reportMoves(entry, legs);
       // A posting that names no lot has the amounts in its own message.
@@ -825,7 +878,7 @@ function readLots(
       if (mistaken.has(posting)) holding.mistaken.add(key);
     }
   }
-  return { found, causes };
+  return { found, lost, lacks, causes };
 }
 
 /** A reduction that found no lot, as the engine words it. */
@@ -854,12 +907,27 @@ function withCauses(
 const writesCosts = ({ files }: LedgerFiles) =>
   Object.values(files).some((text) => text.includes("{"));
 
-/** What {@link readLots} finds in the entries that start in `written`. */
-async function readEntries(
+/** The parse that a ledger's errors are from, which places no entry. */
+const parseUnplaced = ({ files, entryPoint, repoPaths }: LedgerFiles) =>
+  parseLedgerFiles(files, entryPoint, { repoPaths });
+
+/**
+ * The postings of `after`, the ledger that a write leaves, that lost their lot
+ * to it. Those of the entries it brings are among them. `parse` reads the
+ * ledger before the write as `after` was read.
+ */
+async function strandedIn(
+  after: LedgerSnapshot,
   ledger: LedgerFiles,
-  written: readonly ReplacedSourceRange[],
-): Promise<Reading> {
-  return readLots(await parsePlaced(ledger), ledger, startsIn(written));
+  replaced: ReplacedEntries | undefined,
+  parse: (ledger: LedgerFiles) => Promise<LedgerSnapshot>,
+): Promise<ReadonlySet<PostingJson>> {
+  const lacksIn = (snapshot: LedgerSnapshot, of: LedgerFiles) =>
+    readLots(snapshot, of, () => false).lacks;
+  const lacks = replaced ? lacksIn(after, ledger) : [];
+  if (!replaced || lacks.length === 0) return new Set();
+  const before = await parse(replaced.ledger);
+  return strandedBy(lacksIn(before, replaced.ledger), lacks);
 }
 
 /**
@@ -869,9 +937,10 @@ async function readEntries(
  * one is mostly the gain it lacks. Where an entry finds no lot, its error names
  * the one that is the reason.
  *
- * `written` are the lines of the entries the write brings. Where an entry is
- * replaced, `replaced` is the ledger and the lines it had: a posting that
- * had the same error there is not new.
+ * `written` are the lines of the entries the write brings. Where entries are
+ * replaced, deleted or moved, `replaced` is the ledger and the lines they had: a
+ * posting that had the same error there is not new, and one of another entry
+ * that gave up a lot there and finds none now is an error as well.
  */
 export async function withLotErrors(
   errors: readonly BeancountErrorPublic[],
@@ -880,19 +949,27 @@ export async function withLotErrors(
   replaced?: ReplacedEntries,
 ): Promise<BeancountErrorPublic[]> {
   if (!writesCosts(ledger)) return [...errors];
-  const { files, entryPoint, repoPaths } = ledger;
-  // The parse the errors are from, which places no entry: most ledgers have no
-  // such posting, and need no other.
-  const snapshot = await parseLedgerFiles(files, entryPoint, { repoPaths });
-  const all = readLots(snapshot, ledger, () => true);
-  const own = all.found.length > 0 ? await readEntries(ledger, written) : all;
+  // Most ledgers have no such posting, and need no other parse.
+  const unplaced = await parseUnplaced(ledger);
+  const all = readLots(unplaced, ledger, () => true);
+  let stranded = await strandedIn(unplaced, ledger, replaced, parseUnplaced);
+  if (all.found.length === 0 && stranded.size === 0) {
+    return withCauses(errors, all.causes);
+  }
+  const snapshot = await parsePlaced(ledger);
+  if (stranded.size > 0) {
+    stranded = await strandedIn(snapshot, ledger, replaced, parsePlaced);
+  }
+  const own = readLots(snapshot, ledger, startsIn(written), stranded);
   let { found } = own;
   if (found.length > 0 && replaced) {
-    const before = await readEntries(replaced.ledger, replaced.lines);
+    const was = await parsePlaced(replaced.ledger);
+    const before = readLots(was, replaced.ledger, startsIn(replaced.lines));
     found = notHad(found, before.found);
   }
   return [
     ...found.map(({ error }) => error),
+    ...own.lost,
     ...withCauses(errors, new Map([...own.causes, ...all.causes])),
   ];
 }

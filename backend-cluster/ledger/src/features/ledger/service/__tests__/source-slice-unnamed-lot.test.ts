@@ -50,9 +50,12 @@ const MOVE = [
   "  Assets:Other 3 ACME {100 USD, 2026-08-03}",
 ].join("\n");
 const BALANCE = "2026-08-24 balance Assets:Bank 100.00 USD";
-const MAIN = `2026-08-03 * "buy"
-  Assets:Broker 10 ACME {100 USD, 2026-08-03}
-  Assets:Cash -1000 USD
+const BUY = [
+  '2026-08-03 * "buy"',
+  "  Assets:Broker 10 ACME {100 USD, 2026-08-03}",
+  "  Assets:Cash -1000 USD",
+].join("\n");
+const MAIN = `${BUY}
 
 ${SALE}
 
@@ -102,17 +105,23 @@ beforeEach(() => {
   }));
 });
 
-const edit = (block: string, newContent: string, preview = false) =>
+const service = () =>
   new LedgerJournalService(
     { getPublicApiClient: jest.fn() } as never,
     {} as never,
-  ).updateSourceSlice({
-    ledgerId: "alice/main",
-    userId: "user-1",
-    entryHash: block,
-    sha256sum: sliceSha256(block),
+  );
+const LEDGER = { ledgerId: "alice/main", userId: "user-1" };
+const named = (block: string) => ({
+  entryHash: block,
+  sha256sum: sliceSha256(block),
+});
+const PREVIEW = { dryRun: true, allowInvalid: true };
+const edit = (block: string, newContent: string, preview = false) =>
+  service().updateSourceSlice({
+    ...LEDGER,
+    ...named(block),
     newContent,
-    ...(preview && { dryRun: true, allowInvalid: true }),
+    ...(preview && PREVIEW),
   });
 const UNNAMED = "Assets:Broker -5 ACME @ 120 USD names no lot";
 const withoutLot = SALE.replace(" {100 USD, 2026-08-03}", "");
@@ -191,6 +200,56 @@ it("refuses an edit that sells a lot from an account that does not hold it", asy
     ),
   });
   expect(commitMock).not.toHaveBeenCalled();
+});
+
+// w31-routine/803: the sale and the transfer below it keep naming the lot.
+describe("a write that takes a purchase from under a later entry", () => {
+  const elsewhere = BUY.replace("Assets:Broker", "Assets:Other");
+  const writes = {
+    "an edit": (how = {}) =>
+      service().updateSourceSlice({
+        ...LEDGER,
+        ...named(BUY),
+        newContent: elsewhere,
+        ...how,
+      }),
+    "a deletion": (how = {}) =>
+      service().deleteSourceSlice({ ...LEDGER, ...named(BUY), ...how }),
+    "a deletion of several": (how = {}) =>
+      service().deleteMultiSourceSlices({
+        ...LEDGER,
+        entries: [named(BUY)],
+        ...how,
+      }),
+  };
+
+  it.each(Object.entries(writes))(
+    "refuses %s, and names each at its line as the file stands",
+    async (_, write) => {
+      await expect(write()).rejects.toMatchObject({
+        constructor: NewLedgerErrorsError,
+        message: expect.stringMatching(
+          /^this (?:edit|deletion) would introduce 2 .* the entry of 2026-08-20 "sell": .*\(main\.bean:6\); .* the entry of 2026-08-22 "transfer": .*\(main\.bean:15\)$/u,
+        ),
+      });
+      expect(commitMock).not.toHaveBeenCalled();
+      const { validation } = await write(PREVIEW);
+      expect(validation.newErrors.map(({ code }) => code)).toEqual([
+        "UNHELD_LOT",
+        "UNHELD_LOT",
+      ]);
+      await write({ allowInvalid: true });
+      expect(commitMock).toHaveBeenCalledTimes(1);
+    },
+  );
+
+  it("takes a deletion of them all", async () => {
+    await service().deleteMultiSourceSlices({
+      ...LEDGER,
+      entries: [BUY, SALE, MOVE].map(named),
+    });
+    expect(commitMock).toHaveBeenCalledTimes(1);
+  });
 });
 
 // w31-routine/802: the pad makes it hold, and the day's posting counts twice.

@@ -3915,6 +3915,20 @@ Left alone are such a short, more of a short and its cover, a lot that an entry
 of the same call or day brings in, an entry that posts to equity, an account
 that is no asset, and an account booked `NONE`.
 
+An edit, a deletion or a move can take the lot from under an entry that it does
+not touch: the purchase goes to another broker, a later date or another ticker,
+or is deleted, and the sale below it would open a short. `updateEntrySource`,
+`deleteEntrySource`, `deleteEntrySources` and `moveEntrySources`, with their REST
+and GraphQL twins, refuse that with `UNHELD_LOT` too (w31-routine/803). The error
+is at the line of the sale, and its message names that entry, what became of the
+lot, and the posting to give it where another account has the lot. To change
+both, send the first write with `allowInvalid` and correct the other entry next,
+or delete the sale first and add it again after. `deleteEntrySources` takes both
+in one call. An entry that gave up nothing its account held before the write is
+not reported. `addLedgerEntries` and `appendLedgerText` are not checked for this:
+an entry that they add with an earlier date can still take the lot of a later
+sale.
+
 A lot's date is the day its units were acquired, so one dated after the entry
 that buys it — `{100 USD, 2026-06-01}` on a 2025-06-01 purchase, a mistyped
 year — cannot happen, and bean-check keeps the date as typed. The entry writes

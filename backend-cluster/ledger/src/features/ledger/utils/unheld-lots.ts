@@ -47,8 +47,6 @@ export interface LedgerAround {
   holdingOf: (leg: Leg) => Holding | undefined;
   /** What the accounts have of each commodity, before the entry. */
   holders: ReadonlyMap<string, readonly Held[]>;
-  /** Whether other entries of its day bring what a posting gives up. */
-  comesInThatDay: (leg: Leg) => boolean;
 }
 
 /** An entry, and what the parse of its lines adds to it as it is booked. */
@@ -102,20 +100,31 @@ export function postsTo(
 }
 
 /**
+ * Whether the ledger tells if an account holds what a posting gives up. Only an
+ * asset has to: a debt is owed. An account booked `NONE` matches no lots, and
+ * one with an entry that booking refused may hold more.
+ */
+export const isTold = (
+  leg: Leg,
+  { roots, methodOf, holdingOf }: LedgerAround,
+): boolean =>
+  rootOf(leg.account) === roots.assets &&
+  methodOf(leg.account) !== "NONE" &&
+  holdingOf(leg)?.isUnread === false;
+
+/**
  * The postings that give units up where their account has none left before the
- * entry. Only an asset has to hold what it gives up: a debt is owed.
+ * entry.
  */
 export function lackingIn(
   atCost: readonly AtCost[],
-  { roots, methodOf, holdingOf, comesInThatDay }: LedgerAround,
+  around: LedgerAround,
 ): AtCost[] {
   const left = new Map<string, Lot["units"]>();
   return atCost.filter((one) => {
     const { leg, lot } = one;
-    const holding = holdingOf(leg);
-    if (!isGiven(one) || rootOf(leg.account) !== roots.assets) return false;
-    if (!holding || holding.isUnread) return false;
-    if (methodOf(leg.account) === "NONE") return false;
+    if (!isGiven(one) || !isTold(leg, around)) return false;
+    const holding = around.holdingOf(leg)!;
     const long = left.get(keyOf(leg)) ?? holding.long;
     left.set(keyOf(leg), long.plus(leg.units));
     if (long.gt(0)) return false;
@@ -125,7 +134,7 @@ export function lackingIn(
         .filter((added) => added.lot.cost === lot.cost)
         .map((added) => added.leg.units),
     );
-    return through.plus(leg.units).lt(0) && !comesInThatDay(leg);
+    return through.plus(leg.units).lt(0);
   });
 }
 
