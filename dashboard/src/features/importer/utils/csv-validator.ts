@@ -1615,41 +1615,34 @@ const isColumnName = (cell: string) =>
 
 /**
  * The record above the transactions that names columns no alias knows, by
- * its index: the last record before a same-width record holding a date
- * that has two or more cells and only words in them. Reading it by
- * position would take a `Saldo` column for the amount (w5/1561), so the
+ * its index: the last one before the first record holding a date that has
+ * that record's width, two or more cells and only words in them. Reading it
+ * by position would take a `Saldo` column for the amount (w5/1561), so the
  * file is refused, naming its cells. Null when the transactions come first
- * or nothing above them looks like a header. The search anchors on the
- * header's own width, not on the first date anywhere: a date-like cell in
- * a preamble above the header (an account number read as a compact date)
- * does not pass for the first transaction and hide the header under it.
+ * or nothing above them looks like a header. Each width is searched on its
+ * own: a preamble line may hold a date too (`Erstellt am;01.09.2026`, or a
+ * customer number that reads as one), and it is not the first transaction
+ * of the wider table under it.
  */
 export function findUnknownHeader(records: readonly string[][]): number | null {
   const head = records.slice(0, HEADER_SEARCH_RECORDS + 1);
-  const isColumnRow = (record: string[]): boolean => {
-    const named = record.filter((cell) => cell.trim() !== "");
-    return named.length >= 2 && named.every(isColumnName);
-  };
-  for (let index = 0; index < head.length; index += 1) {
-    const record = head[index];
-    if (!isColumnRow(record)) continue;
+  const begun = new Set<number>();
+  for (const [firstData, record] of head.entries()) {
     const width = lengthWithoutTrailingBlanks(record);
-    const data = head.findIndex(
-      (candidate, at) =>
-        at > index &&
-        lengthWithoutTrailingBlanks(candidate) === width &&
-        candidate.some((cell) => readDateCell(cell) !== null),
-    );
-    if (data === -1) continue;
-    // A nearer row of column names heads those transactions instead.
-    const shadowed = head
-      .slice(index + 1, data)
-      .some(
-        (between) =>
-          lengthWithoutTrailingBlanks(between) === width &&
-          isColumnRow(between),
-      );
-    if (!shadowed) return index;
+    if (begun.has(width) || !record.some((cell) => readDateCell(cell) !== null))
+      continue;
+    begun.add(width);
+    for (let index = firstData - 1; index >= 0; index -= 1) {
+      const above = head[index];
+      const named = above.filter((cell) => cell.trim() !== "");
+      if (
+        lengthWithoutTrailingBlanks(above) === width &&
+        named.length >= 2 &&
+        named.every(isColumnName)
+      ) {
+        return index;
+      }
+    }
   }
   return null;
 }
