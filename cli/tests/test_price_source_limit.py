@@ -1,6 +1,6 @@
-"""A managed price include past the 16-source limit is reported as such (w5/190).
+"""A managed price include past the 500-source limit is reported as such (w5/190).
 
-The 17th source was dropped silently: Beancount then read its URL as a file
+The first source past the limit was dropped silently: Beancount then read its URL as a file
 glob that "does not match any files" at `<load>:0`, `price status` did not
 list it, and `price export` exited 0 leaving the URL include in a copy meant
 for stock tools. The feed here is a loopback simulation allowed through
@@ -113,60 +113,60 @@ def _bea(tmp_path: Path, feeds: _Feeds, *args: str) -> subprocess.CompletedProce
 
 
 def test_check_names_the_over_limit_include_and_the_limit(tmp_path: Path, feeds: _Feeds) -> None:
-    books = _ledger(tmp_path, feeds, 17)
+    books = _ledger(tmp_path, feeds, 501)
 
     result = _bea(tmp_path, feeds, "check")
 
-    seventeenth = f"{_origin(feeds)}/prices/C17"
+    over = f"{_origin(feeds)}/prices/C501"
     text = " ".join((result.stdout + result.stderr).split())
     assert result.returncode == 1
-    assert f"main.bean:{FIRST_INCLUDE_LINE + 16}" in text
-    assert f'include "{seventeenth}"' in text
-    assert "limit of 16 managed price sources" in text
+    assert f"main.bean:{FIRST_INCLUDE_LINE + 500}" in text
+    assert f'include "{over}"' in text
+    assert "limit of 500 managed price sources" in text
     assert "File glob" not in text
     assert "<load>" not in text
     # Refused before any network call, and the customer's file is untouched.
-    assert "/prices/C17" not in feeds.hits
-    assert len(feeds.hits) == 16
-    assert f'include "{seventeenth}"' in (books / "main.bean").read_text()
+    assert "/prices/C501" not in feeds.hits
+    assert len(feeds.hits) == 500
+    assert f'include "{over}"' in (books / "main.bean").read_text()
 
 
 def test_status_lists_the_over_limit_source(tmp_path: Path, feeds: _Feeds) -> None:
-    _ledger(tmp_path, feeds, 17)
+    _ledger(tmp_path, feeds, 501)
 
     result = _bea(tmp_path, feeds, "--json", "price", "status")
 
     sources = json.loads(result.stdout)["data"]["sources"]
-    assert [source["alias"] for source in sources] == [f"C{index}" for index in range(1, 18)]
-    assert [source["freshness"] for source in sources[:16]] == ["recent"] * 16
-    assert sources[16]["freshness"] == "unavailable"
-    assert sources[16]["revision"] is None
-    assert "limit of 16" in sources[16]["error"]
-    assert [include["line"] for include in sources[16]["included_from"]] == [FIRST_INCLUDE_LINE + 16]
+    assert [source["alias"] for source in sources] == [f"C{index}" for index in range(1, 502)]
+    assert [source["freshness"] for source in sources[:500]] == ["recent"] * 500
+    assert sources[500]["freshness"] == "unavailable"
+    assert sources[500]["revision"] is None
+    assert "limit of 500" in sources[500]["error"]
+    assert [include["line"] for include in sources[500]["included_from"]] == [FIRST_INCLUDE_LINE + 500]
 
 
 def test_export_refuses_the_over_limit_source(tmp_path: Path, feeds: _Feeds) -> None:
-    books = _ledger(tmp_path, feeds, 17)
+    books = _ledger(tmp_path, feeds, 501)
 
     result = _bea(tmp_path, feeds, "price", "export")
 
     assert result.returncode != 0
-    assert "C17" in result.stderr
+    assert "C501" in result.stderr
     assert "--allow-errors" in result.stderr
     assert not (books / "main-export").exists()
 
 
 def test_export_allow_errors_carries_the_marker_alone(tmp_path: Path, feeds: _Feeds) -> None:
-    books = _ledger(tmp_path, feeds, 17)
+    books = _ledger(tmp_path, feeds, 501)
 
     result = _bea(tmp_path, feeds, "price", "export", "--allow-errors")
 
     assert result.returncode == 0, result.stderr
     exported = (books / "main-export" / "main.bean").read_text()
     assert 'include "http' not in exported
-    assert 'include "prices/C17.beancount"' in exported
-    marker = (books / "main-export" / "prices" / "C17.beancount").read_text()
-    assert "; bea-managed-error: over the limit of 16" in marker
+    assert 'include "prices/C501.beancount"' in exported
+    marker = (books / "main-export" / "prices" / "C501.beancount").read_text()
+    assert "; bea-managed-error: over the limit of 500" in marker
     assert "price BTC" not in marker
     stock = subprocess.run(
         [sys.executable, "-m", "beancount.scripts.check", str(books / "main-export" / "main.bean")],
@@ -178,18 +178,18 @@ def test_export_allow_errors_carries_the_marker_alone(tmp_path: Path, feeds: _Fe
 
 
 def test_strict_prices_fails_the_load_naming_the_limit(tmp_path: Path, feeds: _Feeds) -> None:
-    _ledger(tmp_path, feeds, 17)
+    _ledger(tmp_path, feeds, 501)
 
     result = _bea(tmp_path, feeds, "--strict-prices", "check")
 
     text = " ".join(result.stderr.split())
     assert result.returncode != 0
-    assert f"{_origin(feeds)}/prices/C17 is unavailable in strict mode" in text
-    assert "limit of 16" in text
+    assert f"{_origin(feeds)}/prices/C501 is unavailable in strict mode" in text
+    assert "limit of 500" in text
 
 
-def test_sixteen_sources_are_unchanged(tmp_path: Path, feeds: _Feeds) -> None:
-    books = _ledger(tmp_path, feeds, 16)
+def test_five_hundred_sources_are_unchanged(tmp_path: Path, feeds: _Feeds) -> None:
+    books = _ledger(tmp_path, feeds, 500)
 
     check = _bea(tmp_path, feeds, "check")
     status = _bea(tmp_path, feeds, "--json", "price", "status")
@@ -197,8 +197,8 @@ def test_sixteen_sources_are_unchanged(tmp_path: Path, feeds: _Feeds) -> None:
 
     assert check.returncode == 0, check.stdout + check.stderr
     sources = json.loads(status.stdout)["data"]["sources"]
-    assert len(sources) == 16
+    assert len(sources) == 500
     assert all(source["error"] is None and source["freshness"] == "recent" for source in sources)
     assert export.returncode == 0, export.stderr
-    assert "Exported 17 files" in export.stdout
+    assert "Exported 501 files" in export.stdout
     assert 'include "http' not in (books / "main-export" / "main.bean").read_text()

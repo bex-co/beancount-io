@@ -45,6 +45,7 @@ from pathlib import Path
 from typing import IO, Any, Literal
 from urllib.request import OpenerDirector
 
+from bea_engine.managed_price_batch import BatchAnswer, FeedAsk
 from bea_engine.managed_prices import (
     FETCH_TIMEOUT_SECONDS,
     MAX_BODY_BYTES,
@@ -370,10 +371,33 @@ def freshness(blob: PriceFeedBlob | None, now: float) -> Literal["recent", "stal
     return "recent" if -FUTURE_DAYS <= _age_days(day, now) <= STALE_DAYS else "stale"
 
 
+def _waits(head: PriceFeedHead, previous: PriceFeedBlob | None, credential: str, at: float, window: float) -> bool:
+    """Whether the cache answers without a fetch: the head's refresh time is still ahead."""
+    # A refresh time further out than any window sets was written under a
+    # clock running fast; honored, it suppressed refreshes for days (w5/645).
+    believable = head.next_refresh_at <= at + window
+    # An auth failure waits out its window only against the credential it
+    # refused: a run that brings another one (a new BEA_TOKEN, a login, a
+    # logout) fetches at once instead of replaying "Not logged in" (w1/309).
+    held = head.failed_credential is None or head.failed_credential == credential
+    return at < head.next_refresh_at and believable and held and (previous is not None or head.revision is None)
+
+
+def due_ask(url: str, alias: str, *, root: Path, now: float) -> FeedAsk | None:
+    """What `resolve_feed` would fetch for `url` at `now`, or None when the cache answers."""
+    directory = feed_dir(url, root)
+    head = _read_head(directory)
+    previous = _read_blob(directory, head.revision) if head.revision is not None else None
+    if _waits(head, previous, credential_fingerprint(url), now, max(REFRESH_SECONDS, RETRY_SECONDS)):
+        return None
+    return FeedAsk(url, alias, previous.etag if previous else None)
+
+
 def resolve_feed(
     url: str,
     alias: str,
     *,
+    answer: BatchAnswer | None = None,
     root: Path | None = None,
     offline: bool = False,
     strict: bool = False,
@@ -385,6 +409,8 @@ def resolve_feed(
     retry_seconds: int = RETRY_SECONDS,
 ) -> ResolvedFeed:
     """Serve the feed at `url` from the cache, refreshing past its window.
+
+    `answer` is what a batch already said of this feed, used instead of a GET.
 
     Never fails for a feed problem in lenient mode: every failure is recorded
     on the head and the caller receives whatever revision last validated.
@@ -402,26 +428,21 @@ def resolve_feed(
         resolved = ResolvedFeed(blob=previous, head=head)
         _enforce_strict(url, resolved, at, strict, refresh_error=head.last_error)
         return resolved
-    # A refresh time further out than any window sets was written under a
-    # clock running fast; honored, it suppressed refreshes for days (w5/645).
-    believable = head.next_refresh_at <= at + max(refresh_seconds, retry_seconds)
-    # An auth failure waits out its window only against the credential it
-    # refused: a run that brings another one (a new BEA_TOKEN, a login, a
-    # logout) fetches at once instead of replaying "Not logged in" (w1/309).
     credential = credential_fingerprint(url)
-    held = head.failed_credential is None or head.failed_credential == credential
-    if at < head.next_refresh_at and believable and held and (previous is not None or head.revision is None):
+    if _waits(head, previous, credential, at, max(refresh_seconds, retry_seconds)):
         resolved = ResolvedFeed(blob=previous, head=head)
         _enforce_strict(url, resolved, at, strict, refresh_error=head.last_error)
         return resolved
 
-    result = fetch_managed_price_feed(
-        url,
-        etag=previous.etag if previous else None,
-        opener=opener,
-        timeout_seconds=timeout_seconds,
-        max_body_bytes=max_body_bytes,
-    )
+    etag = previous.etag if previous else None
+    # Another run may have replaced the revision since the batch was asked: its
+    # "unchanged" is then not about the one this load holds.
+    if answer is not None and (answer.result.kind != "not-modified" or answer.etag == etag):
+        result = answer.result
+    else:
+        result = fetch_managed_price_feed(
+            url, etag=etag, opener=opener, timeout_seconds=timeout_seconds, max_body_bytes=max_body_bytes
+        )
     if result.kind == "not-modified" and previous is not None:
         refreshed = PriceFeedHead(revision=previous.revision, next_refresh_at=at + refresh_seconds, last_error=None)
         refreshed = _persist_head(directory, refreshed)

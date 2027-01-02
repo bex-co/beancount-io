@@ -61,6 +61,7 @@ from bea_engine.managed_price_cache import (
     ResolvedFeed,
     cache_root,
     cache_write_problem,
+    due_ask,
     feed_dir,
     freshness,
     latest_price_date,
@@ -81,6 +82,7 @@ from bea_engine.paths import expand_path
 
 if TYPE_CHECKING:
     from bea_engine.ledger.write import LedgerSnapshot
+    from bea_engine.managed_price_batch import BatchAnswer
 
 ORIGINS_ENV = "MANAGED_PRICE_ORIGINS"
 """Comma-separated origin allowlist, mirroring the hosted variable; empty disables."""
@@ -124,6 +126,7 @@ _OVER_LIMIT = (
     f"over the limit of {MAX_URLS_PER_LOAD} managed price sources per ledger load; "
     "remove a managed include to bring the ledger within it"
 )
+_MAX_FETCHES = 16
 
 
 @dataclass(frozen=True)
@@ -374,19 +377,40 @@ def _resolve_feeds(
 
     One after another, each source's fetch timeout added up: during a price
     service outage a ledger with six feeds stalled every command for half a
-    minute, where the hosted ledger resolves them together (w5/642). Each
-    feed has its own cache directory, so nothing they write is shared. In
+    minute, where the hosted ledger resolves them together (w5/642). The due
+    ones are asked for in batches first, and only what a batch leaves
+    unanswered takes a request of its own. Each feed has its own cache directory, so nothing they write is shared. In
     strict mode the first source in include order that fails is the one
     reported, as before.
     """
     from concurrent.futures import ThreadPoolExecutor
 
+    from bea_engine.managed_price_batch import fetch_batches
+    from bea_engine.managed_prices import price_opener
+
+    answers: dict[str, BatchAnswer] = {}
+
     def resolve(source: _PendingSource) -> ResolvedFeed:
-        return resolve_feed(source.url, source.alias, root=root, offline=offline, strict=strict, now=now, opener=opener)
+        return resolve_feed(
+            source.url,
+            source.alias,
+            answer=answers.get(source.url),
+            root=root,
+            offline=offline,
+            strict=strict,
+            now=now,
+            opener=opener,
+        )
 
     if offline or len(sources) < 2:
         return {source.url: resolve(source) for source in sources}
-    with ThreadPoolExecutor(max_workers=len(sources), thread_name_prefix="managed-price-source") as pool:
+    # One opener for all: each new one reads the system's certificates again,
+    # which took most of the time of several hundred fetches.
+    opener = opener or price_opener()
+    asks = [due_ask(source.url, source.alias, root=root, now=now) for source in sources]
+    answers.update(fetch_batches([ask for ask in asks if ask is not None], opener=opener))
+    workers = min(len(sources), _MAX_FETCHES)
+    with ThreadPoolExecutor(max_workers=workers, thread_name_prefix="managed-price-source") as pool:
         futures = [(source.url, pool.submit(resolve, source)) for source in sources]
         return {url: future.result() for url, future in futures}
 
@@ -446,7 +470,7 @@ def _load_with_sources(
     # A source past the per-load cap is never fetched, and it is not dropped
     # either: left as written, Beancount read the URL as a file glob that
     # "does not match any files" at `<load>:0`, and `price export` judged the
-    # ledger from the sixteen it had loaded (w5/190). It resolves as an
+    # ledger from the ones it had loaded (w5/190). It resolves as an
     # unavailable source whose cause is the limit, so the load error, `price
     # status` and the export all name it.
     budget = ManagedPriceBudget(limit=MAX_URLS_PER_LOAD)

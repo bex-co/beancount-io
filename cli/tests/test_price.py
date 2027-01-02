@@ -307,12 +307,12 @@ class TestManagedPricePolicy:
 
 
 class TestManagedPriceBudget:
-    def test_sixteen_distinct_urls_then_refusal(self) -> None:
+    def test_five_hundred_distinct_urls_then_refusal(self) -> None:
         budget = ManagedPriceBudget()
 
-        for index in range(16):
+        for index in range(500):
             assert budget.claim(f"https://beancount.io/prices/FEED-{index}") is True
-        assert budget.claim("https://beancount.io/prices/FEED-16") is False
+        assert budget.claim("https://beancount.io/prices/FEED-500") is False
 
     def test_repeated_url_does_not_spend_budget(self) -> None:
         budget = ManagedPriceBudget(limit=1)
@@ -398,7 +398,7 @@ def feed_server() -> Any:
     _FeedHandler.hits = []
     _FeedHandler.seen_headers = {}
     # The default listen backlog is 5; sources load concurrently and macOS refuses the
-    # overflow instead of queueing it, so sixteen-source cases failed on connection errors.
+    # overflow instead of queueing it, so many-source cases failed on connection errors.
     server = _FeedServer(("127.0.0.1", 0), _FeedHandler)
     thread = threading.Thread(target=server.serve_forever, daemon=True)
     thread.start()
@@ -1373,27 +1373,27 @@ include "prices.bean"
         assert [source.alias for source in loaded.sources] == [f"P-{index}" for index in range(6)]
         assert all(source.revision is not None for source in loaded.sources), [s.error for s in loaded.sources]
 
-    def test_seventeenth_url_is_an_unavailable_source(self, feed_server: str, tmp_path: Path) -> None:
-        for index in range(17):
-            alias = f"F-{index:02d}"
-            base = f"F{index:02d}"
+    def test_url_past_the_limit_is_an_unavailable_source(self, feed_server: str, tmp_path: Path) -> None:
+        for index in range(501):
+            alias = f"F-{index:03d}"
+            base = f"F{index:03d}"
             _FeedHandler.routes[f"/prices/{alias}"] = {
                 "body": (
                     f"; alias: {alias}\n; commodity: {base}\n; quote: USD\n2024-01-15 price {base} 10 USD\n"
                 ).encode()
             }
         lines = ['option "operating_currency" "USD"']
-        lines += [f'include "{feed_server}/prices/F-{index:02d}"' for index in range(17)]
+        lines += [f'include "{feed_server}/prices/F-{index:03d}"' for index in range(501)]
         lines += ["2024-01-01 open Assets:Broker", "2024-01-01 open Expenses:Food"]
         loaded = _load(feed_server, tmp_path, "\n".join(lines) + "\n")
 
-        assert [source.alias for source in loaded.sources] == [f"F-{index:02d}" for index in range(17)]
-        assert [source.revision is None for source in loaded.sources] == [False] * 16 + [True]
-        assert loaded.sources[16].freshness == "unavailable"
-        assert "limit of 16" in (loaded.sources[16].error or "")
-        assert _price_numbers(loaded) == ["10"] * 16
-        assert any("F-16" in getattr(error, "message", "") for error in loaded.errors)
-        assert "/prices/F-16" not in _FeedHandler.hits
+        assert [source.alias for source in loaded.sources] == [f"F-{index:03d}" for index in range(501)]
+        assert [source.revision is None for source in loaded.sources] == [False] * 500 + [True]
+        assert loaded.sources[500].freshness == "unavailable"
+        assert "limit of 500" in (loaded.sources[500].error or "")
+        assert _price_numbers(loaded) == ["10"] * 500
+        assert any("F-500" in getattr(error, "message", "") for error in loaded.errors)
+        assert "/prices/F-500" not in _FeedHandler.hits
 
     def test_load_never_rewrites_customer_files(self, feed_server: str, tmp_path: Path) -> None:
         books = tmp_path / "books"

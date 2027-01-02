@@ -10,7 +10,7 @@ resolution, and status views build on these and live in later m29 tasks.
 
 The mirror is line-by-line where the contract fixes behavior: the same
 origin and alias rules, the same five-second timeout, 1 MiB body cap, and
-sixteen-URL load cap, the same price-only grammar, and the same refusal
+500-URL load cap, the same price-only grammar, and the same refusal
 reasons. The frontend may relay a cloud credential for the exact production
 HTTPS price origin; additional allowed origins never receive that credential.
 Local and offline ledger use remains independent of login.
@@ -50,10 +50,10 @@ FETCH_TIMEOUT_SECONDS = 5
 MAX_BODY_BYTES = 1024 * 1024
 """The 1 MiB incremental body cap (ADR 015 section 3)."""
 
-MAX_URLS_PER_LOAD = 16
+MAX_URLS_PER_LOAD = 500
 """Distinct managed URLs one ledger load may resolve (ADR 015 section 3)."""
 
-_USER_AGENT = "bea managed-prices"
+USER_AGENT = "bea managed-prices"
 
 _PRICES_PATH_RE = re.compile(r"^/prices/([A-Za-z0-9._-]{1,64})$")
 _URL_TARGET_RE = re.compile(r"^[a-z][a-z0-9+.-]*://", re.IGNORECASE)
@@ -175,10 +175,10 @@ def parse_managed_price_url(target: str, origins: tuple[str, ...] = DEFAULT_ORIG
 
 
 class ManagedPriceBudget:
-    """The per-load count of distinct managed URLs, capped at sixteen.
+    """The per-load count of distinct managed URLs, capped at `MAX_URLS_PER_LOAD`.
 
-    Resolution registers each URL it fetches; the seventeenth distinct URL
-    is refused before any network call, so one ledger cannot fan out
+    Resolution registers each URL it fetches; the first distinct URL past the
+    cap is refused before any network call, so one ledger cannot fan out
     without bound.
     """
 
@@ -238,7 +238,12 @@ class _RefuseRedirect(HTTPRedirectHandler):
         return None
 
 
-def _read_capped(fp: BinaryIO, limit: int, deadline: float | None = None) -> bytes | None:
+def price_opener() -> OpenerDirector:
+    """An opener that follows no redirect; one may serve several threads."""
+    return build_opener(_RefuseRedirect)
+
+
+def read_capped(fp: BinaryIO, limit: int, deadline: float | None = None) -> bytes | None:
     """Read `fp` up to `limit` bytes; None when the body would exceed it.
 
     With a `deadline` (a `time.monotonic()` instant) the whole body must
@@ -400,25 +405,88 @@ def fetch_managed_price_feed(
     seconds keeps every read short for as long as it likes. An abandoned
     worker closes its own response once the server lets go of it.
     """
-    outcome: list[NotModified | FetchedFeed | FetchFailed | BaseException] = []
+    result = run_bounded(
+        lambda: _exchange(
+            url, etag=etag, timeout_seconds=timeout_seconds, max_body_bytes=max_body_bytes, opener=opener
+        ),
+        timeout_seconds,
+    )
+    return result or _timed_out(timeout_seconds)
 
-    def exchange() -> None:
+
+def run_bounded[T](exchange: Callable[[], T], seconds: float) -> T | None:
+    """What `exchange` returns on a worker thread, or None when `seconds` pass first."""
+    outcome: list[T] = []
+    failure: list[BaseException] = []
+
+    def work() -> None:
         try:
-            outcome.append(
-                _exchange(url, etag=etag, timeout_seconds=timeout_seconds, max_body_bytes=max_body_bytes, opener=opener)
-            )
+            outcome.append(exchange())
         except BaseException as error:
-            outcome.append(error)
+            failure.append(error)
 
-    worker = threading.Thread(target=exchange, name="managed-price-fetch", daemon=True)
+    worker = threading.Thread(target=work, name="managed-price-fetch", daemon=True)
     worker.start()
-    worker.join(timeout_seconds)
-    if not outcome:
-        return FetchFailed(reason="timeout", message=f"timed out after {timeout_seconds} seconds")
-    result = outcome[0]
-    if isinstance(result, BaseException):
-        raise result
-    return result
+    worker.join(seconds)
+    if failure:
+        raise failure[0]
+    return outcome[0] if outcome else None
+
+
+def _timed_out(seconds: int) -> FetchFailed:
+    return FetchFailed(reason="timeout", message=f"timed out after {seconds} seconds")
+
+
+def http_failure(answer: HTTPError | int) -> FetchFailed:
+    """What an error status means for a feed, apart from a login wall."""
+    code = answer if isinstance(answer, int) else answer.code
+    headers = None if isinstance(answer, int) else answer.headers
+    if code == 403:
+        return FetchFailed(
+            reason="forbidden",
+            message="HTTP 403: this account cannot access the price source. Check account access.",
+        )
+    if code == 404:
+        return FetchFailed(
+            reason="not-found",
+            message="HTTP 404: unknown price source. Choose an available pair at https://beancount.io/live-prices.",
+        )
+    if code >= 500:
+        return FetchFailed(reason="provider", message=f"HTTP {code}: price service unavailable. Retry later.")
+    if 300 <= code < 400:
+        return FetchFailed(reason="redirect", message=f"redirects are not followed (HTTP {code})")
+    retry_after = headers.get("Retry-After") if headers else None
+    if retry_after and not retry_after.isdigit():
+        retry_after = None
+    return FetchFailed(
+        reason="http",
+        message=f"HTTP {code} (retry after {retry_after})" if retry_after else f"HTTP {code}",
+    )
+
+
+def transport_failure(error: Exception, url: str, timeout_seconds: int) -> FetchFailed:
+    """Why a request got no HTTP answer that can be read."""
+    if isinstance(error, (ValueError, InvalidURL)):
+        # urllib parses the proxy setting inside `open`: `http:/proxy` raised a
+        # ValueError quoting the whole URL, password included, past the failure
+        # record, so every load failed even with a cached revision (w1/494).
+        # A proxy port that is not a number fails here too, as InvalidURL.
+        proxy = _unusable_proxy(url)
+        if proxy is not None:
+            return FetchFailed(reason="network", message=proxy)
+        if isinstance(error, InvalidURL):
+            return FetchFailed(reason="network", message=_MALFORMED_REPLY)
+        return FetchFailed(reason="network", message="Could not reach the price service")
+    if isinstance(error, (URLError, OSError)):
+        reason = getattr(error, "reason", error)
+        if isinstance(reason, TimeoutError) or "timed out" in str(reason):
+            return _timed_out(timeout_seconds)
+        return FetchFailed(reason="network", message="Could not reach the price service")
+    # Not HTTP at all, or headers past http.client's limits: a captive
+    # portal, a broken proxy, the wrong service on the port. urllib wraps
+    # none of these, and an escape here would skip the failure record that
+    # lets the cached revision keep serving.
+    return FetchFailed(reason="network", message=_MALFORMED_REPLY)
 
 
 def _exchange(
@@ -430,7 +498,7 @@ def _exchange(
     opener: OpenerDirector | None,
 ) -> NotModified | FetchedFeed | FetchFailed:
     """The request, the answer and the capped body, each read bounded by the socket timeout."""
-    request = Request(url, method="GET", headers={"Accept": "text/plain", "User-Agent": _USER_AGENT})
+    request = Request(url, method="GET", headers={"Accept": "text/plain", "User-Agent": USER_AGENT})
     trusted, token, auth_state = _relayed_credential(url)
     if auth_state or (
         token and (not token.isascii() or any(c.isspace() or ord(c) < 32 or ord(c) == 127 for c in token))
@@ -443,7 +511,7 @@ def _exchange(
         request.add_header("Authorization", f"Bearer {token}")
     if etag:
         request.add_header("If-None-Match", etag)
-    dial = opener or build_opener(_RefuseRedirect)
+    dial = opener or price_opener()
     deadline = time.monotonic() + timeout_seconds
     try:
         response = dial.open(request, timeout=timeout_seconds)
@@ -457,57 +525,14 @@ def _exchange(
             message = "Credential rejected" if token else "Not logged in"
             remedy = _login_remedy("Run bea cloud login, or set/replace BEA_TOKEN.")
             return FetchFailed(reason="auth", message=f"{message}. {remedy}")
-        if error.code == 403:
-            return FetchFailed(
-                reason="forbidden",
-                message="HTTP 403: this account cannot access the price source. Check account access.",
-            )
-        if error.code == 404:
-            return FetchFailed(
-                reason="not-found",
-                message="HTTP 404: unknown price source. Choose an available pair at https://beancount.io/live-prices.",
-            )
-        if error.code >= 500:
-            return FetchFailed(
-                reason="provider",
-                message=f"HTTP {error.code}: price service unavailable. Retry later.",
-            )
-        if 300 <= error.code < 400:
-            return FetchFailed(reason="redirect", message=f"redirects are not followed (HTTP {error.code})")
-        retry_after = error.headers.get("Retry-After") if error.headers else None
-        if retry_after and not retry_after.isdigit():
-            retry_after = None
-        return FetchFailed(
-            reason="http",
-            message=f"HTTP {error.code} (retry after {retry_after})" if retry_after else f"HTTP {error.code}",
-        )
-    except (ValueError, InvalidURL) as error:
-        # urllib parses the proxy setting inside `open`: `http:/proxy` raised a
-        # ValueError quoting the whole URL, password included, past the failure
-        # record, so every load failed even with a cached revision (w1/494).
-        # A proxy port that is not a number fails here too, as InvalidURL.
-        proxy = _unusable_proxy(url)
-        if proxy is not None:
-            return FetchFailed(reason="network", message=proxy)
-        if isinstance(error, InvalidURL):
-            return FetchFailed(reason="network", message=_MALFORMED_REPLY)
-        return FetchFailed(reason="network", message="Could not reach the price service")
-    except (URLError, OSError) as error:
-        reason = getattr(error, "reason", error)
-        if isinstance(reason, TimeoutError) or "timed out" in str(reason):
-            return FetchFailed(reason="timeout", message=f"timed out after {timeout_seconds} seconds")
-        return FetchFailed(reason="network", message="Could not reach the price service")
-    except HTTPException:
-        # Not HTTP at all, or headers past http.client's limits: a captive
-        # portal, a broken proxy, the wrong service on the port. urllib wraps
-        # none of these, and an escape here would skip the failure record that
-        # lets the cached revision keep serving.
-        return FetchFailed(reason="network", message=_MALFORMED_REPLY)
+        return http_failure(error)
+    except (ValueError, InvalidURL, URLError, OSError, HTTPException) as error:
+        return transport_failure(error, url, timeout_seconds)
     # Only 200 arrives here: any other status raises HTTPError above, and the
     # redirect handler turns 3xx into that error instead of following it.
     try:
         with response:
-            body = _read_capped(response, max_body_bytes, deadline)
+            body = read_capped(response, max_body_bytes, deadline)
     except TimeoutError:
         return FetchFailed(reason="timeout", message=f"timed out after {timeout_seconds} seconds")
     except (OSError, IncompleteRead):

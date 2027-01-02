@@ -5110,7 +5110,7 @@ port that is not a number) is a network failure naming the variable, never its
 value. A failed fetch waits a minute before the next load tries again,
 except that a login failure is retried at once by a run with a different
 credential: a new `BEA_TOKEN`, a `bea cloud login`, or a `bea cloud logout`.
-A ledger may load at most 16 distinct managed sources: a 17th
+A ledger may load at most 500 distinct managed sources: one past that
 is not fetched and is reported as unavailable — the load error names its
 include, file and line and the limit, and `price status` lists it. `status`
 and `refresh` take no arguments; anything else after `bea price` still
