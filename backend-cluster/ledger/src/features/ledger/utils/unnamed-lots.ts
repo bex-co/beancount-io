@@ -7,7 +7,6 @@ import {
   getDirectiveSourceLocation,
   isGeneratedDirective,
   isUnbookedDirective,
-  parseLedgerFiles,
   type LedgerSnapshot,
   type ReplacedSourceRange,
   type ReportAccounts,
@@ -63,6 +62,7 @@ import {
 import {
   notHad,
   parsePlaced,
+  parseUnplaced,
   startsIn,
   type EntryError,
   type LedgerFiles,
@@ -912,10 +912,6 @@ function withCauses(
 /** Whether any file writes a cost: a ledger with none has no lots to name. */
 const writesCosts = ({ files }: LedgerFiles) =>
   Object.values(files).some((text) => text.includes("{"));
-
-/** The parse that a ledger's errors are from, which places no entry. */
-const parseUnplaced = ({ files, entryPoint, repoPaths }: LedgerFiles) =>
-  parseLedgerFiles(files, entryPoint, { repoPaths });
 
 /**
  * The postings of `after`, the ledger that a write leaves, that lost their lot

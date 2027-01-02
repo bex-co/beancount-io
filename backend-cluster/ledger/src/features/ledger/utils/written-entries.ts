@@ -49,6 +49,10 @@ export function startsIn(
   };
 }
 
+/** The parse that a ledger's errors are from, which places no entry. */
+export const parseUnplaced = ({ files, entryPoint, repoPaths }: LedgerFiles) =>
+  parseLedgerFiles(files, entryPoint, { repoPaths });
+
 /** A ledger's parse that says where each of its entries is. */
 export const parsePlaced = ({
   files,

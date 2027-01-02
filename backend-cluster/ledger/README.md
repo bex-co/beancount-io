@@ -1547,6 +1547,29 @@ imports do not ask for the check. The dashboard's CSV import does, as it sends i
 rows as entries, in calls of up to 1,000 that are each written whole or not at
 all.
 
+## Validation: a posting with no amount that is rounded off
+
+Stock fills an elided posting to the decimals of the amount with the fewest in its
+currency ([Booking: an elided posting's rounding](#booking-an-elided-postings-rounding)),
+and the same tolerance passes what is left over: `12.34 USD` and `2.5 USD` book
+`-14.8 USD`. The booking stays as it is, and the writes that judge lots judge the
+amount too (`rounded-amounts.ts`, w31-routine/809), with the code `ROUNDED_AMOUNT`.
+What is compared is the engine's own booking with its own weights, so a tie that
+falls the other way in stock is not one (w31-routine/660).
+
+`bea` remarks on such a posting where the difference reaches the last decimal of
+the entry's finest amount (`rounded_legs.py`). Here it is an error, so less is
+told: in a money it has to change the cent. `33.333 USD` and `66.67 USD` book
+`-100.00 USD`, which is what the bank takes, where `bea` names -100.003. More is
+told in two cases that `bea` leaves: a product that alone has the cents (`3.25
+NEW {64.3 USD}` and `2.5 USD`), and a currency that the `*` default would only cover
+if the entry wrote it without decimals. What the currency's own default tolerance
+covers is left alone. Of 6,500 made-up receipts, payslips, exchanges, purchases
+and sales whose real amount was known, 643 were refused, and 2 of those had booked it:
+a rate of four decimals missed the bank's cent where the booking hit it. `yarn
+verify:rustledger` (`scripts/rounded-amounts.ts`) sends both corrections of each
+message back to the engine.
+
 ## Writing: the order of a day's trades
 
 Stock books one day's entries in the order of their lines, so a sale above its

@@ -4002,6 +4002,21 @@ as last month's rent, and the balance is right then: send the entry with
 `allowInvalid` and leave the balance. An entry that only changes what the pad puts
 in is written as before, and bank and receipt imports are not checked.
 
+Write money with its cents, `"2.50"` and not `"2.5"`, beside a posting with no
+amount. Beancount rounds that posting to the decimals of the amount that has the
+fewest in its currency, whole numbers aside, so `12.34 USD` and `2.5 USD` take
+14.80 from the card, not 14.84, and bean-check calls that valid. The entry writes
+above refuse it, with the code `ROUNDED_AMOUNT` (w31-routine/809): `addLedgerEntries`,
+`appendLedgerText` and `updateEntrySource`, with their REST and GraphQL twins. The
+message gives both ways to send the entry, with the cents written out or with the
+posting's own amount, and `allowInvalid` records it as it is. It is refused only
+where the amount is not the one that the other postings leave to the cent, or, in
+a commodity that is no money, to the finest amount of the entry. Left alone are a
+rate rounded to cents, the residue of a `totalPrice`, a posting with a price of its
+own, a difference that the currency's own `inferred_tolerance_default` covers, and
+an entry that an edit leaves rounded as it was. Bank and receipt imports are not
+checked, and state every amount.
+
 Postings take string-valued `meta`, written beneath the posting line;
 so does every directive but a budget — `open`, `close`, `commodity`, `price`,
 `balance`, `note`, `event`, `document`, `pad` and the transaction — written

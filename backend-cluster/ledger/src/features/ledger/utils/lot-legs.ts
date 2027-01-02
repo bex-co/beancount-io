@@ -20,6 +20,17 @@ export interface Amount {
   currency: string;
 }
 
+/** The decimals of each currency's money: 2 for USD, none for JPY. */
+const MONEY_PLACES = new Map(
+  Intl.supportedValuesOf("currency").map((currency) => {
+    const format = new Intl.NumberFormat("en", { style: "currency", currency });
+    return [currency, format.resolvedOptions().maximumFractionDigits!];
+  }),
+);
+
+/** The decimals of `currency`, undefined where it is no money. */
+export const moneyPlacesOf = (currency: string) => MONEY_PLACES.get(currency);
+
 export const sumOf = (numbers: readonly BigNumber[]): BigNumber =>
   numbers.reduce((sum, number) => sum.plus(number), new BigNumber(0));
 

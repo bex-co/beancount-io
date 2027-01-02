@@ -403,7 +403,11 @@ describe("what a write does not bring", () => {
 
   it("is not judged, and a write with no balance parses nothing more", async () => {
     const held = [HELD, ...SLIP].join("\n");
-    const sent = ['2026-09-01 * "x"', "  Assets:New 1 USD", "  Expenses:Food"];
+    const sent = [
+      '2026-09-01 * "x"',
+      "  Assets:New 1 USD",
+      "  Expenses:Food -1 USD",
+    ];
     expect(await errorsOf(sent, held)).toEqual([]);
     expect(parseMock).not.toHaveBeenCalled();
     expect(
@@ -688,10 +692,11 @@ describe("a balance that a write does not bring", () => {
     await errorsAfter(
       [IN, food("2026-08-18"), asserted!],
       1,
-      food("2026-08-19"),
+      `${food("2026-08-19")} 62.10 USD`,
     );
     expect(parseMock).not.toHaveBeenCalled();
-    await errorsAfter([IN, food("2026-08-20"), ...PAID], 0, IN);
+    const typed = `${IN} -6764.11 USD`;
+    await errorsAfter([IN, food("2026-08-20"), ...PAID], 0, typed);
     expect(
       parseMock.mock.calls.map(
         ([, , options]) => options.includeSourceDetails === true,

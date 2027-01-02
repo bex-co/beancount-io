@@ -6,7 +6,6 @@ import {
   getDirectiveSourceLocation,
   isGeneratedDirective,
   isUnbookedDirective,
-  parseLedgerFiles,
   shiftIsoDate,
   type LedgerSnapshot,
   type ReplacedSourceRange,
@@ -19,6 +18,7 @@ import { legsOf, rootOf, sumOf, type Leg, type Transaction } from "./lot-legs";
 import {
   notHad,
   parsePlaced,
+  parseUnplaced,
   startsIn,
   type EntryError,
   type LedgerFiles,
@@ -590,10 +590,6 @@ const mayAssert = (
 /** Whether any file pads: with no pad, a balance that a write spoils fails. */
 const mayPad = ({ files }: LedgerFiles): boolean =>
   Object.values(files).some((text) => /\bpad\b/u.test(text));
-
-/** The parse that a ledger's errors are from, which places no entry. */
-const parseUnplaced = ({ files, entryPoint, repoPaths }: LedgerFiles) =>
-  parseLedgerFiles(files, entryPoint, { repoPaths });
 
 /**
  * `errors` of the ledger a write would leave, with the balances it brings or

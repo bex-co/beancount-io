@@ -191,6 +191,17 @@ it("refuses an edit that leaves the gain of a sale to no posting", async () => {
 });
 
 // w31-routine/801: the lot stays where it is, and a short opens at the other.
+it("refuses an edit that leaves a posting with no amount cents off", async () => {
+  const rounded = `${BUY.replace("-1000 USD", "-1000.25 USD")}\n  Expenses:Fees 2.5 USD\n  Assets:Bank`;
+  await expect(edit(BUY, rounded)).rejects.toMatchObject({
+    constructor: NewLedgerErrorsError,
+    message: expect.stringMatching(
+      /would book -2\.2 USD to it, not the -2\.25 USD .*\(main\.bean:5\)$/,
+    ),
+  });
+  expect(commitMock).not.toHaveBeenCalled();
+});
+
 it("refuses an edit that sells a lot from an account that does not hold it", async () => {
   const elsewhere = SALE.replace("Assets:Broker", "Assets:Other");
   await expect(edit(SALE, elsewhere)).rejects.toMatchObject({

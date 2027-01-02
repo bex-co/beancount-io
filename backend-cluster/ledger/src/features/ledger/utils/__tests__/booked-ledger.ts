@@ -13,7 +13,10 @@ const POSTING =
   /^ {2}(\S+) (\S+) (\S+)(?: \{(\S+) ([^\s,}]+)(?:, ([\d-]+))?\})?(?: @ (\S+) (\S+))?$/;
 const NO_AMOUNT = /^ {2}([A-Z]\S+)$/;
 
-/** What `postings` leave for one to `account` with no amount, by currency. */
+/**
+ * What `postings` leave for one to `account` with no amount, by currency,
+ * rounded to the decimals of the amount that has the fewest in it.
+ */
 function filledIn(account: string, postings: PostingJson[]): PostingJson[] {
   const left = new Map<string, BigNumber>();
   for (const { units, cost, price } of postings) {
@@ -22,13 +25,22 @@ function filledIn(account: string, postings: PostingJson[]): PostingJson[] {
     const weight = new BigNumber(units!.number!).times(per ?? 1);
     left.set(currency, (left.get(currency) ?? new BigNumber(0)).minus(weight));
   }
+  const rounded = (number: BigNumber, currency: string) => {
+    const places = postings
+      .filter(({ units }) => units!.currency === currency)
+      .map(({ units }) => units!.number!.split(".")[1]?.length ?? 0)
+      .filter((typed) => typed > 0);
+    return places.length > 0
+      ? number.toFixed(Math.min(...places), BigNumber.ROUND_HALF_EVEN)
+      : number.toFixed();
+  };
   return [...left]
     .filter(([, number]) => !number.isZero())
     .map(
       ([currency, number]) =>
         ({
           account,
-          units: { number: number.toFixed(), currency },
+          units: { number: rounded(number, currency), currency },
         }) as PostingJson,
     );
 }

@@ -140,6 +140,7 @@ import { verifyUntakenGains } from "./untaken-gains";
 import { verifyUnheldLots } from "./unheld-lots";
 import { verifyLateLots } from "./late-lots";
 import { verifyStrandedLots } from "./stranded-lots";
+import { verifyRoundedAmounts } from "./rounded-amounts";
 import {
   verifySpoiledBalances,
   verifyStatementBalances,
@@ -9706,6 +9707,7 @@ const CHECKS: Check[] = [
   verifyStrandedLots,
   verifySpoiledBalances,
   verifyStatementBalances,
+  verifyRoundedAmounts,
   verifyStockDates,
   verifyNoneLotDates,
   verifyNoneImplicitPrices,

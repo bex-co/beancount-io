@@ -431,7 +431,7 @@ describe("an entry that is added above a sale by its date", () => {
   });
 
   it("needs the ledger before it only where a lot is missing after", async () => {
-    const unnamed = sold(5).replace(` ${LOT}`, "");
+    const unnamed = `${sold(5).replace(` ${LOT}`, "")} -50 USD`;
     expect(await messagesWith([buy(), SALE], unnamed)).toEqual([
       expect.stringContaining("names no lot"),
     ]);

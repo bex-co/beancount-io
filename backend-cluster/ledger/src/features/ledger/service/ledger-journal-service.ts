@@ -1170,9 +1170,10 @@ export class LedgerJournalService {
    * So is a posting an edit leaves with no lot named, where its account holds
    * any, with no date for a lot that the entry moves, with a gain that no
    * posting takes, with a lot that its account does not hold, or with a lot
-   * dated after the entry, and a balance that only a pad makes hold on its
-   * closing day or without its sign, unless the entry had it already
-   * (w31-routine/797, w31-routine/799 to w31-routine/802, w1/549,
+   * dated after the entry, a balance that only a pad makes hold on its
+   * closing day or without its sign, and a posting with no amount that is
+   * rounded cents off, unless the entry had it already (w31-routine/797,
+   * w31-routine/799 to w31-routine/802, w31-routine/809, w1/549,
    * {@link withEntryErrors}). And so is an entry the write does not touch that
    * it takes the lot from, as a sale below a purchase that is deleted
    * (w31-routine/803), or a balance that it leaves to its pad, as one on the

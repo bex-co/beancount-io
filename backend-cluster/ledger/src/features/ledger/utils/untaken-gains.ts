@@ -5,6 +5,7 @@ import {
   leftBy,
   legsOf,
   listed,
+  moneyPlacesOf,
   rootOf,
   sumOf,
   textOf,
@@ -90,16 +91,8 @@ const SUMMED = 10;
 /** How much of a gain a fee or a tax may take off the amount that holds it. */
 const OFF_GAIN = 0.35;
 
-/** The decimals of each currency's money: 2 for USD, none for JPY. */
-const MONEY_PLACES = new Map(
-  Intl.supportedValuesOf("currency").map((currency) => {
-    const format = new Intl.NumberFormat("en", { style: "currency", currency });
-    return [currency, format.resolvedOptions().maximumFractionDigits!];
-  }),
-);
-
 /** The decimals of an amount in `currency`, which may be a coin. */
-const placesOf = (currency: string) => MONEY_PLACES.get(currency) ?? 8;
+const placesOf = (currency: string) => moneyPlacesOf(currency) ?? 8;
 
 const centOf = (currency: string) =>
   new BigNumber(1).shiftedBy(-placesOf(currency));
