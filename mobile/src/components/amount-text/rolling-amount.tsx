@@ -40,7 +40,7 @@ type RollingAmountProps = {
   style?: StyleProp<TextStyle>;
 } & Pick<
   // `numberOfLines` is accepted for `HERO_AMOUNT_FIT` and always holds: the
-  // glyphs sit in one row that never wraps.
+  // glyphs sit in one row that never wraps, and no run in it has to (`room`).
   TextProps,
   "numberOfLines" | "adjustsFontSizeToFit" | "minimumFontScale"
 >;
@@ -217,29 +217,31 @@ export function RollingAmount({
       accessibilityRole="text"
       accessibilityLabel={text}
     >
-      <View
-        style={styles.row}
-        onLayout={onRowLayout}
-        importantForAccessibility="no-hide-descendants"
-        accessibilityElementsHidden
-      >
-        {glyphs.map((glyph) =>
-          "digit" in glyph ? (
-            <DigitSlot
-              key={glyph.key}
-              digit={glyph.digit}
-              animate={animate}
-              duration={duration}
-              textStyle={textStyle}
-              resync={resync}
-              onSettled={onSettled}
-            />
-          ) : (
-            <AmountText key={glyph.key} style={textStyle}>
-              {glyph.text}
-            </AmountText>
-          ),
-        )}
+      <View style={styles.room}>
+        <View
+          style={styles.row}
+          onLayout={onRowLayout}
+          importantForAccessibility="no-hide-descendants"
+          accessibilityElementsHidden
+        >
+          {glyphs.map((glyph) =>
+            "digit" in glyph ? (
+              <DigitSlot
+                key={glyph.key}
+                digit={glyph.digit}
+                animate={animate}
+                duration={duration}
+                textStyle={textStyle}
+                resync={resync}
+                onSettled={onSettled}
+              />
+            ) : (
+              <AmountText key={glyph.key} style={textStyle}>
+                {glyph.text}
+              </AmountText>
+            ),
+          )}
+        </View>
       </View>
     </View>
   );
@@ -251,6 +253,15 @@ const styles = StyleSheet.create({
   // Mirrors with the app, which keeps the figure on the leading edge.
   frame: {
     flexDirection: "row",
+  },
+  // Ten times the frame, so that the row is measured with room for any figure. A
+  // `Text` wraps at the width its row is offered: a Persian figure is a single
+  // run, as its digits don't roll, and in the frame's own width it broke before
+  // the last `۰۰` instead of being found too wide and shrunk (w23-routine/588).
+  room: {
+    flexDirection: "row",
+    flexShrink: 0,
+    width: "1000%",
   },
   // Digits read left to right in every locale, like the plot beneath them.
   row: {

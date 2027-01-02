@@ -34,6 +34,13 @@ describe("rollingGlyphs", () => {
     expect(keys("$10.00")).toEqual(["d4", "d3", "d1", "d0"]);
   });
 
+  // Its digits don't roll, so the row fits it as one wide run
+  // (rolling-amount-fit.test.ts).
+  it("keeps a Persian figure one static run, sign and symbol included", () => {
+    const figure = "-\u2067﷼\u2069۶٬۷۸۷٬۰۰۰٬۰۰۰٫۰۰";
+    expect(rollingGlyphs(figure)).toEqual([{ key: "s0", text: figure }]);
+  });
+
   it("returns nothing for an empty string", () => {
     expect(rollingGlyphs("")).toEqual([]);
   });
