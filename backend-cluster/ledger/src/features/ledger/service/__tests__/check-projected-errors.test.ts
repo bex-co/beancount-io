@@ -453,9 +453,9 @@ describe("checkProjectedErrors", () => {
     const written = ["VTI", "BTC-USD"]
       .map((alias) => `include "${url(alias)}"\n`)
       .join("");
-    const source = (alias: string, noSuchPair: boolean, error: string) => ({
+    const source = (alias: string, refused: boolean, error: string) => ({
       includedFrom: [{ file: "main.bean", line: 3, target: url(alias) }],
-      noSuchPair,
+      refused,
       error,
     });
     const managedPrices = [

@@ -1,6 +1,5 @@
 import { asyncContext } from "@/shared/async-context";
 import { CACHE_KEYS } from "@/shared/cache";
-import { resolveManagedPriceFeed } from "@/foundation/managed-prices/managed-price-cache";
 import {
   asSignedIn,
   feedDeps,
@@ -8,6 +7,7 @@ import {
   feedText,
   giteaClient,
   memoryCache,
+  loadFeed,
   SHA,
 } from "@/foundation/managed-prices/__tests__/test-support";
 import { createLedgerCache } from "../build-cache";
@@ -45,11 +45,7 @@ describe("the ledger service cache", () => {
     const { deps, cache, calls } = feedDeps([feedResponse(text, '"e1"')]);
     const price = () =>
       asSignedIn(() =>
-        resolveManagedPriceFeed(
-          "https://beancount.io/prices/BTC-USD",
-          "BTC-USD",
-          deps,
-        ),
+        loadFeed("https://beancount.io/prices/BTC-USD", "BTC-USD", deps),
       );
     await price();
 
@@ -134,27 +130,26 @@ describe("the ledger service cache", () => {
     const text = feedText([["2026-09-15", "76000", "2026-09-15T08:25:00Z"]]);
     const { deps, calls } = feedDeps([
       feedResponse(text, '"e1"'),
-      ...Array.from({ length: 1100 }, () => () => feedResponse("", null, 404)),
+      ...Array.from(
+        { length: 10_050 },
+        () => () => feedResponse("", null, 404),
+      ),
     ]);
     const resolve = (alias: string) =>
       asSignedIn(() =>
-        resolveManagedPriceFeed(
-          `https://beancount.io/prices/${alias}`,
-          alias,
-          deps,
-        ),
+        loadFeed(`https://beancount.io/prices/${alias}`, alias, deps),
       );
     await resolve("BTC-USD");
-    for (let i = 0; i < 1100; i += 1) await resolve(`X${i}`);
-    expect(calls).toHaveLength(1101);
+    for (let i = 0; i < 10_050; i += 1) await resolve(`X${i}`);
+    expect(calls).toHaveLength(10_051);
 
     expect((await resolve("BTC-USD")).blob?.text).toBe(text);
     // The newest failure is still inside its retry window; the oldest was
     // dropped, so the pool of failures is bounded too.
-    await resolve("X1099");
-    expect(calls).toHaveLength(1101);
+    await resolve("X10049");
+    expect(calls).toHaveLength(10_051);
     await expect(resolve("X0")).resolves.toMatchObject({ blob: null });
-    expect(calls).toHaveLength(1102);
+    expect(calls).toHaveLength(10_052);
   });
 });
 

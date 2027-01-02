@@ -14,11 +14,12 @@ const MIB = 1024 * 1024;
  * feeds are the only copy of the last good price during an outage (ADR 015
  * section 5); file maps are large but can always be read again from Gitea.
  * Anonymous readers have file maps of their own, so a crawl of the public
- * ledgers never evicts a signed-in reader's.
+ * ledgers never evicts a signed-in reader's. A feed takes two price entries
+ * and one ledger may name 500, so that pool holds many ledgers' worth.
  */
 const POOL_LIMITS = {
-  priceFeeds: { maxBytes: 64 * MIB, maxEntries: 4_000 },
-  unvalidatedPriceFeeds: { maxBytes: MIB, maxEntries: 1_000 },
+  priceFeeds: { maxBytes: 128 * MIB, maxEntries: 20_000 },
+  unvalidatedPriceFeeds: { maxBytes: 4 * MIB, maxEntries: 10_000 },
 } as const;
 
 const FILE_MAP_MAX_ENTRIES = 10_000;

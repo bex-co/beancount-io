@@ -77,14 +77,14 @@ export function toBeancountErrorsPublic(
 
 /**
  * The client-facing status record: everything but `effectiveDates`, which is
- * the engine-side matcher's input (one date per feed point), and `noSuchPair`,
+ * the engine-side matcher's input (one date per feed point), and `refused`,
  * which words the ledger error (`error` says it here).
  */
 export function toManagedPricesPublic(
   sources: ManagedPriceSource[],
 ): ManagedPriceSourcePublic[] {
   return sources.map(
-    ({ effectiveDates: _effectiveDates, noSuchPair: _noSuchPair, ...status }) =>
+    ({ effectiveDates: _effectiveDates, refused: _refused, ...status }) =>
       status,
   );
 }

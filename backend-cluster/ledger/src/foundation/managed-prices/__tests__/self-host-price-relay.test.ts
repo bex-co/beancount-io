@@ -2,8 +2,12 @@ import { readFileSync } from "node:fs";
 import { resolve } from "node:path";
 import { loadConfig } from "@/config";
 import { asyncContext } from "@/shared/async-context";
-import { resolveManagedPriceFeed } from "../managed-price-cache";
-import { feedDeps, feedResponse, feedText } from "./test-support";
+import {
+  feedDeps,
+  feedResponse,
+  feedText,
+  resolveManagedPriceFeed,
+} from "./test-support";
 
 /**
  * Every self-hosted target in this repository runs the ledger with the

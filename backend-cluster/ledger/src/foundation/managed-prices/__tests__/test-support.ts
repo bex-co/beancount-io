@@ -3,7 +3,11 @@ import { asyncContext } from "@/shared/async-context";
 import { createLedgerCache } from "@/foundation/clients/build-cache";
 import type { CacheHelper } from "@/shared/cache";
 import type { GiteaCommitClient } from "@/foundation/clients/load-cached-ledger-file-map";
-import type { ManagedPriceFeedDeps } from "../managed-price-cache";
+import {
+  resolveManagedPriceFeeds,
+  type ManagedPriceFeedDeps,
+  type ResolvedManagedPriceFeed,
+} from "../managed-price-cache";
 
 /** The in-memory cache production uses, fresh for each test. */
 export function memoryCache(): CacheHelper {
@@ -16,7 +20,7 @@ export const TEST_CONFIG: ManagedPricesConfig = {
   retryMs: 60 * 1000,
   fetchTimeoutMs: 1000,
   maxBodyBytes: 1024 * 1024,
-  maxFeedsPerLedger: 16,
+  maxFeedsPerLedger: 500,
   gatedPriceHost: "beancount.io",
   gatedPriceCookieName: "authSess:beancount.io",
 };
@@ -31,6 +35,39 @@ export function asSignedIn<T>(
   sessionToken = "tok-signed-in",
 ): Promise<T> {
   return asyncContext.run({ requestId: "req-signed-in", sessionToken }, fn);
+}
+
+/** Let the refreshes a load left behind it finish. */
+export async function backgroundRefreshes(): Promise<void> {
+  for (let turn = 0; turn < 50; turn += 1) {
+    await new Promise((resolve) => setImmediate(resolve));
+  }
+}
+
+/** One load of one feed, as it answers. */
+export async function loadFeed(
+  url: string,
+  alias: string,
+  deps: ManagedPriceFeedDeps,
+  options?: { refresh?: boolean },
+): Promise<ResolvedManagedPriceFeed> {
+  const [feed] = await resolveManagedPriceFeeds(
+    [{ url, alias }],
+    deps,
+    options,
+  );
+  return feed;
+}
+
+/** What the cache serves once the refresh this load started has finished. */
+export async function resolveManagedPriceFeed(
+  url: string,
+  alias: string,
+  deps: ManagedPriceFeedDeps,
+): Promise<ResolvedManagedPriceFeed> {
+  await loadFeed(url, alias, deps);
+  await backgroundRefreshes();
+  return loadFeed(url, alias, deps);
 }
 
 /** A controllable clock starting at a fixed instant. */

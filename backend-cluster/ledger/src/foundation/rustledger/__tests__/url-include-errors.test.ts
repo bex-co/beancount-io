@@ -95,7 +95,7 @@ describe("withManagedPriceCauses", () => {
       {
         includedFrom: [{ file: "books/a.bean", line: 1, target: URL_VTI }],
         error: null,
-        noSuchPair: false,
+        refused: false,
         ...source,
       } as ManagedPriceSource,
     ]).map(({ message }) => message);
@@ -109,7 +109,7 @@ describe("withManagedPriceCauses", () => {
 
   it("does not call a name that is no pair an outage", () => {
     expect(
-      named({ error: "no such price pair; choose one", noSuchPair: true }),
+      named({ error: "no such price pair; choose one", refused: true }),
     ).toEqual([
       `include "${URL_VTI}": no such price pair; choose one`,
       "Account not open",

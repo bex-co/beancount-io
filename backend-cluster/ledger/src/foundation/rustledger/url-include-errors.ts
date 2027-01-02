@@ -38,14 +38,27 @@ export function reportUrlIncludes(
   files: FileMap,
   origins: readonly string[] = config.managedPrices.origins,
 ): BeancountError[] {
+  // One file can hold hundreds of includes, each with an error.
+  const urlIncludes = new Map<string, Array<{ target: string; key: string }>>();
+  const urlIncludesOf = (file: string) => {
+    let found = urlIncludes.get(file);
+    if (!found) {
+      found = extractIncludeDeclarations(files[file] ?? "")
+        .filter(({ target }) => isUrlIncludeTarget(target))
+        .map(({ target }) => ({
+          target,
+          key: resolveIncludeTarget(file, target),
+        }));
+      urlIncludes.set(file, found);
+    }
+    return found;
+  };
   return errors.map((error) => {
     const { file, message } = error;
     if (!file || !message.startsWith(READ_FAILURE)) return error;
     const missing = message.slice(READ_FAILURE.length);
-    const include = extractIncludeDeclarations(files[file] ?? "").find(
-      ({ target }) =>
-        isUrlIncludeTarget(target) &&
-        missing.startsWith(`${resolveIncludeTarget(file, target)}: `),
+    const include = urlIncludesOf(file).find(({ key }) =>
+      missing.startsWith(`${key}: `),
     );
     return include === undefined
       ? error
@@ -60,8 +73,8 @@ export function reportUrlIncludes(
 /**
  * A load's errors with the cause of each managed price include that has no
  * prices, from the source records the load resolved beside them: a refused
- * write has no status to look it up in. A name the price server does not know
- * is not an outage, and does not read as one. A source nobody has asked for
+ * write has no status to look it up in. A name the price server does not know,
+ * or a source past the limit, is not an outage, and does not read as one. A source nobody has asked for
  * yet (a visitor's load) has no cause, and keeps the parse's words.
  */
 export function withManagedPriceCauses(
@@ -71,12 +84,12 @@ export function withManagedPriceCauses(
   const at = (file: string | null | undefined, message: string) =>
     `${file}\0${message}`;
   const causes = new Map<string, string>();
-  for (const { error, noSuchPair, includedFrom } of sources) {
+  for (const { error, refused, includedFrom } of sources) {
     if (error === null) continue;
     for (const { file, target } of includedFrom) {
       causes.set(
         at(file, unavailableMessage(target)),
-        `include "${target}": ${noSuchPair ? error : `${UNAVAILABLE}: ${error}`}`,
+        `include "${target}": ${refused ? error : `${UNAVAILABLE}: ${error}`}`,
       );
     }
   }

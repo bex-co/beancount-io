@@ -22,7 +22,7 @@ export interface FetchManagedPriceFeedOptions {
   fetchImpl?: typeof fetch;
 }
 
-type ManagedPriceFetchResult =
+export type ManagedPriceFetchResult =
   | { kind: "not-modified" }
   | { kind: "fetched"; text: string; etag: string | null }
   /** The server answered, and its answer is that the URL names no pair. */
@@ -34,18 +34,20 @@ type ManagedPriceFetchResult =
       message: string;
     };
 
+type FetchFailure = Extract<ManagedPriceFetchResult, { kind: "failed" }>;
+
 function failure(
-  reason: Extract<ManagedPriceFetchResult, { kind: "failed" }>["reason"],
+  reason: FetchFailure["reason"],
   message: string,
-): ManagedPriceFetchResult {
+): FetchFailure {
   return { kind: "failed", reason, message };
 }
 
 const LIVE_PRICES_URL = "https://beancount.io/live-prices";
 /** How the price server opens the 404 for a name it has no feed for. */
-const UNKNOWN_NAME_RE = /^unknown price (?:pair|alias) "/u;
+export const UNKNOWN_NAME_RE = /^unknown price (?:pair|alias) "/u;
 /** That answer is one line; a longer 404 body is some other page. */
-const MAX_UNKNOWN_NAME_BYTES = 4 * 1024;
+export const MAX_UNKNOWN_NAME_BYTES = 4 * 1024;
 const MAX_SUGGESTED_PAIRS = 3;
 
 /**
@@ -67,7 +69,9 @@ function listedPairUrls(text: string, url: string): string[] | null {
 }
 
 /** Why a name is refused, with the pairs the server listed for it. */
-function noSuchPair(listed: readonly string[] = []): ManagedPriceFetchResult {
+export function noSuchPair(
+  listed: readonly string[] = [],
+): ManagedPriceFetchResult {
   // The server lists by name: `BTC-USD` is the fifteenth of BTC's pairs.
   const inUsd = (url: string) => url.endsWith("-USD");
   const named = [
@@ -106,81 +110,94 @@ async function readCapped(
   }
 }
 
-/**
- * GET a feed with a whole-exchange timeout, no redirects, and an incremental
- * byte cap. The request carries the URL, a static user agent, and nothing about
- * the ledger itself: no authorization header, and no cookie beyond the
- * caller's own credential relayed for beancount.io's login-gated price routes
- * (ADR 015 §3, amended by ADR 016 §7). Redirects are still refused, so that
- * cookie can never follow a hop to another host.
- *
- * A name with no feed is told from an outage only by the price server's own
- * words: any other 404 can be a route that is down.
- */
-export async function fetchManagedPriceFeed(
-  url: string,
-  options: FetchManagedPriceFeedOptions,
-): Promise<ManagedPriceFetchResult> {
-  const fetchImpl = options.fetchImpl ?? fetch;
-  const headers: Record<string, string> = {
-    accept: "text/plain",
-    "user-agent": "beancount-ledger-v2 managed-prices",
-  };
-  if (options.etag) headers["if-none-match"] = options.etag;
-  if (options.cookie) headers["cookie"] = options.cookie;
+interface ManagedPriceRequest {
+  method: "GET" | "POST";
+  headers: Record<string, string>;
+  body?: string;
+  timeoutMs: number;
+  maxBodyBytes: number;
+  fetchImpl?: typeof fetch;
+}
 
+type ManagedPriceAnswer =
+  | { kind: "body"; text: string; etag: string | null }
+  /** Any status but 200, with what to report when it means nothing more. */
+  | {
+      kind: "status";
+      status: number;
+      retryAfter: string | null;
+      /** The body of a short 404. */
+      notFoundText: string | null;
+      failure: FetchFailure;
+    }
+  | FetchFailure;
+
+/**
+ * One request to a price host with a whole-exchange timeout, no redirects, and
+ * an incremental byte cap. It carries a static user agent and nothing about the
+ * ledger itself: no authorization header, and no cookie beyond the caller's own
+ * credential relayed for beancount.io's login-gated price routes (ADR 015 §3,
+ * amended by ADR 016 §7). Redirects are refused, so that cookie can never
+ * follow a hop to another host.
+ */
+export async function managedPriceRequest(
+  url: string,
+  { timeoutMs, maxBodyBytes, fetchImpl = fetch, ...init }: ManagedPriceRequest,
+): Promise<ManagedPriceAnswer> {
   const controller = new AbortController();
-  const timer = setTimeout(() => controller.abort(), options.timeoutMs);
+  const timer = setTimeout(() => controller.abort(), timeoutMs);
   try {
     const response = await fetchImpl(url, {
-      method: "GET",
-      headers,
+      ...init,
+      headers: {
+        "user-agent": "beancount-ledger-v2 managed-prices",
+        ...init.headers,
+      },
       redirect: "manual",
       signal: controller.signal,
     });
-    if (response.status === 304) return { kind: "not-modified" };
-    if (response.status >= 300 && response.status < 400) {
-      return failure(
-        "redirect",
-        `redirects are not followed (HTTP ${response.status})`,
-      );
-    }
-    if (response.status === 404 && response.body) {
-      const body = await readCapped(response.body, MAX_UNKNOWN_NAME_BYTES);
-      if (body !== null && UNKNOWN_NAME_RE.test(body.toString("utf8"))) {
-        return noSuchPair();
-      }
-    }
-    if (response.status !== 200) {
+    const { status } = response;
+    if (status !== 200) {
       const retryAfter = response.headers.get("retry-after");
-      return failure(
-        "http",
-        retryAfter
-          ? `HTTP ${response.status} (retry after ${retryAfter})`
-          : `HTTP ${response.status}`,
-      );
+      const notFound =
+        status === 404 && response.body
+          ? await readCapped(response.body, MAX_UNKNOWN_NAME_BYTES)
+          : null;
+      return {
+        kind: "status",
+        status,
+        retryAfter,
+        notFoundText: notFound?.toString("utf8") ?? null,
+        failure:
+          status >= 300 && status < 400
+            ? failure("redirect", `redirects are not followed (HTTP ${status})`)
+            : failure(
+                "http",
+                retryAfter
+                  ? `HTTP ${status} (retry after ${retryAfter})`
+                  : `HTTP ${status}`,
+              ),
+      };
     }
     if (!response.body) return failure("network", "empty response body");
-    const bytes = await readCapped(response.body, options.maxBodyBytes);
+    const bytes = await readCapped(response.body, maxBodyBytes);
     if (bytes === null) {
-      return failure("too-large", `body exceeds ${options.maxBodyBytes} bytes`);
+      return failure("too-large", `body exceeds ${maxBodyBytes} bytes`);
     }
-    let text: string;
     try {
-      text = new TextDecoder("utf-8", { fatal: true }).decode(bytes);
+      return {
+        kind: "body",
+        text: new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+        etag: response.headers.get("etag"),
+      };
     } catch {
       return failure("not-utf8", "body is not valid UTF-8");
     }
-    const listed = listedPairUrls(text, url);
-    if (listed !== null) return noSuchPair(listed);
-    return { kind: "fetched", text, etag: response.headers.get("etag") };
   } catch (error) {
     const aborted =
       error instanceof Error &&
       (error.name === "AbortError" || error.name === "TimeoutError");
-    if (aborted) {
-      return failure("timeout", `timed out after ${options.timeoutMs} ms`);
-    }
+    if (aborted) return failure("timeout", `timed out after ${timeoutMs} ms`);
     return failure(
       "network",
       error instanceof Error ? error.message : String(error),
@@ -188,6 +205,35 @@ export async function fetchManagedPriceFeed(
   } finally {
     clearTimeout(timer);
   }
+}
+
+/**
+ * GET one feed. A name with no feed is told from an outage only by the price
+ * server's own words: any other 404 can be a route that is down.
+ */
+export async function fetchManagedPriceFeed(
+  url: string,
+  options: FetchManagedPriceFeedOptions,
+): Promise<ManagedPriceFetchResult> {
+  const { etag, cookie, ...limits } = options;
+  const headers: Record<string, string> = { accept: "text/plain" };
+  if (etag) headers["if-none-match"] = etag;
+  if (cookie) headers["cookie"] = cookie;
+  const answer = await managedPriceRequest(url, {
+    method: "GET",
+    headers,
+    ...limits,
+  });
+  if (answer.kind === "failed") return answer;
+  if (answer.kind === "status") {
+    if (answer.status === 304) return { kind: "not-modified" };
+    return UNKNOWN_NAME_RE.test(answer.notFoundText ?? "")
+      ? noSuchPair()
+      : answer.failure;
+  }
+  const listed = listedPairUrls(answer.text, url);
+  if (listed !== null) return noSuchPair(listed);
+  return { kind: "fetched", text: answer.text, etag: answer.etag };
 }
 
 /** Metadata keys a managed feed may attach to a price (PRFAQ002 FAQ 12). */

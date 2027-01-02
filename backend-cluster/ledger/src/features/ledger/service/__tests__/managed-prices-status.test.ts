@@ -95,7 +95,7 @@ describe("LedgerDataService managed price status", () => {
     expect(status.error).toBe(
       "no such price pair; did you mean https://beancount.io/prices/BTC-EUR? Choose one at https://beancount.io/live-prices",
     );
-    expect(status).not.toHaveProperty("noSuchPair");
+    expect(status).not.toHaveProperty("refused");
   });
 
   it("returns an empty list for a ledger with no managed include", async () => {

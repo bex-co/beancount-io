@@ -5,6 +5,7 @@ import {
 } from "../load-cached-ledger-file-map";
 import {
   asSignedIn,
+  backgroundRefreshes,
   fakeClock,
   feedResponse,
   feedText,
@@ -94,14 +95,20 @@ describe("loadCachedFileMapForRepo with managed price includes", () => {
     expect(calls).toHaveLength(1);
 
     clock.advance(TEST_CONFIG.refreshMs);
+    // The load that finds the feed due serves what it has.
+    const due = await loadCachedFileMapForRepo(client, helper, "o", "r", {
+      managedPrices,
+    });
+    expect(due.files[KEY_BTC]).toBe(t1);
+    await backgroundRefreshes();
     const after = await loadCachedFileMapForRepo(client, helper, "o", "r", {
       managedPrices,
     });
     expect(after.files[KEY_BTC]).toBe(t2);
     expect(after.managedPrices[0].revision).toBe("e2");
     expect(calls).toHaveLength(2);
-    // Three loads resolved HEAD three times but read the tree and contents once.
-    expect(counts).toEqual({ commits: 3, tree: 1, contents: 1 });
+    // Four loads resolved HEAD four times but read the tree and contents once.
+    expect(counts).toEqual({ commits: 4, tree: 1, contents: 1 });
   });
 
   it("keeps serving the last revision when the refresh fails", async () => {
@@ -117,6 +124,8 @@ describe("loadCachedFileMapForRepo with managed price includes", () => {
 
     await loadCachedFileMapForRepo(client, helper, "o", "r", { managedPrices });
     clock.advance(TEST_CONFIG.refreshMs);
+    await loadCachedFileMapForRepo(client, helper, "o", "r", { managedPrices });
+    await backgroundRefreshes();
     const degraded = await loadCachedFileMapForRepo(client, helper, "o", "r", {
       managedPrices,
     });

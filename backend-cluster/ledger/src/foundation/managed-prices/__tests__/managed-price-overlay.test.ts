@@ -79,7 +79,7 @@ describe("overlayManagedPrices", () => {
         ).toISOString(),
         freshness: "recent",
         error: null,
-        noSuchPair: false,
+        refused: false,
         shadowedCount: 0,
         effectiveDates: expect.any(Array),
       },
@@ -281,25 +281,33 @@ describe("overlayManagedPrices", () => {
     expect(out.files).toBe(files);
   });
 
-  it("caps the number of feeds per ledger", async () => {
-    const text = feedText([["2026-09-15", "1"]]);
-    const { deps, calls } = feedDeps([feedResponse(text), feedResponse(text)]);
+  it("loads the sources inside the per-ledger limit and says why the rest are not", async () => {
+    const { deps, calls } = feedDeps([
+      feedResponse(feedText([["2026-09-15", "1"]])),
+    ]);
     const files = {
       "main.bean": [
-        'include "https://beancount.io/prices/A"',
-        'include "https://beancount.io/prices/B"',
-        'include "https://beancount.io/prices/C"',
+        `include "${URL_BTC}"`,
+        'include "https://beancount.io/prices/ETH-USD"',
       ].join("\n"),
     };
     const out = await overlay(files, {
       ...deps,
-      config: { ...TEST_CONFIG, maxFeedsPerLedger: 2 },
+      config: { ...TEST_CONFIG, maxFeedsPerLedger: 1 },
     });
-    expect(calls).toHaveLength(2);
-    expect(out.managedPrices.map((s) => s.alias)).toEqual(["A", "B"]);
-    expect(Object.keys(out.files)).not.toContain(
-      "https:/beancount.io/prices/C",
-    );
+    expect(calls).toHaveLength(1);
+    expect(Object.keys(out.files)).toEqual(["main.bean", KEY_BTC]);
+    expect(out.managedPrices).toMatchObject([
+      { alias: "BTC-USD", freshness: "recent", error: null, refused: false },
+      {
+        alias: "ETH-USD",
+        freshness: "unavailable",
+        nextRefreshAt: null,
+        refused: true,
+        error:
+          "not loaded: a ledger can include at most 1 managed price sources, and this one is past the limit",
+      },
+    ]);
   });
 
   it("never overwrites a committed file that already sits on the engine key", async () => {
@@ -348,7 +356,11 @@ describe("precedence helpers", () => {
   // Blanks may follow the base or sit in the amount; a long run of them is
   // still read once, so a ledger's own scan costs what its length does.
   it("reads a long run of blanks after the base in linear time", async () => {
-    const { value: pairs, ms, limit } = await scaled(100_000, (blanks) =>
+    const {
+      value: pairs,
+      ms,
+      limit,
+    } = await scaled(100_000, (blanks) =>
       collectLedgerPricePairs(
         {
           "a.bean": `2026-01-01 price ABC${" ".repeat(blanks)}x\n2026-01-02 price ABC  USD 5\n2026-01-03 price ABC \t 1 \t EUR\n`,

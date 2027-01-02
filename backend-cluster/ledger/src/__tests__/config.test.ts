@@ -21,7 +21,7 @@ describe("loadConfig", () => {
       retryMs: 60_000,
       fetchTimeoutMs: 5000,
       maxBodyBytes: 1_048_576,
-      maxFeedsPerLedger: 16,
+      maxFeedsPerLedger: 500,
       gatedPriceHost: "beancount.io",
       gatedPriceCookieName: "authSess:beancount.io",
     });

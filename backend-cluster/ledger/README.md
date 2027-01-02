@@ -1968,8 +1968,10 @@ include "https://beancount.io/prices/BTC-USD"
 The service fetches the feed, accepts only `price` directives with the
 allowlisted metadata, overlays them as a read-only virtual file after the
 committed files are loaded, and refreshes them on a five-minute schedule
-without creating a Git commit. A failed refresh keeps the last validated
-revision serving. Ledger-authored prices for the same date and pair win.
+without creating a Git commit. A load serves the prices it has and refreshes
+behind the answer, so only the first load of a feed waits for it. A failed
+refresh keeps the last validated revision serving. One ledger can include up to
+500 feeds (`MANAGED_PRICE_MAX_FEEDS`). Ledger-authored prices for the same date and pair win.
 `MANAGED_PRICE_ORIGINS` lists the origins the service may fetch from and
 allows only `https://beancount.io` unless set; set it to an empty string to
 disable the feature. The design is recorded in
@@ -1980,7 +1982,8 @@ cannot present (every target in `deploy/` and `bex.yaml` sets
 `MANAGED_PRICE_GATED_HOST` empty), so each such include reports as unavailable,
 with an error at its `include` line. A self-hosted stack can instead list a
 feed host it runs in `MANAGED_PRICE_ORIGINS`, serving the same
-`/prices/<ALIAS>` price-only format without a sign-in, and include that host's
+`/prices/<ALIAS>` price-only format without a sign-in (`POST /prices/batch` is
+used when the host has it), and include that host's
 URLs, or fetch quotes locally with `bea price` and commit them as ordinary
 `price` entries.
 

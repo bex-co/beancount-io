@@ -11,9 +11,9 @@ import { OperationNotAllowedError } from "@/shared/errors";
 import { logger } from "@/shared/logger";
 import { parseManagedPriceUrl } from "./managed-price-policy";
 import {
-  requestManagedPriceRefresh,
-  resolveManagedPriceFeed,
+  resolveManagedPriceFeeds,
   type ManagedPriceFeedDeps,
+  type ResolvedManagedPriceFeed,
 } from "./managed-price-cache";
 import type { ManagedPriceFeedSummary } from "./managed-price-feed";
 import { withStockLines } from "@/foundation/rustledger/stock-lines";
@@ -53,8 +53,8 @@ export interface ManagedPriceSource {
   nextRefreshAt: string | null;
   freshness: ManagedPriceFreshness;
   error: string | null;
-  /** `error` is that the URL names no pair, not that its feed is down. */
-  noSuchPair: boolean;
+  /** `error` is why this include can never load, not that its feed is down. */
+  refused: boolean;
   /** Managed prices withheld because the ledger declares the same date/pair. */
   shadowedCount: number;
   /**
@@ -298,13 +298,15 @@ interface PendingSource {
   url: string;
   alias: string;
   includes: ManagedPriceInclude[];
+  /** Past the per-ledger limit: reported, never fetched. */
+  overLimit: boolean;
 }
 
 /**
  * Group the reachable files' allowed URL includes by canonical feed URL.
  * Disallowed URLs are left for the engine to report (`reportUrlIncludes`
- * phrases them); URLs past the per-ledger cap are logged and left the same
- * way, so no feed is ever partially ingested.
+ * phrases them); URLs past the per-ledger limit are marked, so their error can
+ * say so.
  */
 function collectManagedIncludes(
   files: FileMap,
@@ -324,18 +326,12 @@ function collectManagedIncludes(
       const existing = byUrl.get(decision.url);
       if (existing) {
         existing.includes.push(include);
-      } else if (byUrl.size >= maxFeeds) {
-        log.warn("managed price feed cap reached; include left unresolved", {
-          file,
-          line,
-          url: decision.url,
-          maxFeeds,
-        });
       } else {
         byUrl.set(decision.url, {
           url: decision.url,
           alias: decision.alias,
           includes: [include],
+          overLimit: byUrl.size >= maxFeeds,
         });
       }
     }
@@ -391,14 +387,30 @@ export async function overlayManagedPrices(
   }
 
   const now = deps.now ?? Date.now;
-  // A manual refresh (ADR 015 §5) makes each feed due just before resolving
-  // it, so the same load re-fetches it unless it was checked moments ago.
-  const resolved = await Promise.all(
-    sources.map(async (source) => {
-      if (options.refresh) await requestManagedPriceRefresh(source.url, deps);
-      return resolveManagedPriceFeed(source.url, source.alias, deps);
-    }),
-  );
+  const { maxFeedsPerLedger } = deps.config;
+  const overLimit = sources.slice(maxFeedsPerLedger);
+  if (overLimit.length > 0) {
+    log.debug("managed price source limit reached", {
+      sources: sources.length,
+      maxFeedsPerLedger,
+    });
+  }
+  const resolved: ResolvedManagedPriceFeed[] = [
+    ...(await resolveManagedPriceFeeds(
+      sources.slice(0, maxFeedsPerLedger),
+      deps,
+      options,
+    )),
+    ...overLimit.map(() => ({
+      blob: null,
+      head: {
+        revision: null,
+        checkedAt: 0,
+        nextRefreshAt: 0,
+        lastError: `not loaded: a ledger can include at most ${maxFeedsPerLedger} managed price sources, and this one is past the limit`,
+      },
+    })),
+  ];
   const ledgerPairs = resolved.some((feed) => feed.blob !== null)
     ? collectLedgerPricePairs(files, sourceFiles)
     : new Set<string>();
@@ -430,12 +442,12 @@ export async function overlayManagedPrices(
       observedAt: blob?.feed.latestObservedAt ?? null,
       latestPriceDate,
       fetchedAt: iso(blob?.fetchedAt ?? null),
-      nextRefreshAt: iso(head.nextRefreshAt),
+      nextRefreshAt: iso(head.nextRefreshAt || null),
       freshness: blob
         ? managedPriceFreshness(latestPriceDate, now())
         : "unavailable",
       error: head.lastError,
-      noSuchPair: head.noSuchPair === true,
+      refused: source.overLimit || head.noSuchPair === true,
       shadowedCount: effective?.shadowedCount ?? 0,
       effectiveDates: effective?.effectiveDates ?? [],
     };

@@ -152,7 +152,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): AppConfig {
       retryMs: positiveInt(env.MANAGED_PRICE_RETRY_SECONDS, 60) * 1000,
       fetchTimeoutMs: positiveInt(env.MANAGED_PRICE_FETCH_TIMEOUT_MS, 5000),
       maxBodyBytes: positiveInt(env.MANAGED_PRICE_MAX_BODY_BYTES, 1024 * 1024),
-      maxFeedsPerLedger: positiveInt(env.MANAGED_PRICE_MAX_FEEDS, 16),
+      maxFeedsPerLedger: positiveInt(env.MANAGED_PRICE_MAX_FEEDS, 500),
       gatedPriceHost: env.MANAGED_PRICE_GATED_HOST ?? DEFAULT_GATED_PRICE_HOST,
       gatedPriceCookieName:
         env.MANAGED_PRICE_GATED_COOKIE_NAME || DEFAULT_GATED_PRICE_COOKIE,

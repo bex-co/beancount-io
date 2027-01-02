@@ -1,7 +1,7 @@
 # ADR015: Managed price includes in the ledger service
 
 - Status: Done
-- Status notes: Implementation reviewed 2026-09-27. Accepted 2026-09-15; section 3 amended 2026-09-16 (relayed caller credential, ADR 016 section 7); section 8 amended 2026-11-15 (freshness by price date); section 3 amended again 2026-12-21 (a load with no credential is served the cached gated feed and never fetches it, ADR 016 section 7); section 10 amended 2026-12-27 (the ledger error names the cause, and a wrong pair is not an outage). Implements the ledger-layer scope of `docs/prfaqs/PRFAQ002-include-live-price.md` (FAQ 16, "Ledger service" row).
+- Status notes: Implementation reviewed 2026-09-27. Accepted 2026-09-15; section 3 amended 2026-09-16 (relayed caller credential, ADR 016 section 7); section 8 amended 2026-11-15 (freshness by price date); section 3 amended again 2026-12-21 (a load with no credential is served the cached gated feed and never fetches it, ADR 016 section 7); section 10 amended 2026-12-27 (the ledger error names the cause, and a wrong pair is not an outage); sections 3, 5 and 10 amended 2027-01-01 (500 sources, batched fetches, refresh behind the answer). Implements the ledger-layer scope of `docs/prfaqs/PRFAQ002-include-live-price.md` (FAQ 16, "Ledger service" row).
 - Decision owner: Ledger service (`backend-cluster/ledger`)
 
 ## Context
@@ -97,6 +97,14 @@ Snapshots and export, and the instrument catalog, remain open.
 
 - **Refresh cooldown.** A manual refresh skips a feed that was checked, successfully or not, in the last 30 seconds and answers with its current status, still a 200. The feed is shared by every ledger on the node, so repeated refreshes of one feed cost one fetch. The head gains `checkedAt` for this.
 - **Bounded cache.** The in-process store has byte and entry limits and drops the least recently used entries. File maps and price feeds have separate limits, so loading ledgers never evicts a price. A feed that has never validated keeps its head under `ledger:price_feed_unvalidated_head_v1:<sha256(url)>`, in a small pool of its own, so failures never evict a good price either. Moving the cache helper to Redis would have to keep that separation.
+
+**Amended 2027-01-01.** A customer with 431 price includes got 16. Three changes let one ledger hold hundreds.
+
+- **Limit and its error (sections 3 and 10).** A ledger may resolve 500 distinct managed URLs per load, up from 16 (`MANAGED_PRICE_MAX_FEEDS`). Each source past the limit is no longer dropped silently: it has a status record, and its error says what the limit is.
+- **Batched fetches (section 3).** Two or more due feeds of one origin are asked for with `POST /prices/batch`, 100 pairs a request and two requests at once per process. The endpoint is public, so the request carries no cookie. Each pair's ETag and body are those of its own GET, and each is validated on its own. A host without the endpoint (any 3xx or 4xx but 408 and 429, a 501, or an answer that is not a batch) is asked for each feed with a GET, so a self-hosted feed host needs only `/prices/<ALIAS>`. A single pair also falls back to its GET when only the GET can answer: a bare commodity, whose page lists its pairs, and a pair with no cached revision that the service has no stored history for.
+- **Refresh behind the answer (section 5).** A load that finds a feed due serves the revision it has and refreshes it in the background, so the next load shows the new price. A load waits only for a feed it has nothing to serve for and for a manual refresh, and at most ten seconds; the fetch then goes on without it, and the feed's error says it is still loading. A name the service does not know is asked about again in the background. A map of the fetches under way replaces the per-URL lock, and a manual refresh no longer writes `nextRefreshAt: 0`: the load that asked for it treats the feed as due.
+
+The price pool holds 128 MiB and 20,000 entries, two entries a feed. Measured against the live service with 500 sources: the first load took 3.6 to 4.8 s, a load from the cache or with every feed due took 20 to 30 ms, and the engine parsed the 500 feeds (45,655 price directives) in about 0.25 s.
 
 ## Alternatives considered
 
