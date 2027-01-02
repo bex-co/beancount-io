@@ -12,7 +12,8 @@
  *
  * Import-free so the unit runner can load it.
  */
-const INVISIBLE_MARKS = /[\u2006­؜᠎​‎‏‪-‮⁠-⁤⁦-⁩﻿]/gu;
+const INVISIBLE_MARKS =
+  /[\u2006\u00ad\u061c\u180e\u200b\u200e\u200f\u202a-\u202e\u2060-\u2064\u2066-\u2069\ufeff]/gu;
 
 /** Text without its invisible marks. */
 export function withoutInvisibleMarks(text: string): string {

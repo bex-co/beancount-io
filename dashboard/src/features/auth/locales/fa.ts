@@ -611,7 +611,7 @@ const faAuth: Record<string, TranslationEntry> = {
     description: "OAuth consent: recovery instructions when the request fails",
   },
   "auth.oauthPageTitle": {
-    message: "{step} · ⁦{brand}⁩",
+    message: "{step} · \u2066{brand}\u2069",
     description:
       "OAuth consent document title with the translated step and product name",
   },

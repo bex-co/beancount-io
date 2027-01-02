@@ -87,7 +87,8 @@ export function fileBannerErrors(
 const HEADER_TITLE_CELLS = 20;
 
 /** Han, kana and Hangul letters take about two cells of the monospaced face. */
-const WIDE_LETTER = /[ᄀ-ᅟ⺀-꓏가-힣豈-﫿︰-﹏＀-｠￠-￦]/;
+const WIDE_LETTER =
+  /[\u1100-\u115f\u2e80-\ua4cf\uac00-\ud7a3\uf900-\ufaff\ufe30-\ufe4f\uff00-\uff60\uffe0-\uffe6]/;
 
 function titleCells(name: string): number {
   let cells = 0;

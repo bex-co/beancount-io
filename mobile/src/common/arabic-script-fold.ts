@@ -21,7 +21,7 @@ const FOLDED_LETTER = /[يىكةأإآ]/gu;
 /** Harakat, the superscript alef and the tatweel: written or not, one word. */
 const MARK = /[ً-ٰٟـ]/gu;
 const DIGIT = /[٠-٩۰-۹]/gu;
-const ARABIC_OR_ZWNJ = /[؀-ۿ‌]/u;
+const ARABIC_OR_ZWNJ = /[\u0600-\u06ff\u200c]/u;
 
 /**
  * The folds that keep every character's place (letters, digits, the zero-width
@@ -34,7 +34,7 @@ export function foldArabicLetters(text: string): string {
     .replace(DIGIT, (digit) =>
       String(digit.charCodeAt(0) - (digit >= "۰" ? 0x06f0 : 0x0660)),
     )
-    .replace(/‌/gu, " ");
+    .replace(/\u200c/gu, " ");
 }
 
 /** The same, with the marks dropped: for comparing whole names. */

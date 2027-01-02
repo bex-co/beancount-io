@@ -397,7 +397,7 @@ const faJournal: Record<string, TranslationEntry> = {
   },
   "journal.narrationTagsAndLinksHint": {
     message:
-      "در پایان، برچسب (⁦{tagExample}⁩) یا پیوند (⁦{linkExample}⁩) اضافه کنید.",
+      "در پایان، برچسب (\u2066{tagExample}\u2069) یا پیوند (\u2066{linkExample}\u2069) اضافه کنید.",
     description: "Hint for adding tags and links after transaction narration",
   },
   "journal.noJournalEntriesOfSelectedTypes": {

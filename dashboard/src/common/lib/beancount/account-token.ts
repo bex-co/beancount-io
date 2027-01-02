@@ -12,7 +12,7 @@ import { ACCOUNT } from "@/common/lib/editor/beancount-token-patterns";
  * (`١٢٣`, `１２３`). Names are kept as authored, never normalized.
  */
 const ACCOUNT_COMPONENT =
-  /^[\p{Lu}\p{Lt}\p{Lo}0-9](?:[\p{L}\p{M}\p{N}-]|‌|‍)*$/u;
+  /^[\p{Lu}\p{Lt}\p{Lo}0-9](?:[\p{L}\p{M}\p{N}-]|\u200c|\u200d)*$/u;
 
 /**
  * Stock Beancount reads an account only when its root is a capital followed by

@@ -9,7 +9,7 @@
  * Free of `@/` value imports so the jest-lite runner can require it.
  */
 export function isolateLtr(text: string): string {
-  return `⁦${text}⁩`;
+  return `\u2066${text}\u2069`;
 }
 
 /** Hebrew and Arabic script, whose letters set a right-to-left direction. */
@@ -24,7 +24,7 @@ const RTL_LETTERS = /[֐-ࣿיִ-﷿ﹰ-ﻼ]/;
  * other symbol is returned as it is.
  */
 export function isolateRtlSymbol(symbol: string): string {
-  return RTL_LETTERS.test(symbol) ? `⁧${symbol}⁩` : symbol;
+  return RTL_LETTERS.test(symbol) ? `\u2067${symbol}\u2069` : symbol;
 }
 
 /**
@@ -41,7 +41,7 @@ export function isolateAccountPath(path: string): string {
   return isolateLtr(
     path
       .split(":")
-      .map((segment) => `⁨${segment}⁩`)
+      .map((segment) => `\u2068${segment}\u2069`)
       .join(":"),
   );
 }
@@ -59,7 +59,7 @@ export function isolatePath(path: string): string {
   return isolateLtr(
     path
       .split("/")
-      .map((segment) => `⁨${segment}⁩`)
+      .map((segment) => `\u2068${segment}\u2069`)
       .join("/"),
   );
 }
@@ -78,7 +78,7 @@ export function isolatePath(path: string): string {
 export function isolateParts(parts: string[], separator: string): string {
   const line = parts.join(separator);
   if (parts.length < 2 || !RTL_LETTERS.test(line)) return line;
-  return parts.map((part) => `⁨${part}⁩`).join(separator);
+  return parts.map((part) => `\u2068${part}\u2069`).join(separator);
 }
 
 /** A string (to its closing quote), a comment, or a word of ledger source. */
@@ -115,9 +115,9 @@ export function isolateSourceLine(line: string): string {
       return isolatePath(token);
     }
     const [marks, text, quote] = splitToken(token);
-    return `${marks}⁨${text}⁩${quote}`;
+    return `${marks}\u2068${text}\u2069${quote}`;
   });
-  return `‎${isolated}`;
+  return `\u200e${isolated}`;
 }
 
 /** The rest of a string that opened on an earlier line. */

@@ -4,8 +4,8 @@ name: CI (repo rules)
 # independence, GPL containment, no tracked or cited scratch, the ADR index, CI
 # inputs (pinned actions, token permissions, verified downloads), Markdown
 # links to headings, locked installs (a committed lockfile per package,
-# frozen installs in workflows and Dockerfiles), and agent tools (MCP servers
-# started at an exact version).
+# frozen installs in workflows and Dockerfiles), agent tools (MCP servers
+# started at an exact version), and characters a reviewer cannot see.
 on:
   push:
     branches: [main]

@@ -228,6 +228,28 @@ class RepoRulesTest(unittest.TestCase):
         self.assertEqual(rules.run(self.repo(dict(CLEAN, **{".mcp.json": remote}))), [])
         self.assertFails(rules.run(self.repo(dict(CLEAN, **{".mcp.json": "{"}))), ".mcp.json: cannot be read")
 
+    def test_hidden_character_fails(self) -> None:
+        for code in (0x202E, 0x2066, 0x200B, 0x200C, 0x200D, 0xFEFF, 0xAD, 0x3164, 0xFE0F, 0xE000, 0xE0041, 0xE0101, 0x1B, 0):
+            for path in ("dashboard/src/c.ts", "docs/AGENTS.md", ".github/workflows/ci.yml"):
+                with self.subTest(code=hex(code), path=path):
+                    files = dict(CLEAN, **{path: CLEAN.get(path, "") + f"# one\n# is{chr(code)}admin\n"})
+                    self.assertFails(rules.run(self.repo(files)), f"holds 1 invisible character(s) (U+{code:04X})")
+        files = dict(CLEAN, **{"dashboard/src/c.ts": "one\n\u2067two\u2069\n"})
+        self.assertFails(rules.run(self.repo(files)), "dashboard/src/c.ts:2: holds 2 invisible character(s) (U+2067, U+2069)")
+
+    def test_spelling_is_not_hidden(self) -> None:
+        persian, family, warning = "\u062e\u0627\u0646\u0647\u200c\u0647\u0627", "\U0001f469\u200d\U0001f4bb", "\u26a0\ufe0f"
+        heart = "\u2764\ufe0f\u200d\U0001f525"
+        text = f"'{persian}' '{family}' '{warning} no' '{heart}' '1\ufe0f\u20e3' '\\u202e' \t\r\n"
+        self.assertEqual(rules.run(self.repo(dict(CLEAN, **{"mobile/src/fa.ts": text}))), [])
+
+    def test_hidden_payload_fails_even_where_one_may_be_quoted(self) -> None:
+        for path in ("mobile/src/__tests__/a.ts", "cli/tests/test_a.py", "dashboard/src/a.test.ts", ".pm/w1/001.md"):
+            with self.subTest(path=path):
+                self.assertEqual(rules.run(self.repo(dict(CLEAN, **{path: "x\u2066\u2068\u2069y\n"}))), [])
+                errors = rules.run(self.repo(dict(CLEAN, **{path: "x" + "\ufe01\U000e0120" * 2 + "y\n"})))
+                self.assertFails(errors, f"{path}:1: holds 4 invisible character(s)")
+
     def test_package_without_lockfile_fails(self) -> None:
         files = {k: v for k, v in CLEAN.items() if k != "backend-cluster/backend-v2/yarn.lock"}
         errors = rules.run(self.repo(files))

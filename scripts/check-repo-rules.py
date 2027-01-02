@@ -27,6 +27,11 @@ instruction. Run from anywhere: `python3 scripts/check-repo-rules.py`.
    installs included. The only exceptions are the UNLOCKED_PACKAGES.
 8. Agent tools are fixed: an MCP server that .mcp.json or .codex/config.toml
    starts from a package registry names an exact version.
+9. Nothing in a file is invisible: a character that draws nothing or reorders the
+   text around it (zero-width, bidi control, tag, variation selector, private
+   use, control) is written as an escape, so review shows what runs. Spelling
+   stays raw: ZWNJ inside a Persian word, and the joiners of an emoji. Tests and
+   the `.pm/` boards may quote one, but never the long runs that hide a payload.
 """
 
 from __future__ import annotations
@@ -99,6 +104,23 @@ PACKAGE_MANAGER = re.compile(
     r"((?:npm|yarn|pnpm|bun)(?![\w.-]).*)"
 )
 FROZEN = ("--frozen-lockfile", "--immutable")
+HIDDEN = (
+    "[\\x00-\\x08\\x0b\\x0c\\x0e-\\x1f\\x7f-\\x9f\\xad\\u034f\\u061c\\u115f\\u1160\\u17b4\\u17b5\\u180b-\\u180f\\u200b-\\u200f"
+    "\\u2028-\\u202e\\u2060-\\u206f\\u2800\\u3164\\ue000-\\uf8ff\\ufe00-\\ufe0f\\ufeff\\uffa0\\ufff0-\\ufffb"
+    "\\U0001bca0-\\U0001bca3\\U0001d173-\\U0001d17a\\U000e0000-\\U000e0fff\\U000f0000-\\U0010ffff]"
+)
+HIDDEN_CHARACTER = re.compile(HIDDEN)
+HIDDEN_RUN = re.compile(HIDDEN + "{4,}")
+EMOJI = "[\\u2190-\\u2bff\\U0001f000-\\U0001faff]"
+# ZWNJ between two Arabic-script letters, ZWJ between two emoji (the first may
+# carry its colour selector), and one such selector after a symbol or digit.
+SPELLING = re.compile(
+    "(?<=[\\u0600-\\u06ff])\\u200c(?=[\\u0600-\\u06ff])"
+    f"|(?:(?<={EMOJI})|(?<={EMOJI}\\ufe0f))\\u200d(?={EMOJI})"
+    f"|(?<=[^\\sa-zA-Z])(?<!{HIDDEN})\\ufe0f"
+)
+QUOTES_HIDDEN = re.compile(r"(?:^|/)(?:__tests__|tests|fixtures|\.pm)/|\.test\.[^/]+$")
+BINARY = (".png", ".jpg", ".jpeg", ".gif", ".webp", ".ico", ".pdf", ".ttf", ".otf", ".woff", ".woff2", ".mp4", ".gz", ".zip")
 LINK_TARGET = re.compile(r"\]\(\s*<?([^)\s>]+)")
 MARKDOWN = (".md", ".mdx")
 REPO_URL = re.compile(r"https://github\.com/bex-co/beancount-io(?:/blob/main/([^#]+))?/?(?=#)")
@@ -445,6 +467,31 @@ def check_agent_tools(root: Path, files: list[str], errors: list[str]) -> None:
                 )
 
 
+def check_hidden_characters(root: Path, files: list[str], errors: list[str]) -> None:
+    for path in files:
+        if path.lower().endswith(BINARY):
+            continue
+        try:
+            data = (root / path).read_bytes()
+        except OSError:  # A deleted file or a link to a directory.
+            continue
+        text = data.decode("utf-8", errors="ignore")
+        # Almost no file holds one, and the set of its characters is quick to search.
+        if not HIDDEN_CHARACTER.search("".join(set(text))):
+            continue
+        for number, line in enumerate(text.split("\n"), 1):
+            if QUOTES_HIDDEN.search(path):
+                found = "".join(HIDDEN_RUN.findall(line))
+            else:
+                found = "".join(HIDDEN_CHARACTER.findall(SPELLING.sub("", line)))
+            if found:
+                names = ", ".join(f"U+{ord(c):04X}" for c in sorted(set(found))[:5])
+                errors.append(
+                    f"{path}:{number}: holds {len(found)} invisible character(s) ({names}), so a reviewer cannot see what "
+                    "the line does. Write each as an escape (\\u2066), name it in prose (U+2066), or delete it."
+                )
+
+
 def blank(match: re.Match[str]) -> str:
     """The match as spaces, so line numbers after it still hold."""
     return re.sub(r"[^\n]", " ", match.group(0))
@@ -558,6 +605,7 @@ CHECKS = (
     check_heading_links,
     check_locked_installs,
     check_agent_tools,
+    check_hidden_characters,
 )
 
 
@@ -575,7 +623,10 @@ def main() -> int:
         print(f"FAIL: {error}", file=sys.stderr)
     if errors:
         return 1
-    print("OK: package boundaries, GPL containment, scratch, ADR index, CI inputs, heading links, locked installs, agent tools")
+    print(
+        "OK: package boundaries, GPL containment, scratch, ADR index, CI inputs, heading links, locked installs, "
+        "agent tools, hidden characters"
+    )
     return 0
 
 
