@@ -121,7 +121,8 @@ def test_a_native_id_with_a_negative_zero_price_repeats_as_a_duplicate(tmp_path:
     assert _written(_bea(tmp_path, *run)) == 1
 
     assert _written(_bea(tmp_path, *run)) == 0
-    source.write_text(json.dumps({"native": True, "field": "price", "value": "0.01"}))
+    # A cent is how far a price may be rounded (w1/811).
+    source.write_text(json.dumps({"native": True, "field": "price", "value": "0.02"}))
     assert _bea(tmp_path, *run).returncode == 4
 
 

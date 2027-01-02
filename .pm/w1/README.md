@@ -91,7 +91,6 @@ m46–m48 were materialized on 2026-11-14 from `/pm-brainstorm for w1` items 1, 
 
 ## Inbox
 
-- [811](./811.md) — A cost that is the ledger's to the cent, but not to the last digit, makes its row another one: whoever changes the importer as `UPGRADING.md` or a refusal says and reads an old file again has a sale or purchase booked twice with exit 0, and with a `bank_id` and `float` costs a file that 0.6.0 knew as duplicates is held back with exit 4 (A1; routine cli-qa, 2027-01-01; **new since 0.6.0**, before the next release)
 - [812](./812.md) — Two transfers of a part of a lot through a transit account are refused by `bea import` in one file and written in two: a row that waits for an earlier one is tried once only (A1; routine cli-qa, 2027-01-01; **new since 0.6.0**, before the next release)
 - [813](./813.md) — A sale of a part of one of two lots bought on the same day, given with the broker's basis and the day, is refused with the advice to give the day, and no way on is left but 28 digits (A1; routine cli-qa, 2027-01-01; **new since 0.6.0** for sales that it wrote under `FIFO`, before the next release)
 - [814](./814.md) — Shares bought in euros with dollars at the broker's printed rate are refused by `bea import`, with advice about a fee; the words about a rounded rate exist and are not reached, and `UPGRADING.md` has no step (A1; routine cli-qa, 2027-01-01; **new since 0.6.0**, before the next release)

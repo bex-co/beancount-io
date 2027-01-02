@@ -504,8 +504,10 @@ class LedgerHoldings:
     @staticmethod
     def _places(currency: str) -> int:
         """The decimals a statement prints `currency` to."""
-        from bea_engine.csv_mapper import _ZERO_DECIMAL_CURRENCIES, _iso_currencies
+        from bea_engine.csv_mapper import _THREE_DECIMAL_CURRENCIES, _ZERO_DECIMAL_CURRENCIES, _iso_currencies
 
+        if currency in _THREE_DECIMAL_CURRENCIES:
+            return 3
         return 0 if currency in _ZERO_DECIMAL_CURRENCIES else 2 if currency in _iso_currencies() else 8
 
     def _step(self, balance: Any) -> Decimal:

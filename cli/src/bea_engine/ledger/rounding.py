@@ -13,6 +13,38 @@ from typing import Any
 from bea_engine.ledger.lot_specs import _DUST, _exact_quotient, _exponent, _lot_spec, _total_cost_legs, _typed_posting
 
 
+def cent(currency: str) -> Decimal:
+    """What the last digit of a statement's figure is worth: 0.01 USD, 1 JPY, 0.001 KWD, 0.00000001 BTC."""
+    from bea_engine.ledger.held_units import LedgerHoldings
+
+    return Decimal(1).scaleb(-LedgerHoldings._places(currency))
+
+
+def same_to_the_cent(
+    ours: Decimal, theirs: Decimal, currency: str, lots: int = 1, *, printed: Decimal = Decimal(0)
+) -> bool:
+    """Whether two figures for what the units of `lots` lots come to are one figure, each rounded in its own way.
+
+    A statement rounds what each lot costs to its last digit, and Beancount
+    divides the cost of a lot by its units, to 28 digits. So the two are at
+    most a cent apart for each lot (w1/803, w1/811), whatever the units are: a
+    cent for each unit would pass a difference of 100 USD in 10,000 shares.
+    `printed` is what a cost or price printed for each unit may be off besides
+    (`half_digit`).
+    """
+    allowed = lots * cent(currency)
+    # 711.67 / 7 * 7 is not 711.67 to the last of its 28 digits.
+    return abs(ours - theirs) <= allowed + printed + allowed.scaleb(-6)
+
+
+def half_digit(number: Decimal, currency: str) -> Decimal:
+    """How far a cost or price for one unit may be off when it is rounded to the digits it has: 0.00005 for 0.9194.
+
+    One typed without cents, `{120 USD}`, is no rounder than a cent.
+    """
+    return min(Decimal(1).scaleb(_exponent(number)), max(cent(currency), Decimal("0.01"))) / 2
+
+
 def _total_cost_dust(entry: Any, residual: Any, written: Callable[[Any], str | None]) -> list[str]:
     """Why a transaction off only by a total cost's rounding does not balance, and the lots that do (w1/556).
 

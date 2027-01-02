@@ -121,13 +121,20 @@ def test_a_costed_counterparty_import_matches_the_native_lot(tmp_path: Path, par
     (tmp_path / "probe.bean").write_text(OPENS + _trade([f"Assets:Broker 2 HOOL {part}", *BOND_TOTAL]))
     [[booked]] = _rows(tmp_path, "SELECT cost_number WHERE account = 'Assets:Broker'", "probe.bean")
     assert booked == "0.5000000000000000000000000005"
+    # Without a bank's ID the last digit makes another row; with one, the same cost to the cent is the same (w1/811).
+    changed = ["Assets:Broker 2 HOOL {0.50 USD}", *BOND_TOTAL]
+    if bank:
+        changed = ["Assets:Broker 2 HOOL {0.52 USD}", BOND_TOTAL[0], "Assets:Cash -11.04 USD"]
     _restatements(
         tmp_path,
         [f"Assets:Broker 2 HOOL {part}", *BOND_TOTAL],
         [f"Assets:Broker 2 HOOL {{{booked} USD}}", *BOND_TOTAL],
-        ["Assets:Broker 2 HOOL {0.50 USD}", *BOND_TOTAL],
+        changed,
         bank=bank,
     )
+    if bank:
+        again = _import(tmp_path, "cent", ["Assets:Broker 2 HOOL {0.50 USD}", *BOND_TOTAL], "--apply", bank=True)
+        assert _written(again) == 0
 
 
 @pytest.mark.parametrize("part", PARTS)

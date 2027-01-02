@@ -177,6 +177,8 @@ _ZERO_DECIMAL_CURRENCIES = frozenset(
         "XPF",
     }
 )
+# ISO 4217 commodities whose minor unit is a thousandth: a statement prints 711.667 KWD.
+_THREE_DECIMAL_CURRENCIES = frozenset({"BHD", "IQD", "JOD", "KWD", "LYD", "OMR", "TND"})
 _ACCEPTED_AMOUNTS = (
     "Accepted: plain decimals (1000.50), a currency symbol ($, €) or ISO 4217 code (EUR, PLN) "
     "on either side, thousands separators, (parentheses) or trailing-minus negatives; comma "

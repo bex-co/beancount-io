@@ -22,18 +22,19 @@ import shlex
 import sys
 import unicodedata
 from collections import Counter, deque
-from collections.abc import Callable, Collection, Iterable, Mapping, Sequence
+from collections.abc import Callable, Collection, Iterable, Iterator, Mapping, Sequence
 from contextvars import ContextVar
 from dataclasses import dataclass, field, replace
 from decimal import Context, Decimal, InvalidOperation
 from pathlib import Path
 from types import MappingProxyType
-from typing import TYPE_CHECKING, Any, Literal
+from typing import TYPE_CHECKING, Any, Literal, NamedTuple
 
 from bea_engine.ledger import commit, entry_places, error_hints, held_units, proposal, refusals
 from bea_engine.ledger import write as ledger_write
 from bea_engine.ledger.lot_specs import _exponent
 from bea_engine.ledger.prices import quote_refusal, reciprocal_agrees
+from bea_engine.ledger.rounding import cent, half_digit, same_to_the_cent
 from bea_engine.ledger.text import (
     BANK_ID_KEYS,
     IMPORT_ID_KEYS,
@@ -729,6 +730,44 @@ def answer(
     def reserved_for(row: int) -> Callable[[Any], bool]:
         return lambda found: paired(found) == row
 
+    @functools.cache
+    def carriers() -> dict[tuple[str, str, str], list[int]]:
+        """The rows of this import under each ID that a bank or an importer gave."""
+        carried: dict[tuple[str, str, str], list[int]] = {}
+        for index, raw in enumerate(entries):
+            entry = normalize_entry_strings(raw)
+            if isinstance(entry, Transaction) and _source_legs(entry, account):
+                for key in filter(_is_native_identity, _identities(entry, account, keys)):
+                    carried.setdefault(key, []).append(index)
+        return carried
+
+    def but_for_rounding(key: tuple[str, str, str], index: int, entry: Any, found: Any) -> bool:
+        """Whether a ledger entry is row `index` under a bank's ID, with its cost rounded in another way (w1/811).
+
+        Where only the line of the entry states that cost, and its lot took
+        another one, the two must move the same money. Nor is it this row where
+        another row of the ID is nearer to it: two fills of one order have the
+        order's ID.
+        """
+        loaded = next((other for other in dated.get(key, []) if _spot(other) == _spot(found)), found)
+
+        def fit(row: Any, at: int) -> tuple[int, int, Decimal, int] | None:
+            days = abs((row.date - found.date).days)
+            if _legs_agree(_legs(row, account), _legs(found, account), booked=True):
+                return days, 0, Decimal(0), at
+            near = _near(row, found, account)
+            if near is not None and (
+                _costs_as_booked(row, loaded, account) or _pays_the_same(row, found, account, roots[:2])
+            ):
+                return days, 1, near.by, at
+            return (days, 2, Decimal(0), at) if _as_0_6_0_read_it(row, found, account) else None
+
+        if not _completed(found, account) or (ours := fit(entry, index)) is None:
+            return False
+        others = [at for at in carriers().get(key, ()) if again.get(at, at) != again.get(index, index)]
+        fits = (fit(normalize_entry_strings(entries[at]), at) for at in others)
+        return all(theirs is None or ours < theirs for theirs in fits)
+
     def look_up(index: int, entry: Any, fingerprint: tuple[Any, ...]) -> _Lookup:
         """Row `index`'s ids, stamped on `entry`, and the entries that hold them: the ledger's, then accepted rows'."""
         legacy_ids: list[str] = []
@@ -750,8 +789,9 @@ def answer(
         )
 
         def same_row(key: tuple[str, str, str], found: Any) -> bool:
-            return _same_row(
-                key, found, account, claim_print, lookup_only=key in lookup_only, booked=id(found) not in batch_rows
+            booked = id(found) not in batch_rows
+            return _same_row(key, found, account, claim_print, lookup_only=key in lookup_only, booked=booked) or (
+                booked and _is_native_identity(key) and but_for_rounding(key, index, entry, found)
             )
 
         # An older generated id is lookup-only *and* content-checked: that
@@ -889,6 +929,14 @@ def answer(
         return settled, named, open_rows
 
     settled_at, settled_ids, open_by_id = answered_rows()
+    near_twins = _near_twins(
+        fingerprints,
+        {index: (entry, fingerprint) for index, (entry, fingerprint, *_) in open_by_id.items()},
+        account,
+        owners,
+        settled_at,
+        roots[:2],
+    )
 
     def unanswered_rows() -> dict[int, _OpenRow]:
         """The rows the ledger does not settle by an ID of theirs, and the entries each may be.
@@ -905,6 +953,7 @@ def answer(
                 bought = entry._replace(date=purchased)
                 resembled += _twins(fingerprints, bought, account, fingerprint, owners, index)
             resembled += _twins(purchases, entry, account, fingerprint, owners, index)
+            resembled += [near_twins[index]] if index in near_twins else []
             if marks.get(index) is not None:
                 resembled.append(marks[index])
             # An entry another row settles is that row, so it is no evidence about this one.
@@ -960,7 +1009,8 @@ def answer(
             twin = next((found for found in twins if _spot(found) == _spot(held.entry)), None)
             if twin is not None:
                 return twin, _twin_reason(entry, twin, None, keys=keys)
-            return held.entry, held.reason(entry, account)
+            parts = _what_parts(entry, held.entry, account) if held.rounded else None
+            return held.entry, held.reason(entry, account) + _sentence(parts)
         if index in old_rows.held and (index in old_rows.early or counted(entry) is None):
             return old_rows.held[index].found, old_rows.reason(index)
 
@@ -1002,6 +1052,9 @@ def answer(
             if index in identified and id(twin) in batch_rows:
                 asked_about.add(id(twin))
             return twin, _twin_reason(entry, twin, batch_rows.get(id(twin)), keys=keys)
+        if (near := near_twins.get(index)) is not None and not taken(near):
+            parts = _what_parts(entry, near, account)
+            return near, _twin_reason(entry, near, None, keys=keys, parts=parts)
         counterpart = _transfer_counterpart(counterparts, entry, account, fingerprint, paired, index)
         if counterpart is not None:
             return counterpart, (
@@ -1121,6 +1174,7 @@ def answer(
                     else:
                         ledger_conflicts = True
                         reason = "Stable ID matches an entry with different transaction data."
+                        reason += _sentence(_what_parts(entry, match, account))
                 elif kind == "file":
                     status, reason = "duplicate", "Previously imported source row matches."
                 else:
@@ -2276,10 +2330,6 @@ _HELD_LOT = re.compile(r"([\d.]+) (\S+) \{([\d.]+) ([^\s,}]+), (\d{4}-\d\d-\d\d)
 _ENTRIES_NAMED = 3
 
 
-def _cent(currency: str) -> Decimal:
-    return Decimal(1).scaleb(-held_units.LedgerHoldings._places(currency))
-
-
 def _cost_numbers(cost: Any) -> tuple[Decimal, Decimal]:
     """What a cost states for each unit, and for all of them; 0 where it states none."""
     each, total = getattr(cost, "number_per", getattr(cost, "number", None)), getattr(cost, "number_total", None)
@@ -2287,7 +2337,7 @@ def _cost_numbers(cost: Any) -> tuple[Decimal, Decimal]:
 
 
 def _money(number: Decimal, currency: str) -> str:
-    return f"{number.quantize(_cent(currency)):f} {currency}"
+    return f"{number.quantize(cent(currency)):f} {currency}"
 
 
 @dataclass(frozen=True)
@@ -2319,7 +2369,7 @@ def _purchases(existing: Sequence[Any]) -> list[_Purchase]:
                 continue
             paid, total = posting.units.number * posting.cost.number, cost.number_total
             if isinstance(total, Decimal):
-                if paid - total > _cent(posting.cost.currency):
+                if paid - total > cent(posting.cost.currency):
                     found.append(_Purchase(entry, posting, paid, total))
             elif len(entry.postings) == 2:
                 found.append(_Purchase(entry, posting, paid, None))
@@ -2395,10 +2445,9 @@ def _paid_hint(
     if not bought:
         return (given, "Give what else was paid, such as a fee, a posting of its own.") if off < 0 else None
     given += f", and the other postings pay {_money(cost - off, currency)}"
-    cent = _cent(currency)
     # A price for each, rounded to its last digit, is off by half of that for every share.
-    digits = [(posting, min(Decimal(1).scaleb(_exponent(each)), cent)) for posting, each, _ in bought if each]
-    if abs(off) <= cent + sum(posting.units.number * digit / 2 for posting, digit in digits):
+    digits = [posting.units.number * half_digit(each, currency) for posting, each, _ in bought if each]
+    if same_to_the_cent(off, Decimal(0), currency, printed=sum(digits, Decimal(0))):
         return given, "If your broker shows that as the cost basis, give it as the total cost."
     rest = "the rest, such as a fee," if off < 0 else "the difference"
     earlier, last = "", ""
@@ -2453,7 +2502,7 @@ def _lot_hint(posting: Any, held: str, purchases: Callable[[], list[_Purchase]])
             part = min(left, lot[2])
             left, come_to = left - part, come_to + part * prices[lot]
             if not left:
-                return count if abs(come_to - cost) <= count * _cent(currency) else 0
+                return count if same_to_the_cent(come_to, cost, currency, count) else 0
         return 0
 
     unmatched = f"{given}, which is the cost of no lot and not of the lots that the account's booking method takes"
@@ -3276,6 +3325,318 @@ def _supplies(leg: _Leg, wanted: _Leg, units_only: bool) -> bool:
     )
 
 
+class _Each(NamedTuple):
+    """A cost or price for one unit: None where it is left open, and how far its printed digits may put it off."""
+
+    number: Decimal | None
+    currency: str | None
+    off: Decimal = Decimal(0)
+
+
+@dataclass(frozen=True)
+class _Moved:
+    """Units that a row or an entry moves in one direction, with what one of them costs and is priced at."""
+
+    units: Decimal
+    #: The direction, the commodity and the child account: legs that differ in these are never one.
+    kind: tuple[bool, str, str]
+    #: The lots they are of; empty for units held at no cost.
+    lots: tuple[_Lot, ...]
+    cost: _Each | None
+    price: _Each | None
+
+
+def _moved(posting: Any, account: str) -> _Moved:
+    units, price = posting.units, posting.price
+    stated, lot = _lot_stated(posting), _lot(posting)
+
+    def each(number: Decimal | None, currency: str | None, *, printed: bool = True) -> _Each:
+        return _Each(number, currency, half_digit(number, currency or "") if printed and number else Decimal(0))
+
+    return _Moved(
+        abs(units.number),
+        (units.number > 0, units.currency, "" if posting.account == account else posting.account),
+        () if lot is None else (lot,),
+        # A cost that is given for all units together is rounded to the cent alone.
+        None if stated is None or lot is None else each(lot[0], lot[1], printed=stated[1] is None),
+        each(price.number, price.currency)
+        if price is not None and isinstance(price.number, Decimal) and isinstance(price.currency, str)
+        else None,
+    )
+
+
+def _as_one(legs: Sequence[_Moved]) -> _Moved:
+    """Legs of one kind and price together, at what their units cost on average: a sale over several lots."""
+    if len(legs) == 1:
+        return legs[0]
+    units = sum((leg.units for leg in legs), Decimal(0))
+    costs = [(leg.units, leg.cost) for leg in legs if leg.cost is not None]
+    average = None
+    if costs:
+        numbers = [count * cost.number for count, cost in costs if cost.number is not None]
+        number = sum(numbers, Decimal(0)) / units if len(numbers) == len(legs) else None
+        average = _Each(number, costs[0][1].currency, max(cost.off for _, cost in costs))
+    return replace(legs[0], units=units, lots=tuple(lot for leg in legs for lot in leg.lots), cost=average)
+
+
+def _row_moves(row: Any, account: str) -> list[_Moved]:
+    """What an importer's row moves at a cost or price; nothing where it states neither, or has a leg of no units."""
+    legs = [_moved(posting, account) for posting in _source_postings(row, account)]
+    return [] if _states_no_value(_legs(row, account)) or any(not leg.units for leg in legs) else legs
+
+
+class _Readings(NamedTuple):
+    """What the source postings of a ledger entry move, each time as a list of legs."""
+
+    booked: list[_Moved]
+    #: The lots that one line takes together, since an importer gives one cost for them.
+    by_line: list[_Moved]
+    #: The same at the cost that the line states, which can be another one: 0.6.0 put a fee into the lot.
+    stated: list[_Moved]
+    #: With nothing of the lot but what the line states.
+    typed: list[_Moved]
+
+
+def _entry_readings(entry: Any, account: str) -> _Readings:
+    from bea_engine.ledger.reader import _written_posting
+
+    postings = _source_postings(entry, account)
+    booked = []
+    lines: dict[Any, list[int]] = {}
+    for at, posting in enumerate(postings):
+        leg = _moved(posting, account)
+        # Booking computed this cost, so its digits are not those that somebody typed.
+        booked.append(leg if leg.cost is None else replace(leg, cost=leg.cost._replace(off=Decimal(0))))
+        line = (posting.meta or {}).get("lineno")
+        lines.setdefault((leg.kind, leg.price, line, at if line is None else 0), []).append(at)
+    by_line, stated, typed = [], [], []
+    for places in lines.values():
+        one = _as_one([booked[at] for at in places])
+        by_line.append(one)
+        first = postings[places[0]]
+        written = _written_posting(first) if first.cost is not None else None
+        if written is not None and written.cost is not None:
+            units = first.units._replace(number=one.units if one.kind[0] else -one.units)
+            line = _moved(written._replace(units=units), account)
+            typed.append(replace(line, price=one.price))
+            stated.append(replace(one, cost=line.cost))
+        else:
+            typed.append(one)
+            stated.append(one)
+    return _Readings(booked, by_line, stated, typed)
+
+
+def _but_for_rounding(ours: _Moved, theirs: _Moved, *, loosely: bool) -> bool:
+    """Whether the units that two legs share come to the same cost and price, each rounded in its own way.
+
+    What either side leaves open agrees with anything, as in `_lots_agree`.
+    But a cost that the line of an entry leaves open says nothing of the lot
+    that its sale took, so it agrees only `loosely`, as does a cost or price
+    that is off by more than cents for the digits it is printed to.
+    """
+    units, lots = min(ours.units, theirs.units), max(len(ours.lots), len(theirs.lots), 1)
+
+    def same(one: _Each | None, other: _Each | None) -> bool:
+        if one is None or other is None:
+            return one is other
+        if one.currency and other.currency and one.currency != other.currency:
+            return False
+        if one.number is None or other.number is None:
+            return loosely or one.number is None
+        off = units * (one.off + other.off) if loosely else Decimal(0)
+        currency = one.currency or other.currency or ""
+        return same_to_the_cent(units * one.number, units * other.number, currency, lots, printed=off)
+
+    return (
+        ours.kind == theirs.kind
+        and same(ours.cost, theirs.cost)
+        and same(ours.price, theirs.price)
+        and all(_lots_agree((None, *mine[1:]), (None, *lot[1:])) for mine in ours.lots for lot in theirs.lots)
+    )
+
+
+def _parted_by_rounding(ours: Sequence[_Moved], theirs: Sequence[_Moved], *, loosely: bool) -> bool:
+    """Whether the legs of a row and of an entry are the same trade but for how costs and prices are rounded.
+
+    Legs pair off as in `_legs_agree`. Where one leg stands for several, as a
+    sale over two lots at one total does, what they come to together counts.
+    """
+    for kind in {leg.kind for leg in (*ours, *theirs)}:
+        mine, other = ([leg for leg in legs if leg.kind == kind] for legs in (ours, theirs))
+        demand, supply = [leg.units for leg in mine], [leg.units for leg in other]
+        if sum(demand, Decimal(0)) != sum(supply, Decimal(0)):
+            return False
+        links = [
+            [at for at, leg in enumerate(other) if _but_for_rounding(wanted, leg, loosely=loosely)] for wanted in mine
+        ]
+        if _transported(demand, supply, links):
+            continue
+        if not loosely and len(mine) > 1 and len(other) > 1:
+            return False
+        if any(len({leg.price for leg in legs}) > 1 for legs in (mine, other)):
+            return False
+        if not _but_for_rounding(_as_one(mine), _as_one(other), loosely=loosely):
+            return False
+    return True
+
+
+class _Near(NamedTuple):
+    """How a row is the trade of an entry but for rounding; the less, the nearer."""
+
+    #: Whether more than a cent for each lot parts them, or the line of the entry leaves the cost open.
+    loosely: bool
+    by: Decimal
+
+
+def _near(row: Any, entry: Any, account: str) -> _Near | None:
+    """Whether a row is the trade of a ledger entry, with its cost or price typed, computed or rounded in another way.
+
+    A broker gives 711.67 USD as the cost of 7 shares, and the lot they are
+    of has 101.666… USD for each. An importer that gives the lot's day now, or
+    the total in place of the price, or its numbers as Decimals, gave its rows
+    another ID, and each was booked again (w1/811). So the two are the same
+    where each leg comes to the same cost and price to the cent for each lot
+    (`same_to_the_cent`), by the lots that the entry booked or by what its
+    lines state.
+    """
+    moves = _row_moves(row, account)
+    return _nearness(moves, _entry_readings(entry, account)) if moves else None
+
+
+def _costs_as_booked(row: Any, entry: Any, account: str) -> bool:
+    """Whether the cost of a row is what booking took for an entry, and not only what a line of the entry states."""
+    moves, readings = _row_moves(row, account), _entry_readings(entry, account)
+    return any(_parted_by_rounding(moves, legs, loosely=False) for legs in readings[:2])
+
+
+def _nearness(
+    ours: Sequence[_Moved], theirs: _Readings, *, loosely: Callable[[], bool] = lambda: False
+) -> _Near | None:
+    """How near the legs of a row are to those of an entry, in any of its readings, or None.
+
+    Where `loosely` allows it, a looser match counts too: a cost or price that
+    is rounded to the digits it is printed to, such as a rate of 0.9194, one
+    that the entry's line leaves open, a lot of another day than the line
+    asks for, and other lots that cost the same together.
+    """
+    from decimal import localcontext
+
+    with localcontext() as wide:
+        wide.prec = 100
+        loose = not any(_parted_by_rounding(ours, legs, loosely=False) for legs in theirs[:3])
+        if loose and not (loosely() and any(_parted_by_rounding(ours, legs, loosely=True) for legs in theirs)):
+            return None
+        # Without the last of the 28 digits that Beancount divides to.
+        apart = (
+            sum((abs(one - other) for _, one, other, _ in _worths(ours, legs)), Decimal(0)).quantize(Decimal("1e-12"))
+            for legs in (theirs.booked, theirs.stated)
+        )
+        return _Near(loose, min(apart))
+
+
+def _pays_the_same(row: Any, entry: Any, account: str, balance_roots: Collection[str]) -> bool:
+    """Whether an entry moves each amount of money that a row moves on the balance sheet beside its source account.
+
+    Two fills of a day can be 100 shares at 10.00 and at 10.004 USD. Only what
+    was paid tells them from one fill whose price is printed in two ways.
+    """
+    source = {leg.account for leg in _source_legs(row, account)}
+
+    def paid(of: Any) -> Counter[tuple[Decimal, str]]:
+        return Counter(
+            (leg.units.number, leg.units.currency)
+            for leg in of.postings
+            if _has_explicit_units(leg)
+            and leg.cost is None
+            and leg.account not in source
+            and leg.account.split(":", 1)[0] in balance_roots
+        )
+
+    return not paid(row) - paid(entry)
+
+
+def _worths(ours: Sequence[_Moved], theirs: Sequence[_Moved]) -> Iterator[tuple[str, Decimal, Decimal, str]]:
+    """What the legs of each kind cost, and come to at their prices, for a row and an entry that both state it."""
+
+    def total(legs: Sequence[_Moved], figures: Sequence[_Each | None]) -> tuple[Decimal, str] | None:
+        """Nothing where a leg leaves it open, or where two are in different currencies."""
+        stated = [each for each in figures if each is not None and each.number is not None]
+        currencies = {each.currency for each in stated}
+        if not stated or len(stated) != len(legs) or len(currencies) != 1:
+            return None
+        come_to = sum((leg.units * (each.number or 0) for leg, each in zip(legs, stated, strict=True)), Decimal(0))
+        return come_to, currencies.pop() or ""
+
+    for kind in dict.fromkeys(leg.kind for leg in ours):
+        mine, other = ([leg for leg in legs if leg.kind == kind] for legs in (ours, theirs))
+        for figure, one, two in (
+            ("cost", total(mine, [leg.cost for leg in mine]), total(other, [leg.cost for leg in other])),
+            ("price", total(mine, [leg.price for leg in mine]), total(other, [leg.price for leg in other])),
+        ):
+            if one is not None and two is not None and one[1] == two[1]:
+                yield figure, one[0], two[0], one[1]
+
+
+def _what_parts(row: Any, entry: Any, account: str) -> str | None:
+    """`the cost is 711.67 USD in this row and 711.667 USD in the entry`; None where no cost or price differs.
+
+    Only for a row and an entry that move the same units.
+    """
+    from decimal import localcontext
+
+    ours, theirs = ([_moved(posting, account) for posting in _source_postings(of, account)] for of in (row, entry))
+    if _blind_key(_legs(row, account)) != _blind_key(_legs(entry, account)):
+        return None
+    said = []
+    with localcontext() as wide:
+        wide.prec = 100
+        for figure, one, other, currency in _worths(ours, theirs):
+            last = cent(currency)
+            # As many digits as it takes to tell the two apart. What is the same in ten more is not told.
+            steps = (last.scaleb(-digits) for digits in range(10))
+            shown = ([number.quantize(step) for number in (one, other)] for step in steps)
+            if (apart := next((pair for pair in shown if pair[0] != pair[1]), None)) is not None:
+                here, there = (_to_the_cent_at_least(number, currency) for number in apart)
+                what = "the cost is" if figure == "cost" else "the price comes to"
+                said.append(f"{what} {here} in this row and {there} in the entry")
+    return ", and ".join(said) or None
+
+
+def _to_the_cent_at_least(number: Decimal, currency: str) -> str:
+    """`711.667 USD`, and `711.60 USD` for 711.6000."""
+    return f"{number.quantize(min(cent(currency), Decimal(1).scaleb(_exponent(number.normalize())))):f} {currency}"
+
+
+def _gives_no_decimal(entry: Any) -> bool:
+    """Whether an importer gave a cost of a row as an `int`, a `float` or text."""
+    return any(
+        isinstance(getattr(posting.cost, name), _ReadNumber)
+        for posting in entry.postings
+        for name in getattr(posting.cost, "_fields", ())
+    )
+
+
+def _as_0_6_0_read_it(row: Any, entry: Any, account: str) -> bool:
+    """Whether bea 0.6.0 and earlier knew a row for the entry that they had written of it, whatever its cost.
+
+    They passed over a cost that is no Decimal, and wrote `{USD}`. Read now,
+    such a number can differ from the lot that the sale took, and one row that
+    they had imported held back the whole of a monthly export (w1/811).
+    """
+    from bea_engine.ledger.reader import _written_posting
+
+    if not _gives_no_decimal(row):
+        return False
+    lines = [_written_posting(leg) for leg in _source_legs(entry, account) if leg.cost is not None]
+    return all(
+        line is not None
+        and line.cost is not None
+        and not isinstance(line.cost.number_per, Decimal)
+        and not isinstance(line.cost.number_total, Decimal)
+        for line in lines
+    ) and _legs_agree(_legs(_with_given_costs(row), account), _legs(entry, account), booked=True)
+
+
 def _transported(demand: list[Decimal], supply: list[Decimal], links: list[list[int]]) -> bool:
     """Whether every demand can be met in full from the supplies it links to, using each supply up exactly.
 
@@ -3637,8 +3998,19 @@ def _timed_duplicate(
     return (same, stored(same), True) if same is not None else (match, stored(match), False)
 
 
+def _sentence(said: str | None) -> str:
+    """A clause as a sentence that follows another one; nothing for None."""
+    return f" {said[0].upper()}{said[1:]}." if said else ""
+
+
 def _twin_reason(
-    entry: Any, twin: Any, earlier: int | None, *, keys: list[str], purchase_day: Literal["row", "entry"] | None = None
+    entry: Any,
+    twin: Any,
+    earlier: int | None,
+    *,
+    keys: list[str],
+    purchase_day: Literal["row", "entry"] | None = None,
+    parts: str | None = None,
 ) -> str:
     """Why a row may repeat `twin`, naming only the bank IDs that exist.
 
@@ -3648,6 +4020,7 @@ def _twin_reason(
     on either side (w5/832). `purchase_day` says the two met on an OFX
     purchase date rather than the dates they are booked on: the row's own
     (w1/545) or the ledger entry's (w1/548), so both dates are named.
+    `parts` says in which cost or price the two differ (`_what_parts`).
     """
     ours, theirs = _carries_bank_id(entry.meta or {}, keys), _carries_bank_id(twin.meta or {}, keys)
     if shared := _issued_ids(entry, keys).keys() & _issued_ids(twin, keys).keys():
@@ -3672,15 +4045,16 @@ def _twin_reason(
     # payee-less entry on their narrations, and a narration-only row meets
     # an entry on its payee, so the row alone cannot name them (w5/824).
     payee, narration = _match_text(entry.payee), _match_text(entry.narration)
+    amount, but = ("units", f", but {parts}") if parts else ("source amount", "")
     if payee and payee == _match_text(twin.payee):
-        return f"Date, payee and source amount match{where}; {ids}."
+        return f"Date, payee and {amount} match{where}{but}; {ids}."
     if narration == _match_text(twin.narration):
-        return f"Date, narration and source amount match{where}; {ids}."
+        return f"Date, narration and {amount} match{where}{but}; {ids}."
     other = where.lstrip() or "the ledger entry"
     if not _match_text(twin.payee) and not _match_text(twin.narration):
-        return f"Date and source amount match {other}, which has no payee or narration; {ids}."
+        return f"Date and {amount} match {other}, which has no payee or narration{but}; {ids}."
     field, its = ("payee", "narration") if payee and payee == _match_text(twin.narration) else ("narration", "payee")
-    return f"Date and source amount match {other}, and this row's {field} is its {its}; {ids}."
+    return f"Date and {amount} match {other}, and this row's {field} is its {its}{but}; {ids}."
 
 
 def _carries_bank_id(meta: dict[str, Any], keys: list[str]) -> bool:
@@ -3721,14 +4095,21 @@ _REUSED_REFERENCE_DAYS = 7
 def _nearest(entries: list[Any], entry: Any, account: str, fingerprint: tuple[Any, ...], batch: Collection[int]) -> Any:
     """Of the entries under one bank id, the one with this row's source amounts dated nearest it.
 
-    `batch` holds the `id()` of those that are earlier rows of this import.
+    `batch` holds the `id()` of those that are earlier rows of this import. On
+    one date an entry that agrees as written comes before one that does but
+    for rounding (w1/811).
     """
+    written = {
+        id(found)
+        for found in entries
+        if _legs_agree(fingerprint[3], _fingerprint(found, account)[3], booked=id(found) not in batch)
+    }
     agreeing = [
         found
         for found in entries
-        if _legs_agree(fingerprint[3], _fingerprint(found, account)[3], booked=id(found) not in batch)
+        if id(found) in written or (id(found) not in batch and _near(entry, found, account) is not None)
     ]
-    return min(agreeing or entries, key=lambda found: abs((entry.date - found.date).days))
+    return min(agreeing or entries, key=lambda found: (abs((entry.date - found.date).days), id(found) not in written))
 
 
 def _issued_elsewhere(entry: Any, account: str, balance_roots: tuple[str, ...]) -> bool:
@@ -3815,7 +4196,7 @@ def _transfer_side(
             if (
                 (owns is None or owns(found))
                 and abs((found.date - entry.date).days) <= _TRANSFER_DAYS
-                and _transfer_legs_agree(fingerprint[3], _fingerprint(found, account)[3])
+                and _is_other_side(entry, fingerprint[3], found, _fingerprint(found, account)[3], account)
             ):
                 return key, found
     return None
@@ -3853,6 +4234,13 @@ def _transfer_legs_agree(ours: Sequence[_Leg], theirs: Sequence[_Leg]) -> bool:
     return _states_no_value(ours) or _legs_agree(ours, theirs)
 
 
+def _is_other_side(row: Any, ours: Sequence[_Leg], found: Any, theirs: Sequence[_Leg], account: str) -> bool:
+    """Whether a booked transfer moves what a row does, or shares whose cost the row rounds in another way (w1/811)."""
+    if _blind_key(ours) != _blind_key(theirs):
+        return False
+    return _transfer_legs_agree(ours, theirs) or _near(row, found, account) is not None
+
+
 def _transfer_counterpart(
     counterparts: dict[tuple[str, ...], list[Any]],
     entry: Any,
@@ -3875,7 +4263,7 @@ def _transfer_counterpart(
         found
         for found in reversed(counterparts.get(_blind_key(fingerprint[3]), []))
         if abs((found.date - entry.date).days) <= _COUNTERPART_DAYS
-        and _transfer_legs_agree(fingerprint[3], _fingerprint(found, account)[3])
+        and _is_other_side(entry, fingerprint[3], found, _fingerprint(found, account)[3], account)
     ]
     near.sort(key=lambda found: abs((found.date - entry.date).days))
     return next((found for found in near if paired(found) == index), None)
@@ -3950,7 +4338,7 @@ def _assign_counterparts(
                 if (
                     days <= _TRANSFER_DAYS
                     and _spot(found) not in settled
-                    and _transfer_legs_agree(row.fingerprint[3], _fingerprint(found, account)[3])
+                    and _is_other_side(row.entry, row.fingerprint[3], found, _fingerprint(found, account)[3], account)
                 ):
                     shared.append((posts_elsewhere(row, found), rank(index, found), days, index, found))
     for _elsewhere, _rank, _days, index, found in sorted(shared, key=lambda item: item[:4]):
@@ -3966,7 +4354,7 @@ def _assign_counterparts(
             days = abs((found.date - row.entry.date).days)
             if index in taken or days > _COUNTERPART_DAYS:
                 continue
-            if _transfer_legs_agree(row.fingerprint[3], legs[3]):
+            if _is_other_side(row.entry, row.fingerprint[3], found, legs[3], account):
                 candidates.append((rank(index, found), posts_elsewhere(row, found), days, index, order, found))
     for _rank, _elsewhere, _days, index, _order, found in sorted(candidates, key=lambda item: item[:5]):
         if index not in taken and _spot(found) not in assigned:
@@ -5667,12 +6055,14 @@ def _claim_payee_column_ids(
 class _HeldByHash:
     """An entry on the source account that was first imported to `first`, from a row equal to one of this file.
 
-    `banked` says that the row of this file has a bank's ID.
+    `banked` says that the row of this file has a bank's ID, and `rounded`
+    that its cost is the entry's but for rounding (w1/811).
     """
 
     entry: Any
     first: str
     banked: bool
+    rounded: bool
 
     def reason(self, row: Any, account: str) -> str:
         """Why `row` may be this entry, for a person to decide."""
@@ -5817,14 +6207,15 @@ def _claim_by_hash(
             edited = 2
         elif by_older_id:
             edited = int(not any(_same_texts((payee, row.narration), texts) for payee in (row.payee, "")))
-        fit = (answered, older, times, other_payee, edited, number, index, occurrence)
+        rounded = rank[0] and not _legs_agree(row.legs, _legs(found, account), booked=True)
+        fit = (answered, rounded, older, times, other_payee, edited, number, index, occurrence)
         ranked.append((fit, index, found, name))
-    for (answered, *_), index, found, name in sorted(ranked, key=lambda offer: offer[0]):
+    for (answered, rounded, *_), index, found, name in sorted(ranked, key=lambda offer: offer[0]):
         # A row at the time of its entry can have taken that one, and left it the entry that is at its own (w1/754).
         if answered and not elsewhen[index] <= {_spot(held.entry) for held in given.values()}:
             continue
         if index not in given and _spot(found) not in named:
-            given[index] = _HeldByHash(found, name, index in banked)
+            given[index] = _HeldByHash(found, name, index in banked, rounded)
             named.add(_spot(found))
             owners.setdefault(_spot(found), passed.get(_spot(found), index))
     return given
@@ -5872,7 +6263,9 @@ def _offered_by_hash(
                         if index in settled or (on := stands_on(index, found, digest, name)) is None:
                             continue
                         if older and not _legs_agree(row.legs, _legs(found, on), booked=True):
-                            continue
+                            # An older ID with a cost in it proves the row, though the lot has another last digit.
+                            if on != account or _near(entries[index], found, account) is None:
+                                continue
                         clocks = _clock(entries[index]), _clock(found)
                         times = 0 if clocks[0] == clocks[1] or _same_clock(*clocks) else 1 if None in clocks else 2
                         other_payee = older and _match_text(found.payee) != row.payee
@@ -6389,6 +6782,130 @@ def _purchase_day(entry: Any) -> datetime.date | None:
     return day if type(day) is datetime.date and day != entry.date else None
 
 
+def _entries_like(
+    fingerprints: dict[tuple[Any, ...], list[Any]],
+    entry: Any,
+    account: str,
+    fingerprint: tuple[Any, ...],
+    owners: dict[_Spot, int],
+    index: int,
+) -> list[Any]:
+    """The ledger's entries of the row's day, text and source amounts, whatever they cost, the latest first."""
+    by_narration = [
+        found
+        for found in fingerprints.get(_narration_key(entry, account), [])
+        if owners.get(_spot(found), index) == index and (not fingerprint[1] or not _match_text(found.payee))
+    ]
+    blank = [
+        found for found in fingerprints.get(_blank_key(entry, account), []) if owners.get(_spot(found), index) == index
+    ]
+    by_payee = fingerprints.get(_candidate_key(entry, account), [])
+    return [*reversed(by_payee), *reversed(by_narration), *reversed(blank)]
+
+
+def _near_twins(
+    fingerprints: dict[tuple[Any, ...], list[Any]],
+    rows: Mapping[int, tuple[Any, tuple[Any, ...]]],
+    account: str,
+    owners: dict[_Spot, int],
+    settled: Collection[_Spot],
+    balance_roots: Collection[str],
+) -> dict[int, Any]:
+    """The entry that each row may be with its cost or price rounded in another way, for rows that none agrees with.
+
+    `rows` are those that no ID settles, each with its fingerprint. An entry
+    answers one row: the one that its ID names, then one that agrees with it
+    as written, then the nearest. So the second fill of an order, at a cent
+    more for its 100 shares, is new beside the first one, and of three sales
+    of a day two can be in the ledger (w1/811).
+    """
+    offers: dict[int, list[tuple[_Near, _Spot]]] = {}
+    entries: dict[_Spot, Any] = {}
+    as_written = _Near(False, Decimal(0))
+    agreeing: set[int] = set()
+    # Rows and entries that are equal in all that is compared here have one number, so that of a thousand equal
+    # trades in a day one pair is judged, and not each of a million.
+    kinds: dict[Any, int] = {}
+    read: dict[_Spot, tuple[int, Sequence[_Leg], _Readings]] = {}
+    judged: dict[tuple[int, int], tuple[bool, _Near | None]] = {}
+
+    def kind(of: Any, *facts: Any) -> int:
+        money = tuple((leg.account, leg.units) for leg in of.postings if _has_explicit_units(leg) and leg.cost is None)
+        return kinds.setdefault((money, *facts), len(kinds))
+
+    for index, (row, fingerprint) in rows.items():
+        if _states_no_value(fingerprint[3]) or not (moves := _row_moves(row, account)):
+            continue
+        ours = kind(row, fingerprint[3], *moves)
+        for found in _entries_like(fingerprints, row, account, fingerprint, owners, index):
+            if (spot := _spot(found)) in settled:
+                continue
+            if spot not in read:
+                legs, readings = _fingerprint(found, account)[3], _entry_readings(found, account)
+                read[spot] = kind(found, legs, *map(tuple, readings)), legs, readings
+            theirs, legs, readings = read[spot]
+            if (ours, theirs) not in judged:
+                agrees = _legs_agree(fingerprint[3], legs, booked=True)
+                same_money = functools.partial(_pays_the_same, row, found, account, balance_roots)
+                judged[ours, theirs] = (
+                    agrees,
+                    (as_written if agrees else _nearness(moves, readings, loosely=same_money)),
+                )
+            agrees, near = judged[ours, theirs]
+            if agrees:
+                agreeing.add(index)
+            if near is not None:
+                offers.setdefault(index, []).append((near, spot))
+                entries[spot] = found
+    if not offers.keys() - agreeing:
+        return {}
+    spots: dict[int, list[_Spot]] = {}
+    for index, (row, fingerprint) in rows.items():
+        if index not in offers:
+            twins = _twins(fingerprints, row, account, fingerprint, owners, index)
+            spots[index] = [spot for spot in map(_spot, twins) if spot not in settled]
+    for index in sorted(offers, key=lambda index: (min(offers[index])[0], index)):
+        # A row that agrees with an entry as written is not moved to one that is only near to it.
+        nearest = sorted((near, at, spot) for at, (near, spot) in enumerate(offers[index]))
+        spots[index] = [spot for near, _, spot in nearest if index not in agreeing or near == as_written]
+    given = _paired_off(spots)
+    return {index: entries[spot] for index, spot in given.items() if index not in agreeing}
+
+
+def _paired_off(offers: Mapping[int, Sequence[_Spot]]) -> dict[int, _Spot]:
+    """An entry for as many of the rows as can have one, and none of them for two rows.
+
+    In the order of the rows each has the first one of its entries that is
+    free. Where none is, a row before it that can have another one leaves it its own.
+    """
+    given: dict[int, _Spot] = {}
+    holder: dict[_Spot, int] = {}
+    settled: set[_Spot] = set()
+    for start in offers:
+        came: dict[_Spot, int] = {}
+        waiting = deque([start])
+        free: _Spot | None = None
+        while waiting and free is None:
+            index = waiting.popleft()
+            for spot in offers[index]:
+                if spot in came or spot in settled:
+                    continue
+                came[spot] = index
+                if spot not in holder:
+                    free = spot
+                    break
+                waiting.append(holder[spot])
+        if free is None:
+            # None of the rows that hold these can have another one, nor could they later.
+            settled.update(came)
+        while free is not None:
+            index = came[free]
+            before = given.get(index)
+            given[index], holder[free] = free, index
+            free = before
+    return given
+
+
 def _twins(
     fingerprints: dict[tuple[Any, ...], list[Any]],
     entry: Any,
@@ -6413,20 +6930,12 @@ def _twins(
     that has one too is another transaction: equal sales of one day were asked
     about, and `skip` lost all but the first (w1/758).
     """
-    by_narration = [
-        found
-        for found in fingerprints.get(_narration_key(entry, account), [])
-        if owners.get(_spot(found), index) == index and (not fingerprint[1] or not _match_text(found.payee))
-    ]
-    blank = [
-        found for found in fingerprints.get(_blank_key(entry, account), []) if owners.get(_spot(found), index) == index
-    ]
     key = _candidate_key(entry, account)
     kinds = ("listed",) if identified else ("distinct", "listed")
     listed = [found for kind in kinds for found in reversed(fingerprints.get((kind, *key), []))]
     agreeing = [found for found in listed if _legs_agree(fingerprint[3], _fingerprint(found, account)[3])]
     valued: list[Any] = []
-    for found in [*reversed(fingerprints.get(key, [])), *reversed(by_narration), *reversed(blank)]:
+    for found in _entries_like(fingerprints, entry, account, fingerprint, owners, index):
         legs = _fingerprint(found, account)[3]
         if _legs_agree(fingerprint[3], legs):
             agreeing.append(found)

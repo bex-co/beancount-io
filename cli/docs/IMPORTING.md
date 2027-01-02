@@ -1365,7 +1365,8 @@ skills deduplicate against each other: the ledger itself is the dedup database.
   state none: `-1000.00 USD` is the row of the entry you typed as
   `-1000.00 USD @@ 920.00 EUR`, with an ID or without one (a possible
   duplicate, below). A row that does state one, from a Python importer, is
-  compared with it. An ID repeated within one export with different data is a
+  compared with it ([to the cent](#shares-and-rates-in-duplicate-decisions)).
+  An ID repeated within one export with different data is a
   conflict too; it names the ID and the earlier row of the import, and the fix
   is in the source file rather than the ledger: in an OFX file, one of the
   `<STMTTRN>` rows sharing the `FITID` the refusal names. An ID repeated within one export with the
@@ -1676,6 +1677,37 @@ keeps its `import-id` and bank ID, so the same export imported again is still
 skipped.
 `bea add transactions --from FILE.json` remains a plain validated
 append operation and intentionally does not deduplicate.
+
+### Shares and rates in duplicate decisions
+
+A row from a Python importer can state what its shares cost, or at what rate money was
+exchanged. bea compares what that comes to for all the units of a posting, not the
+number for one unit. Two costs are the same if they differ by no more than a cent for
+each lot (1 JPY, 0.001 KWD, or the eighth decimal of a coin). So a row that sells 7
+shares at 711.67 USD is the entry that took them from a lot at 101.666… USD a share. It
+does not matter whether the importer gives the cost for each share or as a total, as a
+`Decimal` or a `float`, or with the lot's day or without it.
+
+| The row, and an entry with its date, text and units | Both have the ID that the bank or the importer gave | Otherwise |
+| --- | --- | --- |
+| The cost is the same | duplicate | possible duplicate, or duplicate if the content hash is the same |
+| The cost differs by what a printed price or rate leaves out (`0.9194 EUR`), or the entry leaves it open (`{}`), and the same money is paid | conflict | possible duplicate |
+| The cost differs by more, such as a fee, or both name the lot's day and the days differ | conflict | new |
+
+A possible duplicate is a question, because two purchases of one day can cost nearly the
+same. The reason gives both costs. An entry counts as nearly the same for one row only:
+for the nearest one, if no row agrees with it as written.
+
+bea 0.6.0 and earlier did not read a cost that an importer gives as an `int`, a `float` or
+text, and wrote `{USD}`. Under the same ID such an entry is a duplicate of its row,
+whatever its shares cost.
+
+After a change in the importer, the rows of an old file have other hashes. An entry whose
+date, payee or narration you have edited may then not be found, and its row is new. Look
+through the preview of an old file for such rows, and leave them out.
+
+`--duplicates` does not settle a conflict. If the cost in the file is the right one, write
+it into the entry. If the entry is right, leave the row out of the file.
 
 ## Python dependencies and metadata
 

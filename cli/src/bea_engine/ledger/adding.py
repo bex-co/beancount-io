@@ -71,6 +71,7 @@ from bea_engine.ledger import (
     proposal,
     refusals,
     rewrites,
+    rounding,
     sale_forms,
     standing,
     uncosted_legs,
@@ -6324,8 +6325,7 @@ def _costs_as_stated(typed: Any, booked: Any) -> bool:
         line = booked.meta["lineno"] + leg.meta["lineno"] - typed.meta["lineno"]
         lots = [lot for lot in booked.postings if lot.cost is not None and unheld_lots._line(lot) == line]
         cost = sum((abs(lot.units.number) * lot.cost.number for lot in lots), Decimal(0))
-        cent = Decimal(1).scaleb(-held_units.LedgerHoldings._places(leg.cost.currency))
-        if not lots or abs(cost - total) > len(lots) * cent:
+        if not lots or not rounding.same_to_the_cent(cost, total, leg.cost.currency, len(lots)):
             return False
     return True
 

@@ -51,7 +51,11 @@ only for ledgers with a Python importer (`bea import --config`).
     cost per share. The gains of past sales are then your broker's.
   - **The broker counts the fee** (1005.00 USD). Give the cost with the fee in the
     importer, and leave the entries you already have. If you import an old file
-    again, bea asks about its rows: skip them.
+    again, bea asks about its rows: skip them. But if your importer gives rows an
+    ID from the broker, such as `bank_id`, an old sale is a conflict, which stops
+    the whole file also with `--duplicates skip`. Then leave the old rows out of
+    the file. Or, in each sale that the preview names, change the cost to the one in
+    the file, such as `{# 1000.00 USD}` to `{# 1005.00 USD}`.
 - **Sales from a Python importer that gives the total cost of the shares.** bea
   0.6.0 and earlier could take them from another lot than the one your broker
   sold, so that `bea report capital-gains` shows another gain. New imports take
