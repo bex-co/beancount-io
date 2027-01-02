@@ -1,6 +1,7 @@
 import { useReducer, useState } from "react";
 import { useApolloClient, useMutation } from "@apollo/client/react";
 import { getRouteApi, useLocation } from "@tanstack/react-router";
+import { SignedInAs } from "@/common/components/signed-in-as";
 import { Button } from "@/common/components/ui/button";
 import { Alert, AlertDescription } from "@/common/components/ui/alert";
 import { useTranslations } from "@/common/hooks/use-translations";
@@ -98,12 +99,10 @@ function ChooseAccountStep({
 
 function ApproveStep({
   uid,
-  email,
   scope,
   onSwitchAccount,
 }: {
   uid: string;
-  email?: string;
   scope: string;
   onSwitchAccount: () => Promise<void>;
 }) {
@@ -116,11 +115,7 @@ function ApproveStep({
           <li key={permission}>{permission}</li>
         ))}
       </ul>
-      {email && (
-        <p className="text-xs text-muted-foreground">
-          {t("auth.oauthIdentitySignedInAs", { email })}
-        </p>
-      )}
+      <SignedInAs />
       <form
         method="POST"
         action={`/oauth/mobile-consent?${new URLSearchParams({ uid, scope })}`}
@@ -187,9 +182,7 @@ export default function MobileOAuthConsentPage() {
               <ChooseAccountStep
                 email={state.email}
                 alternative={state.alternative}
-                onContinue={() =>
-                  dispatch({ type: "authenticated", email: state.email })
-                }
+                onContinue={() => dispatch({ type: "authenticated" })}
                 onSwitch={() =>
                   switchAccount({
                     type:
@@ -203,7 +196,6 @@ export default function MobileOAuthConsentPage() {
             {state.step === "approve" && (
               <ApproveStep
                 uid={uid}
-                email={state.email}
                 scope={scope}
                 onSwitchAccount={() => switchAccount({ type: "show_login" })}
               />
@@ -242,7 +234,7 @@ export default function MobileOAuthConsentPage() {
             onSuccess={(sessionId, email) =>
               dispatch({ type: "registration_submitted", sessionId, email })
             }
-            onSignedIn={(email) => dispatch({ type: "authenticated", email })}
+            onSignedIn={() => dispatch({ type: "authenticated" })}
             onSignInClick={() => dispatch({ type: "show_login" })}
             withDefaultLedger={true}
             titleKey="auth.oauthMobileRegisterTitle"
@@ -255,9 +247,7 @@ export default function MobileOAuthConsentPage() {
           <ConsentOtpStep
             sessionId={state.sessionId}
             email={state.email}
-            onSuccess={() => {
-              dispatch({ type: "authenticated", email: state.email });
-            }}
+            onSuccess={() => dispatch({ type: "authenticated" })}
             onBack={() => dispatch({ type: "show_register" })}
           />
         )}

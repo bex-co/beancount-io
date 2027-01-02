@@ -1,5 +1,6 @@
 import { useState } from "react";
 import { getRouteApi, useLocation } from "@tanstack/react-router";
+import { SignedInAs } from "@/common/components/signed-in-as";
 import { Button } from "@/common/components/ui/button";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { ForgotPasswordForm } from "@/features/auth/components/forgot-password-form";
@@ -22,16 +23,12 @@ type IdentityOAuthState =
   | { step: "login" | "forgot_password" | "register" | "approve" }
   | { step: "otp"; sessionId: string; email: string };
 
-function ApproveStep({ uid, email }: { uid: string; email?: string }) {
+function ApproveStep({ uid }: { uid: string }) {
   const { t } = useTranslations();
 
   return (
     <>
-      {email && (
-        <p className="text-xs text-muted-foreground">
-          {t("auth.oauthIdentitySignedInAs", { email })}
-        </p>
-      )}
+      <SignedInAs />
       <form method="POST" action={`/oauth/identity-consent?uid=${uid}`}>
         <Button type="submit" className="w-full">
           {t("auth.oauthApproveAccess")}
@@ -44,11 +41,10 @@ function ApproveStep({ uid, email }: { uid: string; email?: string }) {
 export default function IdentityOAuthConsentPage() {
   const { uid } = routeApi.useSearch();
   const { href } = useLocation();
-  const { initialStep, email: sessionEmail } = routeApi.useLoaderData();
+  const { initialStep } = routeApi.useLoaderData();
   const [state, setState] = useState<IdentityOAuthState>({
     step: initialStep,
   });
-  const [approvedEmail, setApprovedEmail] = useState(sessionEmail);
 
   if (state.step === "approve") {
     return (
@@ -59,7 +55,7 @@ export default function IdentityOAuthConsentPage() {
         titleKey="auth.oauthIdentityApproveTitle"
         descriptionKey="auth.oauthIdentityApproveDescription"
       >
-        {() => <ApproveStep uid={uid} email={approvedEmail} />}
+        {() => <ApproveStep uid={uid} />}
       </ConsentRequest>
     );
   }
@@ -91,10 +87,7 @@ export default function IdentityOAuthConsentPage() {
             onSuccess={(sessionId, email) =>
               setState({ step: "otp", sessionId, email })
             }
-            onSignedIn={(email) => {
-              setApprovedEmail(email);
-              setState({ step: "approve" });
-            }}
+            onSignedIn={() => setState({ step: "approve" })}
             onSignInClick={() => setState({ step: "login" })}
             withDefaultLedger={false}
             titleKey="auth.oauthRegisterToContinue"
@@ -105,10 +98,7 @@ export default function IdentityOAuthConsentPage() {
           <ConsentOtpStep
             sessionId={state.sessionId}
             email={state.email}
-            onSuccess={() => {
-              setApprovedEmail(state.email);
-              setState({ step: "approve" });
-            }}
+            onSuccess={() => setState({ step: "approve" })}
             onBack={() => setState({ step: "register" })}
           />
         )}

@@ -65,7 +65,7 @@ vi.mock("@tanstack/react-router", () => ({
                     email: "ada@example.com",
                     alternative: "login",
                   }
-                : { step: "approve", email: "ada@example.com" },
+                : { step: "approve" },
           }
         : {
             initialStep: state.signedOut
@@ -223,35 +223,37 @@ describe("MCP consent", () => {
   });
 });
 
-describe("MCP consent names the signed-in account", () => {
+describe.each([
+  ["MCP", OAuthConsentPage],
+  ["identity", IdentityOAuthConsentPage],
+  ["mobile", MobileOAuthConsentPage],
+])("%s consent names the signed-in account", (_, Page) => {
   it("before approval, when the visitor arrived signed in", async () => {
-    render(<OAuthConsentPage />);
-    await whoIsAsking();
+    render(<Page />);
+    await screen.findByRole("button", { name: "Approve access" });
     expect(screen.getByText("Signed in as ada@example.com")).toBeVisible();
-    expect(approvalForm()).toBeInTheDocument();
   });
 
   it("before approval, when the visitor signed in on this page", async () => {
     state.signedOut = true;
     const user = userEvent.setup();
-    render(<OAuthConsentPage />);
+    render(<Page />);
     await user.type(
       await screen.findByRole("textbox", { name: /email/i }),
       "ada@example.com",
     );
     await user.type(screen.getByLabelText("Password"), "example-password");
     await user.click(screen.getByRole("button", { name: "Sign In" }));
-    await whoIsAsking();
+    await screen.findByRole("button", { name: "Approve access" });
     expect(screen.getByText("Signed in as ada@example.com")).toBeVisible();
-    expect(approvalForm()).toBeInTheDocument();
   });
+});
 
-  it("when the account has no ledgers to list", async () => {
-    state.ledgers = [];
-    render(<OAuthConsentPage />);
-    await whoIsAsking();
-    expect(screen.getByText("Signed in as ada@example.com")).toBeVisible();
-  });
+it("names the signed-in account on MCP consent when it has no ledgers to list", async () => {
+  state.ledgers = [];
+  render(<OAuthConsentPage />);
+  await whoIsAsking();
+  expect(screen.getByText("Signed in as ada@example.com")).toBeVisible();
 });
 
 describe("mobile consent, Use another account", () => {

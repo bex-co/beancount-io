@@ -26,7 +26,7 @@ describe("mobileOauthConsentLoader", () => {
     await expect(
       mobileOauthConsentLoader(input(ada, undefined)),
     ).resolves.toEqual({
-      initialState: { step: "approve", email: "ada@example.test" },
+      initialState: { step: "approve" },
     });
     await expect(
       mobileOauthConsentLoader(input(ada, "signup")),

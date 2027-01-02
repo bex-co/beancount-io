@@ -5,7 +5,7 @@ type UseConsentRegisterFormOptions = {
   withDefaultLedger: boolean;
   onSuccess: (sessionId: string, email: string) => void;
   /** Sign-up arrived already signed in (a self-hosted deployment): no code step. */
-  onSignedIn: (email: string) => void;
+  onSignedIn: () => void;
 };
 
 /**
@@ -22,9 +22,9 @@ export function useConsentRegisterForm({
   return useRegisterForm({
     withDefaultLedger,
     onSuccess,
-    onSignedIn: async (_accessToken, email) => {
+    onSignedIn: async () => {
       await client.resetStore();
-      onSignedIn(email);
+      onSignedIn();
     },
   });
 }

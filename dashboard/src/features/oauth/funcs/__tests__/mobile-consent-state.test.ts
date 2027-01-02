@@ -13,7 +13,7 @@ function transition(
 }
 
 describe("mobile OAuth consent state", () => {
-  it("preserves registration identity through OTP into approval", () => {
+  it("goes from registration through OTP into approval", () => {
     let state: MobileOAuthConsentState = { step: "login" };
     state = transition(state, { type: "show_register" });
     state = transition(state, {
@@ -26,23 +26,14 @@ describe("mobile OAuth consent state", () => {
       sessionId: "otp-session",
       email: "ada@example.test",
     });
-    state = transition(state, {
-      type: "authenticated",
-      email: state.step === "otp" ? state.email : undefined,
-    });
-    expect(state).toEqual({
-      step: "approve",
-      email: "ada@example.test",
-    });
+    state = transition(state, { type: "authenticated" });
+    expect(state).toEqual({ step: "approve" });
   });
 
-  it("returns an account switch to login without stale account copy", () => {
-    expect(
-      transition(
-        { step: "approve", email: "old@example.test" },
-        { type: "show_login" },
-      ),
-    ).toEqual({ step: "login" });
+  it("returns an account switch to login", () => {
+    expect(transition({ step: "approve" }, { type: "show_login" })).toEqual({
+      step: "login",
+    });
   });
 
   it("moves between login and password recovery without losing the consent flow", () => {
@@ -57,12 +48,9 @@ describe("mobile OAuth consent state", () => {
   });
 
   it("moves a password login directly to account-wide approval", () => {
-    expect(
-      transition(
-        { step: "login" },
-        { type: "authenticated", email: "ada@example.test" },
-      ),
-    ).toEqual({ step: "approve", email: "ada@example.test" });
+    expect(transition({ step: "login" }, { type: "authenticated" })).toEqual({
+      step: "approve",
+    });
   });
 
   it("lets a signed-in browser keep its account or start a fresh registration", () => {
@@ -70,9 +58,9 @@ describe("mobile OAuth consent state", () => {
       step: "choose_account",
       email: "old@example.test",
     };
-    expect(
-      transition(chooser, { type: "authenticated", email: "old@example.test" }),
-    ).toEqual({ step: "approve", email: "old@example.test" });
+    expect(transition(chooser, { type: "authenticated" })).toEqual({
+      step: "approve",
+    });
     expect(transition(chooser, { type: "show_register" })).toEqual({
       step: "register",
     });
@@ -99,7 +87,7 @@ describe("initialMobileOAuthConsentState", () => {
     const userProfile = { email: "ada@example.test" };
     expect(
       initialMobileOAuthConsentState({ userProfile, screenHint: undefined }),
-    ).toEqual({ step: "approve", email: "ada@example.test" });
+    ).toEqual({ step: "approve" });
     expect(
       initialMobileOAuthConsentState({ userProfile, screenHint: "signup" }),
     ).toEqual({

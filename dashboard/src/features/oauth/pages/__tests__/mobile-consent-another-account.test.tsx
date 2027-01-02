@@ -25,7 +25,7 @@ vi.mock("@tanstack/react-router", () => ({
   getRouteApi: () => ({
     useSearch: () => ({ uid: "interaction-1", scope: "openid" }),
     useLoaderData: () => ({
-      initialState: { step: "approve", email: "alice@example.test" },
+      initialState: { step: "approve" },
     }),
   }),
   useLocation: () => ({ href: "/oauth/mobile-consent?uid=interaction-1" }),
@@ -103,6 +103,9 @@ it("goes on to the approval for the other account", async () => {
       <MobileOAuthConsentPage />
     </ApolloProvider>,
   );
+  expect(
+    await screen.findByText("Signed in as alice@example.test"),
+  ).toBeVisible();
   const user = userEvent.setup();
   await user.click(
     await screen.findByRole("button", { name: "Use another account" }),
@@ -114,6 +117,10 @@ it("goes on to the approval for the other account", async () => {
   expect(
     await screen.findByRole("button", { name: "Approve access" }),
   ).toBeVisible();
+  expect(
+    await screen.findByText("Signed in as bob@example.test"),
+  ).toBeVisible();
+  expect(screen.queryByText(/alice@example\.test/)).toBeNull();
   expect(await fetchUserProfile(client)).toMatchObject({
     profile: { username: "bob" },
   });

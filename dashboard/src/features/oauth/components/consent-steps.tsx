@@ -24,7 +24,7 @@ type ConsentLoginStepProps = {
 type ConsentRegisterStepProps = {
   onSuccess: (sessionId: string, email: string) => void;
   /** A self-hosted deployment verifies no email: sign-up arrives signed in. */
-  onSignedIn: (email: string) => void;
+  onSignedIn: () => void;
   onSignInClick: () => void;
   withDefaultLedger: boolean;
   titleKey: TranslationKey;

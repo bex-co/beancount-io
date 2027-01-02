@@ -1,22 +1,21 @@
 import type { MobileConsentSearch } from "./mobile-consent-search";
 
 export type MobileOAuthConsentState =
-  | { step: "login" | "forgot_password" | "register" }
+  | { step: "login" | "forgot_password" | "register" | "approve" }
   | { step: "otp"; sessionId: string; email: string }
   | {
       step: "choose_account";
       email: string;
       /** What the other button offers: a new account, or signing in anew. */
       alternative: "register" | "login";
-    }
-  | { step: "approve"; email?: string };
+    };
 
 export type MobileOAuthConsentAction =
   | { type: "show_login" }
   | { type: "show_forgot_password" }
   | { type: "show_register" }
   | { type: "registration_submitted"; sessionId: string; email: string }
-  | { type: "authenticated"; email?: string };
+  | { type: "authenticated" };
 
 export type MobileOAuthScreenHint = MobileConsentSearch["screen_hint"];
 
@@ -50,7 +49,7 @@ export function initialMobileOAuthConsentState({
         alternative: "login",
       };
     }
-    return { step: "approve", email: userProfile.email };
+    return { step: "approve" };
   }
   return { step: screenHint === "signup" ? "register" : "login" };
 }
@@ -73,6 +72,6 @@ export function mobileOAuthConsentReducer(
         email: action.email,
       };
     case "authenticated":
-      return { step: "approve", email: action.email };
+      return { step: "approve" };
   }
 }

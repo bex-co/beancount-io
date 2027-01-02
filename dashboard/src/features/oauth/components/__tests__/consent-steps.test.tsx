@@ -13,7 +13,7 @@ const state = vi.hoisted(() => ({
   registerArgs: null as {
     withDefaultLedger: boolean;
     onSuccess: (sessionId: string, email: string) => void;
-    onSignedIn: (email: string) => void;
+    onSignedIn: () => void;
   } | null,
   otpOptions: null as { sessionId: string; onSuccess: () => void } | null,
   loginFormProps: null as Record<string, unknown> | null,
@@ -44,7 +44,7 @@ vi.mock("@/features/oauth/hooks/use-consent-register-form", () => ({
   useConsentRegisterForm: (args: {
     withDefaultLedger: boolean;
     onSuccess: (sessionId: string, email: string) => void;
-    onSignedIn: (email: string) => void;
+    onSignedIn: () => void;
   }) => {
     state.registerArgs = args;
     return {

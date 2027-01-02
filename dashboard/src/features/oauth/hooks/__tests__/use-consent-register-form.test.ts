@@ -40,7 +40,6 @@ describe("useConsentRegisterForm", () => {
     );
     await act(() => result.current.onSubmit(form));
 
-    expect(onSignedIn).toHaveBeenCalledWith(form.email);
     expect(order).toEqual(["reset", "advance"]);
     expect(onSuccess).not.toHaveBeenCalled();
   });
