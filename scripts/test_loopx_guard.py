@@ -1720,6 +1720,22 @@ class DiagnoseTest(WatchFixture):
         self.assertEqual(facts["last_text"], "Testing a non-TTY stdin.")
         self.assertIn("TaskStop", facts["advice"])
 
+    def test_a_long_stalled_command_shows_its_start_and_its_end(self) -> None:
+        # What holds a long command is often its last line: here, the trailing `&` (2026-12-30).
+        start, end = "W=/work/repo/.internal/p; cat > $W/run.sh <<'EOF'\n", "\nEOF\nrm -f $W/log; sh $W/run.sh > $W/log 2>&1 &"
+        command = start + "make check\n" * 350 + end
+        self.write_transcript(record("assistant", [tool_use("t1", command=command)], 1200, stop="tool_use"))
+        woken = self.watch()
+        self.assertEqual(woken.returncode, 7, woken.stdout + woken.stderr)
+        self.assertIn(repr(end)[1:-1], woken.stdout)
+        shown = self.diagnose()["open_calls"][0]["command"]
+        self.assertTrue(shown.startswith(start), shown)
+        self.assertTrue(shown.endswith(end), shown)
+        cut = re.search(r" \.\.\.\[(\d+) characters cut\]\.\.\. ", shown)
+        self.assertIsNotNone(cut, shown)
+        self.assertEqual(len(shown) - len(cut.group(0)) + int(cut.group(1)), len(command))
+        self.assertLess(len(shown), 1000)
+
     def test_still_reads_the_last_worker_after_its_mark_is_gone(self) -> None:
         self.stalled()
         self.watch()

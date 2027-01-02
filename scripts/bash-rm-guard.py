@@ -1,6 +1,6 @@
 #!/usr/bin/env python3
 """Refuse Bash shapes that would hold a background agent forever: risky `rm`
-targets, and zsh parameter-expansion flags.
+targets, zsh parameter-expansion flags, and a foreground command that ends in `&`.
 
 Claude Code platform note: this is a `PreToolUse` hook on the Bash tool,
 registered in `.claude/settings.json`. Codex has no such hook; its agents follow
@@ -27,6 +27,9 @@ cost the whole run. The shapes:
 - a target that starts with a variable this command does not set and goes at
   most one folder deeper (`"$PWD/$D"`, `$TMPDIR/x`): if the variable is empty,
   the rm reaches `/` or a top-level folder. `R=/abs; rm -rf $R/x` passes;
+- a target that starts with two variables in a row and goes on (`$P/$d/x`), set
+  or not. Well supported: the local transcripts hold three, and all three were
+  held. `$R/$d` and `$R/apk/$d` pass;
 - a recursive `rm` whose whole target is a command substitution
   (`rm -rf $(ls -d /abs/x.*)`, `rm -rf "$(cat path)"/*`): nothing of the path is
   known. A `/loopx` worker stalled on one (2026-12-31). `rm -f`, `rmdir` and a
@@ -37,9 +40,16 @@ Claude Code cannot check the command, so it asks. The only two worker commands
 in the local transcripts that used one both stalled (cli-qa, 2026-12-01), so a
 command containing `${(` is refused too.
 
+A foreground command that ends in `&` is refused as a likely cause, not a proven
+one: the local transcripts hold a single such call, and it waited 15 minutes until
+the worker was stopped (2026-12-30). More than a thousand commands with a
+statement after the `&` ran, so `… & echo started` passes, and so does a trailing
+`&` with `run_in_background`.
+
 Replaying the local worker transcripts refuses the commands that stalled on
 these shapes, and one that ran: `rm -rf "$(cat path)"` passed in seconds once
-(2026-11-27), so Claude Code does not hold that shape every time. Anything the
+(2026-11-27), so Claude Code does not hold that shape every time. Four held
+commands fit none of these shapes and stay unexplained (2027-01-01). Anything the
 hook cannot parse is let through: Claude Code's own check still runs.
 
     echo '{"tool_name":"Bash","tool_input":{"command":"cd x; rm -rf *"}}' \\
@@ -72,6 +82,15 @@ ZSH_REWRITE = (
     "(`args=(-v account:X -v text:monthly)`) and pass `\"${args[@]}\"`, or write the loop to a "
     "script under .internal/ and run it as `zsh /abs/path/probe.zsh`."
 )
+# A command whose last word is the background operator: not `&&`, `2>&1`, `\&` or `& echo x`.
+ENDS_IN_BACKGROUND = re.compile(r"(?<![&\\])&\s*$")
+BACKGROUND_REWRITE = (
+    "Claude Code would probably hold it for an approval that a background agent cannot answer "
+    "(a /loopx worker waited 15 minutes on one). Drop the `&` and any `nohup` and pass "
+    "`run_in_background: true`, or end with another statement (`… & echo started`)."
+)
+# A target that starts with two variables in a row and goes on: `$A/$B/rest`.
+TWO_VARIABLES = re.compile(r"(?:\$(?:\{\w+\}|\w+)/){2}.", re.S)
 # An innermost command substitution, and a target that is nothing else.
 SUBSTITUTION = re.compile(r"\$\([^()]*\)|`[^`]*`")
 SUBSTITUTED = "__SUBSTITUTED__"
@@ -183,6 +202,8 @@ def problem(target: str, moved: bool, cwd: str, project: str, assigned: frozense
                 f"it starts with ${name}, which this command does not set, so if that is empty "
                 "the rm reaches `/` or a top-level folder"
             )
+    if TWO_VARIABLES.match(target):
+        return "it starts with two variables in a row, so its folder cannot be placed before it runs"
     relative = not target.startswith(("/", "~", "$"))
     has_glob = bool(GLOB.search(target))
     climbs = ".." in target.split("/")
@@ -206,10 +227,13 @@ def verdict(payload: dict) -> str | None:
     """The refusal reason for a Bash tool call, or None to let it run."""
     if payload.get("tool_name") != "Bash":
         return None
-    command = (payload.get("tool_input") or {}).get("command")
+    tool_input = payload.get("tool_input") or {}
+    command = tool_input.get("command")
     if not isinstance(command, str):
         return None
     command = strip_heredocs(command)
+    if ENDS_IN_BACKGROUND.search(command) and not tool_input.get("run_in_background"):
+        return f"Refused before it ran: the command ends in `&`. {BACKGROUND_REWRITE}"
     if ZSH_FLAG in command:
         return f"Refused before it ran: the command uses a zsh parameter-expansion flag (`${{(…)…}}`). {ZSH_REWRITE}"
     if "rm" not in command:

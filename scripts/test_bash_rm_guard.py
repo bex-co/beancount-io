@@ -33,9 +33,9 @@ def run_hook(payload: object, raw: str | None = None) -> subprocess.CompletedPro
     )
 
 
-def reason(command: str, cwd: str = f"{PROJECT}/.internal/qa") -> str | None:
+def reason(command: str, cwd: str = f"{PROJECT}/.internal/qa", **options: object) -> str | None:
     """The refusal reason for COMMAND, or None when the hook lets it run."""
-    result = run_hook({"tool_name": "Bash", "tool_input": {"command": command}, "cwd": cwd})
+    result = run_hook({"tool_name": "Bash", "tool_input": {"command": command, **options}, "cwd": cwd})
     assert result.returncode == 0, result.stderr
     if not result.stdout.strip():
         return None
@@ -123,6 +123,33 @@ class RefusedTest(unittest.TestCase):
                 self.assertIn("only a command substitution", text)
                 self.assertIn("literal absolute path", text)
 
+    def test_a_foreground_command_that_ends_in_the_background_operator(self) -> None:
+        for command in (
+            "sleep 1 &",
+            "sleep 1 &\n",
+            "(cd /work/repo && make serve)&",
+            # A /loopx worker waited 15 minutes on this shape (2026-12-30).
+            "cat > run.sh <<'EOF'\nmake check\nEOF\nsh run.sh > log 2>&1 &",
+            "nohup python3 - > log 2>&1 <<'EOF' &\nprint(1)\nEOF",
+        ):
+            with self.subTest(command=command):
+                text = reason(command)
+                self.assertIn("ends in `&`", text)
+                self.assertIn("run_in_background: true", text)
+                self.assertIn("& echo started", text)
+        self.assertIsNotNone(reason("sleep 1 &", run_in_background=False))
+
+    def test_a_target_that_starts_with_two_variables_and_goes_on(self) -> None:
+        for command in (
+            "J=.x; rm -rf $PWD/$J/next",
+            "for d in a b; do rm $P/$d/AGENTS.md; done",
+            'P=/work/p; for d in a b; do rm -f "${P}/${d}/AGENTS.md"; done',
+        ):
+            with self.subTest(command=command):
+                text = reason(command)
+                self.assertIn("starts with two variables in a row", text)
+                self.assertIn("literal absolute path", text)
+
     def test_sudo_and_flags_do_not_hide_the_target(self) -> None:
         self.assertIsNotNone(reason("cd x && sudo rm -rf -- *"))
 
@@ -144,6 +171,28 @@ class AllowedTest(unittest.TestCase):
         for command in (
             "export R=/work/repo/.internal/qa; rm -rf \"$R/sub\"",
             "rm -rf $HOME/.cache/bea-test",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(reason(command))
+
+    def test_one_variable_in_the_folder_or_nothing_below_the_second(self) -> None:
+        for command in (
+            "J=/abs/x; rm -rf $J/apk/$v",
+            "J=/abs/x; for v in old new; do rm -rf $J/$v; done",
+            "P=/work/p; for d in a b; do cat $P/$d/AGENTS.md; done; rm -f $P/list",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(reason(command))
+
+    def test_an_ampersand_that_does_not_end_a_foreground_command(self) -> None:
+        self.assertIsNone(reason("sh run.sh > log 2>&1 &", run_in_background=True))
+        for command in (
+            "sh run.sh > log 2>&1 & echo started",
+            "sh a.sh & sh b.sh & wait",
+            "make a && make b 2>&1",
+            "cat > run.sh <<'EOF'\nsleep 1 &\nEOF",
+            "echo 'R&D &'",
+            "echo R \\&",
         ):
             with self.subTest(command=command):
                 self.assertIsNone(reason(command))

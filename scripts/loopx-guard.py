@@ -215,6 +215,8 @@ WATCH_IDLE = 90 * 60.0
 # Tools whose calls may legitimately stay open for a long time.
 LONG_TOOLS = frozenset({"Agent", "Task"})
 TRANSCRIPT_TAIL = 2 * 1024 * 1024
+# How much of a long command's start, and of its end, a report quotes.
+SUMMARY_END = 400
 # Host facts: their key, how long one lasts unless set again, and its check's time limit.
 ENV_KEY = re.compile(r"[a-z0-9][a-z0-9-]{0,63}")
 ENV_MAX = 3 * 24 * 3600.0
@@ -878,8 +880,14 @@ def parse_time(text: object) -> float | None:
 
 
 def call_summary(tool_input: object) -> str:
+    """The call for a report: a long command keeps its start and its end, where the part that
+    holds it often is (a trailing `&`, an `rm` after a here-document)."""
     if isinstance(tool_input, dict) and isinstance(tool_input.get("command"), str):
-        return tool_input["command"][:400]
+        command = tool_input["command"]
+        cut = len(command) - 2 * SUMMARY_END
+        if cut <= 0:
+            return command
+        return f"{command[:SUMMARY_END]} ...[{cut} characters cut]... {command[-SUMMARY_END:]}"
     try:
         return json.dumps(tool_input)[:300]
     except (TypeError, ValueError):
