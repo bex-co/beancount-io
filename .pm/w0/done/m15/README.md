@@ -1,6 +1,6 @@
 # w0 · m15 — A multi-currency ledger's converted statements and Holdings read true
 
-**Worker:** worker1 **Goal:** a ledger that holds more than one currency or a finely divided token reads true on the statements and Holdings: Cash Flow never explains a currency exchange as rounding, a conversion that names a unit keeps that unit's recorded digits, and one price directive no longer sets the decimal places of a whole value column. **Status:** blocked (t001–t003, t005–t007 done; t004 and t008 wait on the production dashboard deploy)
+**Worker:** worker1 **Goal:** a ledger that holds more than one currency or a finely divided token reads true on the statements and Holdings: Cash Flow never explains a currency exchange as rounding, a conversion that names a unit keeps that unit's recorded digits, and one price directive no longer sets the decimal places of a whole value column. **Status:** done
 
 ## Tasks (in order)
 
@@ -9,13 +9,17 @@
 | [t001](./done/t001.md) | Cash Flow names a currency exchange as an exchange under a Time filter, not as rounding (w5/1521) — **DONE** | 60m | — |
 | [t002](./done/t002.md) | A conversion that names a unit keeps that unit's recorded digits on the statements (w5/1579) — **DONE** | 40m | — |
 | [t003](./done/t003.md) | Holdings value columns take their decimal places from amounts, never from price rates (w5/1580) — **DONE** | 40m | t002 |
-| [t004](./t004.md) | Production check after the dashboard deploy — **blocked** | 20m | t001, t002, t003 |
+| [t004](./done/t004.md) | Production check after the dashboard deploy — **DONE** | 20m | t001, t002, t003 |
 | [t005](./done/t005.md) | Adoption surface — **DONE** | 15m | t001, t002, t003 |
 | [t006](./done/t006.md) | Simplify — **DONE** | 20m | t005 |
 | [t007](./done/t007.md) | Test coverage — **DONE** | 30m | t005 |
-| [t008](./t008.md) | Closeout — **blocked** | 15m | t004, t007 |
+| [t008](./done/t008.md) | Closeout — **DONE** | 15m | t004, t007 |
 
-## Blocked
+## Unblocked
+
+**Unblocked 2027-01-01** — the owner's dashboard deploy cleared it: `https://beancount.io` serves an entry script, `main-DWp4aRB-.js`, that carries this milestone's copy, "exchanged cash for another currency at a price". t004's production check then held at both sizes, recorded in [t004](./done/t004.md), and t008 closed the milestone. One finding went to [w0/062](../../062.md).
+
+History of the block:
 
 **Blocked 2026-12-09.** Every implementation and closing task that can run here is done. What is left is the production check, t004, and the Closeout, t008, which depends on it.
 
