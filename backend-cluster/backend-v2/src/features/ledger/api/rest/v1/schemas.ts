@@ -76,13 +76,17 @@ export const removeIncludesBody = {
 
 /**
  * One bean-check error as REST v1 publishes it: the message, `file:line` when
- * the loader reports one, and the engine's stable error code when it has one
- * (matches `BeanCheckError` and MCP's `beanCheckErrorSchema`, w31-routine/502).
+ * the loader reports one, and the engine's stable error code and a hint when it
+ * has them (matches `BeanCheckError` and MCP's `beanCheckErrorSchema`, w31-routine/502).
  */
 export const beanCheckErrorSchema = z.strictObject({
   message: z.string(),
   source: z.string().optional(),
   code: z.string().optional(),
+  hint: z.string().optional().openapi({
+    description:
+      "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance.",
+  }),
 });
 
 /**

@@ -19,7 +19,8 @@ import type { beanCheckErrorSchema } from "../schemas";
  * example `"E2001"`, `"E3001"`). Because every v1 write route publishes
  * `newErrors.items` with `additionalProperties: false`, omitting `code` from
  * the schema made strict OpenAPI validators and generated typed clients reject
- * valid live responses across all 11 REST write routes.
+ * valid live responses across all 11 REST write routes. `hint` is published
+ * for the same reason (w31-routine/802).
  */
 
 // Compile-time check: if `BeanCheckError` grows a field that REST's strict
@@ -183,6 +184,7 @@ const RAW_ENGINE_ERRORS = [
       "Balance failed for Assets:Cash: expected 49.75 USD, got 44.75 USD (5.00 too little)",
     source: { filename: "main.bean", lineno: 87 },
     code: "E2001",
+    hint: "For a closing balance, use the next day's date",
   },
   {
     message: "Transaction does not balance: residual 5.00 USD",
@@ -293,6 +295,7 @@ describe("REST v1 OpenAPI newErrors[].code contract (w31-routine/502)", () => {
         message: { type: "string" },
         source: { type: "string" },
         code: { type: "string" },
+        hint: { type: "string", description: expect.any(String) },
       },
       required: ["message"],
       additionalProperties: false,
@@ -307,6 +310,7 @@ describe("REST v1 OpenAPI newErrors[].code contract (w31-routine/502)", () => {
             message: { type: "string" },
             source: { type: "string" },
             code: { type: "string" },
+            hint: { type: "string", description: expect.any(String) },
           },
           required: ["message"],
           additionalProperties: false,

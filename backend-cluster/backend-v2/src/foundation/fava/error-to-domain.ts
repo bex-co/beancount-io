@@ -390,7 +390,10 @@ export function favaApiErrorToDomainError(
       named,
       // The ledger joins the errors into one string without codes, so the
       // wording is all there is to read (w23-routine/093).
-      { hasParseError: /parse error/i.test(named) },
+      {
+        hasParseError: /parse error/i.test(named),
+        ...(typeof details?.hint === "string" && { errorHint: details.hint }),
+      },
     );
   }
 

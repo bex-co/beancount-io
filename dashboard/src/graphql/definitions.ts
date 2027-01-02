@@ -648,6 +648,8 @@ export type DirectiveTextError = {
   __typename: 'DirectiveTextError';
   /** The engine's stable error code, such as E3001 */
   code: Maybe<Scalars['String']['output']>;
+  /** What to do about the error, where the ledger can tell, such as the date for a statement's closing balance */
+  hint: Maybe<Scalars['String']['output']>;
   message: Scalars['String']['output'];
   source: Maybe<Scalars['String']['output']>;
 };
@@ -3689,6 +3691,8 @@ export type SliceWriteError = {
   __typename: 'SliceWriteError';
   /** The engine's stable error code, such as E3001 */
   code: Maybe<Scalars['String']['output']>;
+  /** What to do about the error, where the ledger can tell, such as the date for a statement's closing balance */
+  hint: Maybe<Scalars['String']['output']>;
   message: Scalars['String']['output'];
   source: Maybe<Scalars['String']['output']>;
 };

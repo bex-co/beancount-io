@@ -152,13 +152,16 @@ const LEDGER_WRITE_SUBJECT: Record<LedgerWriteAction, string> = {
   move: "moving these entries",
 };
 
+/** At most this many errors' hints go with a refusal. */
+const HINTS_GIVEN = 3;
+
 /**
  * A structured write whose entries would leave the ledger with bean-check
  * errors it did not have — a second `open` for an account already open, a
  * balance against an account never opened (w0/m2). Carries the
  * `NEW_LEDGER_ERRORS` code, the count and each new error as `message (at)`
- * so clients can refuse without parsing prose. `at` is `file:line`, or for an
- * error in an entry the write would add, that entry ("in the entry being
+ * so clients can refuse without parsing prose, and the hints those errors have
+ * (w31-routine/802). `at` is `file:line`, or for an error in an entry the write would add, that entry ("in the entry being
  * added to main.bean"), as the file has no line for it (w23-routine/431).
  * `allowInvalid` records the entries deliberately, as the text-append route
  * already allows. Source-slice edits and deletes refuse the same way
@@ -167,7 +170,11 @@ const LEDGER_WRITE_SUBJECT: Record<LedgerWriteAction, string> = {
  */
 export class NewLedgerErrorsError extends DomainError {
   constructor(
-    newErrors: readonly { message: string; at?: string }[],
+    newErrors: readonly {
+      message: string;
+      at?: string;
+      hint?: string | null;
+    }[],
     action: LedgerWriteAction = "add",
   ) {
     // A parse error can repeat the same message at the same place several
@@ -181,12 +188,20 @@ export class NewLedgerErrorsError extends DomainError {
     ];
     const detail = named.join("; ");
     const noun = named.length === 1 ? "error" : "errors";
+    const hints = [...new Set(newErrors.flatMap(({ hint }) => hint || []))];
     super(
       ErrorCategory.BAD_USER_INPUT,
       `${LEDGER_WRITE_SUBJECT[action]} would introduce ${named.length} new bean-check ${noun}: ${detail}`,
       {
         code: "NEW_LEDGER_ERRORS",
-        details: { count: named.length, detail, action },
+        details: {
+          count: named.length,
+          detail,
+          action,
+          ...(hints.length > 0 && {
+            hint: hints.slice(0, HINTS_GIVEN).join(". "),
+          }),
+        },
       },
     );
   }

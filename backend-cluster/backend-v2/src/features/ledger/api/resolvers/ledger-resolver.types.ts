@@ -878,6 +878,13 @@ export class SliceWriteError {
     description: "The engine's stable error code, such as E3001",
   })
   code?: string;
+
+  @Field(() => String, {
+    nullable: true,
+    description:
+      "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance",
+  })
+  hint?: string;
 }
 
 /**

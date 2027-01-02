@@ -660,9 +660,11 @@ only when `valid` is `true`, then re-issues the identical call with
 holds on REST (`dryRun`) and GraphQL, which carry `valid` next to `newErrors`.
 A preview also writes nothing.
 
-Each `newErrors` item is `{message, source?, code?}`: the message, the
-`file:line` of the offending directive when bean-check reports one, and the
-engine's stable error `code` (for example `E1001`) when it has one. A
+Each `newErrors` item is `{message, source?, code?, hint?}`: the message, the
+`file:line` of the offending directive when bean-check reports one, the
+engine's stable error `code` (for example `E1001`) when it has one, and a `hint`
+with what to do about it where the ledger can tell. The error of a refused
+commit starts its own `hint` with those (w31-routine/802). A
 preview and a refusal commit nothing, so the entry and text writes
 (`appendLedgerText`, `addLedgerEntries`, `updateEntrySource`,
 `deleteEntrySource`, `deleteEntrySources`, `moveEntrySources`), an
@@ -3925,6 +3927,23 @@ price beside an income account closes the other), and where only the order sent
 passes the check. A day's trades sent in two calls, or to two files, are not put
 in order. `appendLedgerText` keeps the order of its text, so put each purchase
 above its sale there.
+
+A `balance` from a statement needs its day and its sign. Beancount checks a
+balance at the start of its day, before that day's transactions, so a closing
+balance of 2026-08-20 is dated 2026-08-21. And an amount owed is negative: a card
+that owes 150.00 USD is asserted as `-150.00 USD`. A figure entered as printed
+fails, by the day's own spending or by twice the debt, and a `pad` that hides it
+counts the day twice, or makes the debt an asset. bean-check calls that valid,
+so the entry writes above refuse it (w31-routine/802). `CLOSING_DAY_BALANCE` is a
+balance that the day's own postings reach by its end. `UNSIGNED_BALANCE` is a
+positive one on a liability that owes, as the ledger names its liabilities, or
+one that is the closing balance with its sign left off. The message names the
+day's postings and gives the balance to send, mostly with no pad. Without a pad
+the balance fails in bean-check's words, and its `hint` gives the same reason.
+`allowInvalid` records the balance, as for a card that is really in credit. Left
+alone are a pad on an account whose day has no postings or whose postings do not
+reach the figure, an opening balance, income and equity accounts, and a pad that
+the ledger's own next balance needs.
 
 Postings take string-valued `meta`, written beneath the posting line;
 so does every directive but a budget — `open`, `close`, `commodity`, `price`,

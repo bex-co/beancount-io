@@ -117,7 +117,7 @@ import {
   type ProjectedLedgerErrors,
 } from "@/features/ledger/utils/new-ledger-errors";
 import { orphanedBudgets } from "@/features/ledger/utils/orphaned-budgets";
-import { withLotErrors } from "@/features/ledger/utils/unnamed-lots";
+import { withEntryErrors } from "@/features/ledger/utils/entry-errors";
 import type { CacheHelper } from "@/shared/cache";
 import { logger } from "@/shared/logger";
 import {
@@ -1169,9 +1169,10 @@ export class LedgerJournalService {
    *
    * So is a posting an edit leaves with no lot named, where its account holds
    * any, with no date for a lot that the entry moves, with a gain that no
-   * posting takes, or with a lot that its account does not hold, unless the
-   * entry had it already (w31-routine/797, w31-routine/799 to w31-routine/801,
-   * {@link withLotErrors}).
+   * posting takes, or with a lot that its account does not hold, and a balance
+   * that only a pad makes hold on its closing day or without its sign, unless
+   * the entry had it already (w31-routine/797, w31-routine/799 to
+   * w31-routine/802, {@link withEntryErrors}).
    */
   private async projectWriteErrors(
     loaded: LoadedLedgerWithManagedPrices,
@@ -1209,7 +1210,7 @@ export class LedgerJournalService {
     const checked = await projectNewLedgerErrors(
       replaced.length === 0
         ? after
-        : await withLotErrors(
+        : await withEntryErrors(
             after,
             { files: projected, entryPoint, repoPaths },
             linesOf(({ lines }) => lines),

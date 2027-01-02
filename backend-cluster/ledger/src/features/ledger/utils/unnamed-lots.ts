@@ -58,6 +58,14 @@ import {
   type LedgerAround,
   type Sent,
 } from "./unheld-lots";
+import {
+  notHad,
+  parsePlaced,
+  startsIn,
+  type EntryError,
+  type LedgerFiles,
+  type ReplacedEntries,
+} from "./written-entries";
 
 /**
  * Postings that name no lot, beside lots their account holds at cost
@@ -78,13 +86,6 @@ import {
  * them (`unheld-lots.ts`).
  */
 export const UNNAMED_LOT_CODE = "UNNAMED_LOT";
-
-/** A ledger's files, as a write finds them or would leave them. */
-export interface LedgerFiles {
-  files: FileMap;
-  entryPoint: string;
-  repoPaths?: readonly string[];
-}
 
 /** What a posting is when it names the lots it takes, or its cost. */
 interface Correction {
@@ -234,15 +235,9 @@ function messageOf(
 const named = ({ date, narration }: Transaction) =>
   `the entry of ${date}${narration ? ` "${narration}"` : ""}`;
 
-/** A posting's error, and what tells it in an edit. */
-interface LotError {
-  key: string;
-  error: BeancountErrorPublic;
-}
-
 /** What one pass over a ledger's entries found. */
 interface Reading {
-  found: LotError[];
+  found: EntryError[];
   /** Why an entry finds no lot ({@link refusalKey}), for its error to say. */
   causes: Map<string, string>;
 }
@@ -326,7 +321,7 @@ function readLots(
   const defaultMethod = defaultBookingMethod(source);
   const methods = new Map<string, string>();
   const methodOf = (account: string) => methods.get(account) ?? defaultMethod;
-  const found: LotError[] = [];
+  const found: EntryError[] = [];
   const causes: Reading["causes"] = new Map();
   const explained = new Set<
     Correction["kind"] | "undated" | "untaken" | "unheld"
@@ -761,24 +756,6 @@ function readLots(
   return { found, causes };
 }
 
-/** Whether an entry starts on one of the lines `written`. */
-function startsIn(
-  written: readonly ReplacedSourceRange[],
-): (entry: Transaction) => boolean {
-  const lines = new Set(
-    written.flatMap(({ file, startLine, lineCount }) =>
-      Array.from(
-        { length: lineCount },
-        (_, index) => `${file}:${startLine + index + 1}`,
-      ),
-    ),
-  );
-  return (entry) => {
-    const at = getDirectiveSourceLocation(entry);
-    return at !== undefined && lines.has(`${at.filename}:${at.lineno}`);
-  };
-}
-
 /** A reduction that found no lot, as the engine words it. */
 const NO_LOT =
   /^(No matching lot for (\S+) in (\S+))( \((\d{4}-\d{2}-\d{2}), "(.*)"\))$/s;
@@ -810,12 +787,7 @@ async function readEntries(
   ledger: LedgerFiles,
   written: readonly ReplacedSourceRange[],
 ): Promise<Reading> {
-  const { files, entryPoint, repoPaths } = ledger;
-  const snapshot = await parseLedgerFiles(files, entryPoint, {
-    repoPaths,
-    includeSourceDetails: true,
-  });
-  return readLots(snapshot, ledger, startsIn(written));
+  return readLots(await parsePlaced(ledger), ledger, startsIn(written));
 }
 
 /**
@@ -832,7 +804,7 @@ export async function withLotErrors(
   errors: readonly BeancountErrorPublic[],
   ledger: LedgerFiles,
   written: readonly ReplacedSourceRange[],
-  replaced?: { ledger: LedgerFiles; lines: readonly ReplacedSourceRange[] },
+  replaced?: ReplacedEntries,
 ): Promise<BeancountErrorPublic[]> {
   if (!writesCosts(ledger)) return [...errors];
   const { files, entryPoint, repoPaths } = ledger;
@@ -844,11 +816,7 @@ export async function withLotErrors(
   let { found } = own;
   if (found.length > 0 && replaced) {
     const before = await readEntries(replaced.ledger, replaced.lines);
-    const had = before.found.map(({ key }) => key);
-    found = found.filter(({ key }) => {
-      const at = had.indexOf(key);
-      return at < 0 || !had.splice(at, 1);
-    });
+    found = notHad(found, before.found);
   }
   return [
     ...found.map(({ error }) => error),

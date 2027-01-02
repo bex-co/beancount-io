@@ -396,6 +396,10 @@
                 },
                 "code": {
                   "type": "string"
+                },
+                "hint": {
+                  "type": "string",
+                  "description": "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance."
                 }
               },
               "required": [
@@ -11159,6 +11163,10 @@
                           },
                           "code": {
                             "type": "string"
+                          },
+                          "hint": {
+                            "type": "string",
+                            "description": "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance."
                           }
                         },
                         "required": [
@@ -11521,6 +11529,10 @@
                           },
                           "code": {
                             "type": "string"
+                          },
+                          "hint": {
+                            "type": "string",
+                            "description": "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance."
                           }
                         },
                         "required": [
@@ -11834,6 +11846,10 @@
                           },
                           "code": {
                             "type": "string"
+                          },
+                          "hint": {
+                            "type": "string",
+                            "description": "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance."
                           }
                         },
                         "required": [
@@ -12083,6 +12099,10 @@
                           },
                           "code": {
                             "type": "string"
+                          },
+                          "hint": {
+                            "type": "string",
+                            "description": "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance."
                           }
                         },
                         "required": [
@@ -12338,6 +12358,10 @@
                           },
                           "code": {
                             "type": "string"
+                          },
+                          "hint": {
+                            "type": "string",
+                            "description": "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance."
                           }
                         },
                         "required": [
@@ -12622,6 +12646,10 @@
                           },
                           "code": {
                             "type": "string"
+                          },
+                          "hint": {
+                            "type": "string",
+                            "description": "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance."
                           }
                         },
                         "required": [
@@ -12904,6 +12932,10 @@
                           },
                           "code": {
                             "type": "string"
+                          },
+                          "hint": {
+                            "type": "string",
+                            "description": "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance."
                           }
                         },
                         "required": [
@@ -13199,6 +13231,10 @@
                           },
                           "code": {
                             "type": "string"
+                          },
+                          "hint": {
+                            "type": "string",
+                            "description": "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance."
                           }
                         },
                         "required": [
@@ -13475,6 +13511,10 @@
                           },
                           "code": {
                             "type": "string"
+                          },
+                          "hint": {
+                            "type": "string",
+                            "description": "What to do about the error, where the ledger can tell, such as the date for a statement's closing balance."
                           }
                         },
                         "required": [

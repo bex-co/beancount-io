@@ -209,6 +209,7 @@ export type AgentToolOutputs = {
             message: string;
             source?: string;
             code?: string;
+            hint?: string;
           }
         >;
         valid: boolean;

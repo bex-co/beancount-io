@@ -28,6 +28,9 @@ import type { McpRequestContext } from "@/features/ai-agent/api/mcp-context";
  * tells it about: the bulk route by `checkLots`, the projected check by the
  * lines in `written`. A write that left either out read as valid. The fake
  * ledger answers as the real one does, and nothing when it is not asked.
+ *
+ * w31-routine/802: and a balance that fails, whose error keeps bean-check's
+ * words and says in a `hint` what to send instead.
  */
 
 const config = { api: { scopeEnforcement: "enforce" } } as AppConfig;
@@ -38,6 +41,7 @@ const identity: Identity = {
   ledgerScope: "alice/main",
 };
 
+const BALANCE = "2026-08-20 balance Assets:Cash  5.00 USD";
 const MAIN = [
   "2026-01-01 open Assets:Broker",
   "2026-01-01 open Assets:Cash",
@@ -52,6 +56,9 @@ const MAIN = [
 ].join("\n");
 const UNNAMED = "Assets:Broker -5 ACME @ 120 USD names no lot";
 const IMBALANCE = "Transaction does not balance: residual -100.00 USD";
+const FAILED =
+  "Balance failed for Assets:Cash: expected 5.00 USD, got 9.00 USD (4.00 too much)";
+const HINT = "For a closing balance, use the next day's date";
 
 const envelope = (data: unknown) => ({ data: { success: true, data } });
 const decode = (content: string) => Buffer.from(content, "base64").toString();
@@ -60,6 +67,17 @@ const at = (text: string, pattern: RegExp) =>
 
 /** What the ledger finds wrong with `text`, asked about its `judged` lines. */
 function verdict(text: string, judged: readonly number[]) {
+  const balance = at(text, / balance /);
+  if (balance > 0) {
+    return [
+      {
+        message: FAILED,
+        code: "E2001",
+        source: { filename: "main.bean", lineno: balance },
+        hint: judged.includes(balance) ? HINT : null,
+      },
+    ];
+  }
   const sale = at(text, /\* "sell"$/);
   if (sale === 0) return [];
   const source = { filename: "main.bean", lineno: sale };
@@ -80,7 +98,7 @@ function verdict(text: string, judged: readonly number[]) {
 }
 
 type BulkBody = {
-  entries: { item: { postings: { account: string }[] } }[];
+  entries: { item: { postings?: { account: string }[] } }[];
   allowInvalid?: boolean;
   dryRun?: boolean;
   checkLots?: boolean;
@@ -88,9 +106,12 @@ type BulkBody = {
 
 const addBulkEntries = jest.fn(
   async (_owner: string, _name: string, body: BulkBody) => {
-    const gain = body.entries[0]!.item.postings.length > 2;
+    const { postings } = body.entries[0]!.item;
+    const gain = postings && postings.length > 2;
     const errors = verdict(
-      `2026-08-20 * "sell"${gain ? "\n  Income:Gains -100 USD" : ""}`,
+      postings
+        ? `2026-08-20 * "sell"${gain ? "\n  Income:Gains -100 USD" : ""}`
+        : BALANCE,
       body.checkLots ? [1] : [],
     );
     if (errors.length > 0 && !body.allowInvalid) {
@@ -98,7 +119,12 @@ const addBulkEntries = jest.fn(
       throw new FavaApiError(detail, 400, {
         error: detail,
         code: "NEW_LEDGER_ERRORS",
-        details: { count: errors.length, detail, action: "add" },
+        details: {
+          count: errors.length,
+          detail,
+          action: "add",
+          ...(postings ? {} : { hint: HINT }),
+        },
       });
     }
     return envelope({
@@ -220,15 +246,38 @@ const saleText = (gain: boolean) =>
   `2026-08-20 * "sell"\n  Assets:Broker  -5 ACME @ 120 USD\n  Assets:Cash  600 USD\n${gain ? "  Income:Gains  -100 USD\n" : ""}`;
 
 type Write = "entries" | "text";
-type Options = { gain?: boolean; dryRun?: boolean; allowInvalid?: boolean };
+type Options = {
+  gain?: boolean;
+  balance?: boolean;
+  dryRun?: boolean;
+  allowInvalid?: boolean;
+};
+const balanceEntry = {
+  date: "2026-08-20",
+  account: "Assets:Cash",
+  amount: units("5.00", "USD"),
+};
+/** What a write sends: a balance, or the sale with its gain or without. */
+const textOf = ({ gain = false, balance }: Options) =>
+  balance ? `${BALANCE}\n` : saleText(gain);
+const entriesOf = ({ gain = false, balance }: Options) => [
+  balance
+    ? { type: "balance", entry: balanceEntry }
+    : { type: "transaction", entry: saleEntry(gain) },
+];
+const flagsOf = ({ dryRun, allowInvalid }: Options) => ({
+  dryRun,
+  allowInvalid,
+});
 type Answer = {
   code?: string;
   message?: string;
+  hint?: string;
   valid?: boolean;
-  newErrors?: { message: string; source?: string }[];
+  newErrors?: { message: string; source?: string; hint?: string }[];
 };
 
-const overRest = async (write: Write, { gain = false, ...flags }: Options) => {
+const overRest = async (write: Write, options: Options) => {
   const response = await fetch(
     `${rest.url}/api-gateway/v1/ledgers/alice/main/${write === "text" ? "directives/text" : "entries"}`,
     {
@@ -236,35 +285,37 @@ const overRest = async (write: Write, { gain = false, ...flags }: Options) => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         ...(write === "text"
-          ? { text: saleText(gain) }
-          : { entries: [{ type: "transaction", entry: saleEntry(gain) }] }),
-        ...flags,
+          ? { text: textOf(options) }
+          : { entries: entriesOf(options) }),
+        ...flagsOf(options),
       }),
     },
   );
   const body = await response.json();
-  return (response.ok ? body : body.error) as Answer;
+  return (
+    response.ok ? body : { ...body.error, ...body.error.metadata }
+  ) as Answer;
 };
-const overGraphql = async (
-  write: Write,
-  { gain = false, ...flags }: Options,
-) => {
+const overGraphql = async (write: Write, options: Options) => {
   const [field, type, value] =
     write === "text"
-      ? ["appendLedgerText", "String!", saleText(gain)]
+      ? ["appendLedgerText", "String!", textOf(options)]
       : [
           "bulkEntries",
           "[AddEntryInput!]!",
-          [{ type: "TRANSACTION", transaction: saleEntry(gain) }],
+          entriesOf(options).map(({ type, entry }) => ({
+            type: type.toUpperCase(),
+            [type]: entry,
+          })),
         ];
   const result = await graphql({
     schema,
     source: `mutation($value:${type},$dryRun:Boolean,$allowInvalid:Boolean){
       ${field}(ledgerId:"alice/main",${write === "text" ? "text" : "entries"}:$value,dryRun:$dryRun,allowInvalid:$allowInvalid) {
-        valid newErrors { message source }
+        valid newErrors { message source hint }
       }
     }`,
-    variableValues: { value, ...flags },
+    variableValues: { value, ...flagsOf(options) },
     contextValue: {
       identity,
       getCurrentIdentity: () => identity,
@@ -274,18 +325,22 @@ const overGraphql = async (
   const [error] = result.errors ?? [];
   if (error) {
     const { message, extensions } = formatError(error.toJSON(), error);
-    return { message, code: extensions?.code } as Answer;
+    return {
+      message,
+      code: extensions?.code,
+      hint: extensions?.hint,
+    } as Answer;
   }
   return result.data![field as string] as Answer;
 };
-const overMcp = async (write: Write, { gain = false, ...flags }: Options) => {
+const overMcp = async (write: Write, options: Options) => {
   const result = await client.callTool({
     name: write === "text" ? "appendLedgerText" : "addLedgerEntries",
     arguments: {
       ...(write === "text"
-        ? { text: saleText(gain) }
-        : { entries: [{ type: "transaction", entry: saleEntry(gain) }] }),
-      ...flags,
+        ? { text: textOf(options) }
+        : { entries: entriesOf(options) }),
+      ...flagsOf(options),
     },
   });
   const content = result.structuredContent as {
@@ -325,4 +380,25 @@ describe.each(Object.entries(SURFACES))("%s", (_surface, send) => {
       });
     });
   });
+
+  it.each(["entries", "text"] as const)(
+    "a balance that fails, sent as %s, is told what to send in a hint",
+    async (write) => {
+      const error = { message: FAILED, hint: HINT };
+      expect(await send(write, { balance: true, dryRun: true })).toMatchObject({
+        valid: false,
+        newErrors: [error],
+      });
+      expect(
+        await send(write, { balance: true, allowInvalid: true }),
+      ).toMatchObject({ newErrors: [error] });
+      expect(await send(write, { balance: true })).toMatchObject({
+        code: "VALIDATION_FAILED",
+        message: expect.stringContaining(FAILED),
+        hint: expect.stringMatching(
+          new RegExp(`^${HINT}\\. The .* pass \`allowInvalid: true\``),
+        ),
+      });
+    },
+  );
 });

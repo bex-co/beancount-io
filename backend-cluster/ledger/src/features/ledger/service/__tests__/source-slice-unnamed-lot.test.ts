@@ -3,7 +3,7 @@ import { commitLedgerFiles } from "@/features/ledger/operations/commit-ledger-fi
 import { findEntrySliceAsync } from "@/foundation/rustledger/source-slice-worker";
 import { parseLedgerFiles, sliceSha256 } from "@/foundation/rustledger";
 import { LedgerJournalService } from "@/features/ledger/service/ledger-journal-service";
-import { bookedLedger } from "@/features/ledger/utils/__tests__/booked-ledger";
+import { paddedLedger } from "@/features/ledger/utils/__tests__/padded-ledger";
 import { NewLedgerErrorsError } from "@/shared/errors";
 
 // w31-routine/797: an edit that takes the lot off a sale committed as clean.
@@ -49,6 +49,7 @@ const MOVE = [
   "  Assets:Broker -3 ACME {100 USD, 2026-08-03}",
   "  Assets:Other 3 ACME {100 USD, 2026-08-03}",
 ].join("\n");
+const BALANCE = "2026-08-24 balance Assets:Bank 100.00 USD";
 const MAIN = `2026-08-03 * "buy"
   Assets:Broker 10 ACME {100 USD, 2026-08-03}
   Assets:Cash -1000 USD
@@ -58,6 +59,18 @@ ${SALE}
 ${NO_LOT}
 
 ${MOVE}
+
+2026-08-02 * "in"
+  Assets:Bank 100.00 USD
+  Equity:Opening
+
+2026-08-24 * "out"
+  Assets:Bank -5.00 USD
+  Expenses:Food
+
+2026-08-23 pad Assets:Bank Equity:Opening
+
+${BALANCE}
 `;
 
 beforeEach(() => {
@@ -84,8 +97,7 @@ beforeEach(() => {
     },
   );
   parseMock.mockImplementation(async (files: Record<string, string>) => ({
-    ...bookedLedger(files["main.bean"]!),
-    errors: [],
+    ...paddedLedger(files["main.bean"]!),
     sourceDetails: {},
   }));
 });
@@ -163,4 +175,38 @@ it("refuses an edit that sells a lot from an account that does not hold it", asy
     ),
   });
   expect(commitMock).not.toHaveBeenCalled();
+});
+
+// w31-routine/802: the pad makes it hold, and the day's posting counts twice.
+it("refuses an edit that asserts a day's closing balance with a pad", async () => {
+  await expect(
+    edit(BALANCE, BALANCE.replace("100.00", "95.00")),
+  ).rejects.toMatchObject({
+    constructor: NewLedgerErrorsError,
+    message: expect.stringContaining(
+      "`2026-08-25 balance Assets:Bank 95.00 USD`",
+    ),
+  });
+  const { validation } = await edit(
+    BALANCE,
+    `${BALANCE}\n  note: "kept"`,
+    true,
+  );
+  expect(validation.newErrors).toEqual([]);
+  expect(commitMock).not.toHaveBeenCalled();
+});
+
+it("refuses an edit to a balance that fails, with the reason as its hint", async () => {
+  await expect(
+    edit(BALANCE, "2026-08-20 balance Assets:Cash -400 USD"),
+  ).rejects.toMatchObject({
+    message: expect.stringContaining("Balance failed for Assets:Cash"),
+    metadata: {
+      details: {
+        hint: expect.stringContaining(
+          "`2026-08-21 balance Assets:Cash -400 USD`",
+        ),
+      },
+    },
+  });
 });

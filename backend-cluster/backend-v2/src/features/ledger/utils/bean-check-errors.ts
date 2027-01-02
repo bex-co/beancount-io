@@ -24,6 +24,11 @@ export interface BeanCheckError {
    * transaction to a generic validation failure the day it changed.
    */
   readonly code?: string;
+  /**
+   * What to do about it, where the ledger service can tell: a balance asserted
+   * on its closing day, or without the sign of a debt (w31-routine/802).
+   */
+  readonly hint?: string;
 }
 
 /** A transaction whose postings do not sum to zero, per the ledger engine. */
@@ -117,6 +122,7 @@ export function toBeanCheckErrors(
     message: string;
     source?: { filename: string; lineno: number } | null;
     code?: string | null;
+    hint?: string | null;
     severity?: string | null;
   }[],
 ): BeanCheckError[] {
@@ -128,6 +134,7 @@ export function toBeanCheckErrors(
         ? { source: `${error.source.filename}:${error.source.lineno}` }
         : {}),
       ...(error.code ? { code: error.code } : {}),
+      ...(error.hint ? { hint: error.hint } : {}),
     }));
 }
 
@@ -652,6 +659,7 @@ export function toReportedProjection(data: {
         message: string;
         source?: { filename: string; lineno: number } | null;
         code?: string | null;
+        hint?: string | null;
         severity?: string | null;
       }[]
     | null;

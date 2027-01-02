@@ -17,11 +17,14 @@ class FileCommitAckNewErrorsItem:
         message (str):
         source (str | Unset):
         code (str | Unset):
+        hint (str | Unset): What to do about the error, where the ledger can tell, such as the date for a statement's
+            closing balance.
     """
 
     message: str
     source: str | Unset = UNSET
     code: str | Unset = UNSET
+    hint: str | Unset = UNSET
 
     def to_dict(self) -> dict[str, Any]:
         message = self.message
@@ -29,6 +32,8 @@ class FileCommitAckNewErrorsItem:
         source = self.source
 
         code = self.code
+
+        hint = self.hint
 
         field_dict: dict[str, Any] = {}
 
@@ -41,6 +46,8 @@ class FileCommitAckNewErrorsItem:
             field_dict["source"] = source
         if code is not UNSET:
             field_dict["code"] = code
+        if hint is not UNSET:
+            field_dict["hint"] = hint
 
         return field_dict
 
@@ -53,10 +60,13 @@ class FileCommitAckNewErrorsItem:
 
         code = d.pop("code", UNSET)
 
+        hint = d.pop("hint", UNSET)
+
         file_commit_ack_new_errors_item = cls(
             message=message,
             source=source,
             code=code,
+            hint=hint,
         )
 
         return file_commit_ack_new_errors_item

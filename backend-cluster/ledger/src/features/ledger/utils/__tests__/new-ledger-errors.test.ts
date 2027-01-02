@@ -1066,6 +1066,27 @@ describe("refuseProjectedErrors over the write's edits", () => {
     throw new Error("the write was not refused");
   };
 
+  // w31-routine/802: the message keeps bean-check's words.
+  it("carries the hints of its errors, each once and three at most", () => {
+    const hinted = (...hints: (string | null)[]) =>
+      refusal(
+        hints.map((hint, line) => ({
+          ...at(FAILED, "main.bean", line + 1),
+          hint,
+        })),
+        [],
+      );
+    expect(hinted("Use the next day", null, "Use the next day")).toMatchObject({
+      metadata: { details: { count: 3, hint: "Use the next day" } },
+    });
+    expect(hinted("a", "b", "c", "d")).toMatchObject({
+      metadata: { details: { hint: "a. b. c" } },
+    });
+    expect(
+      (hinted(null) as NewLedgerErrorsError).metadata!.details,
+    ).not.toHaveProperty("hint");
+  });
+
   it("names an error in an entry the write adds by that entry", () => {
     const refused = refusal(
       [at(INACTIVE, "main.bean", 94)],

@@ -122,17 +122,21 @@ const beanCheckErrorSchema = z.object({
   // errors. Declared because the published schema is `additionalProperties:
   // false`, so a schema-validating client rejects a result carrying it.
   code: z.string().optional(),
+  // What to do about it, where the ledger can tell (w31-routine/802).
+  hint: z.string().optional(),
 });
 // The named type lives in `@/features/ledger/utils/bean-check-errors`; this
 // schema exists only to shape `withWriteOutcome` below.
 
 /**
  * bean-check's verdict around a write: how many errors existed before and
- * after, and which ones the write introduced (diffed by message+source).
+ * after, and which ones the write introduced (diffed by message+source). The
+ * counts are plain numbers, as {@link pageInfoSchema}'s is: the bounds that
+ * `.int()` publishes, in every write tool, paid for the errors' `hint`.
  */
 export const writeValidationSchema = z.object({
-  errorsBefore: z.number().int(),
-  errorsAfter: z.number().int(),
+  errorsBefore: z.number(),
+  errorsAfter: z.number(),
   newErrors: z.array(beanCheckErrorSchema),
   valid: z.boolean(),
   // Present, as false, when bean-check could not run; see checkError.

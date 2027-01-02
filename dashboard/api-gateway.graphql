@@ -3362,6 +3362,11 @@ type SliceWriteError {
 
   """The engine's stable error code, such as E3001"""
   code: String
+
+  """
+  What to do about the error, where the ledger can tell, such as the date for a statement's closing balance
+  """
+  hint: String
 }
 
 type RenamePreviewFile {
@@ -3682,6 +3687,11 @@ type DirectiveTextError {
 
   """The engine's stable error code, such as E3001"""
   code: String
+
+  """
+  What to do about the error, where the ledger can tell, such as the date for a statement's closing balance
+  """
+  hint: String
 }
 
 input AddEntryInput {

@@ -1471,6 +1471,25 @@ account names the entry that left it short. `unheld-lot-corrections.ts` finds th
 account that has the lot and words the message, and `scripts/unheld-lots.ts`
 sends its postings back to the engine.
 
+## Validation: a statement's balance that only a pad makes hold
+
+Stock checks a balance at the start of its day and holds a debt as a negative
+number. A statement gives the end of its last day, and prints what is owed as
+positive. A `pad` makes either figure hold, and stock calls the ledger valid. The
+writes that judge lots judge such a balance too (`statement-balances.ts`,
+w31-routine/802): `CLOSING_DAY_BALANCE` where the day's own postings take the
+account to the figure, and `UNSIGNED_BALANCE` where the figure is positive and the
+liability owes. Each balance is read without what its pad puts in, and without
+the pads of the slips above it. The rule is that of `misstated_balances` in
+`bea`'s `adding.py`, with three differences: a positive figure on a liability
+that owes another amount is refused, where `bea` writes it with a warning; income
+and equity accounts are left alone; and a figure that is what an account's
+holdings are worth is not looked for. Where no pad serves it, the balance fails
+with stock's message, and the reason goes into the error's `hint`, which a refusal
+carries in `details.hint`. `yarn verify:rustledger`
+(`scripts/statement-balances.ts`) sends the balances that the messages give back
+to the engine.
+
 ## Writing: the order of a day's trades
 
 Stock books one day's entries in the order of their lines, so a sale above its

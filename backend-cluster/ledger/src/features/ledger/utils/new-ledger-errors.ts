@@ -514,6 +514,7 @@ export function refuseProjectedErrors(
   const introduced = projection.newErrors.map((error) => ({
     message: error.message,
     at: citation(error, edits),
+    hint: error.hint,
   }));
   if (introduced.length === 0) return;
   const [only] = introduced;

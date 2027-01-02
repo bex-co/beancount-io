@@ -7,6 +7,8 @@ import {
 
 const HEADER = /^(\d{4}-\d{2}-\d{2}) \* "(.*)"$/;
 const OPEN = /^(\d{4}-\d{2}-\d{2}) open (\S+)(?: "(\w+)")?$/;
+const PAD = /^(\d{4}-\d{2}-\d{2}) pad (\S+) (\S+)$/;
+const BALANCE = /^(\d{4}-\d{2}-\d{2}) balance (\S+) +(\S+)(?: ~ (\S+))? (\S+)$/;
 const POSTING =
   /^ {2}(\S+) (\S+) (\S+)(?: \{(\S+) ([^\s,}]+)(?:, ([\d-]+))?\})?(?: @ (\S+) (\S+))?$/;
 const NO_AMOUNT = /^ {2}([A-Z]\S+)$/;
@@ -77,6 +79,8 @@ export function bookedLedger(
     }
     const open = OPEN.exec(line);
     const header = HEADER.exec(line);
+    const pad = PAD.exec(line);
+    const balance = BALANCE.exec(line);
     let directive: DirectiveJson;
     if (open) {
       const [, date, account, booking] = open;
@@ -100,6 +104,23 @@ export function bookedLedger(
         postings,
       } as unknown as DirectiveJson;
       if (narration === "refused") markUnbookedDirective(directive);
+    } else if (pad) {
+      const [, date, account, source_account] = pad;
+      directive = {
+        type: "pad",
+        date,
+        account,
+        source_account,
+      } as DirectiveJson;
+    } else if (balance) {
+      const [, date, account, number, tolerance, currency] = balance;
+      directive = {
+        type: "balance",
+        date: date!,
+        account: account!,
+        amount: { number: number!, currency: currency! },
+        ...(tolerance && { tolerance }),
+      } as DirectiveJson;
     } else return;
     directives.push(directive);
     places.push({ filename: "main.bean", lineno: index + 1, postingLines: [] });

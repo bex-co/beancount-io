@@ -29,6 +29,9 @@ import {
  */
 export const MAX_APPENDED_DIRECTIVES = 50;
 
+/** At most this many errors' hints go with a refusal, as the ledger gives. */
+const HINTS_GIVEN = 3;
+
 /** One bean-check error as the ledger service reports it. */
 export type DirectiveTextError = BeanCheckError;
 
@@ -122,7 +125,11 @@ export function unbalancedOrValidationError(
   // No code, the wording decides — the hint must not claim valid Beancount
   // for text that does not parse (w23-routine/093).
   const hasParse = hasParseError(newErrors);
+  const hints = [...new Set(newErrors.flatMap(({ hint }) => hint ?? []))];
   return new NewLedgerErrorsError("text", newErrors.length, detail, {
     hasParseError: hasParse,
+    ...(hints.length > 0 && {
+      errorHint: hints.slice(0, HINTS_GIVEN).join(". "),
+    }),
   });
 }

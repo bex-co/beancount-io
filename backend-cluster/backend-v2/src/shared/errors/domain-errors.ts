@@ -253,6 +253,8 @@ export class NewLedgerErrorsError extends ValidationError {
       hasParseError?: boolean;
       /** False for a write with no `allowInvalid` to pass (w1/202). */
       offersAllowInvalid?: boolean;
+      /** What the errors themselves say to do, which comes first (w31-routine/802). */
+      errorHint?: string;
     },
   ) {
     const { field, subject, valid, invalid, fix } =
@@ -266,9 +268,10 @@ export class NewLedgerErrorsError extends ValidationError {
     // A semantic-only breakage keeps "valid but would break the ledger";
     // when the text itself does not parse, saying so points the agent at
     // the lines instead of the ledger (w23-routine/093).
+    const own = opts?.errorHint ? `${opts.errorHint}. ` : "";
     const hint = opts?.hasParseError
-      ? `The ${invalid} — the message names each new error. ${remedy}`
-      : `The ${valid} but would break the ledger — the message names each new error. ${remedy}`;
+      ? `${own}The ${invalid} — the message names each new error. ${remedy}`
+      : `${own}The ${valid} but would break the ledger — the message names each new error. ${remedy}`;
     super(
       field,
       `${subject} would introduce ${count} new bean-check error${count === 1 ? "" : "s"}: ${newLedgerErrors}`,
