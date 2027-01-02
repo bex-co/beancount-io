@@ -97,7 +97,7 @@ function loadCard(): (props: Record<string, unknown>) => Node {
         periods: ["2024-03", "2025-03"],
       }),
     },
-    "../selectors/select-earlier-omissions": {
+    "@/common/earlier-omissions": {
       // Stands for a curve whose earlier months, outside 6M, leave euros out.
       selectEarlierOmissions: ({ points, range }: Record<string, unknown>) =>
         points && range !== "6M" ? { rest: points, points: [] } : undefined,

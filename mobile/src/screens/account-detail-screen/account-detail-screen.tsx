@@ -60,8 +60,10 @@ import { formatExactUnits, formatUnits } from "@/common/number-utils";
 import { partSeparator } from "@/common/number-locale";
 import {
   selectAccountBalanceDisplay,
+  selectAccountBalancePoints,
   selectAccountBalanceSeries,
   selectAccountUnitsExactFigures,
+  selectAccountUnitsPoints,
   selectAccountUnitsScale,
   selectAccountUnitsSeries,
 } from "@/screens/account-detail-screen/selectors/select-account-balance-series";
@@ -310,6 +312,15 @@ const AccountDetailScreenImpl = ({
       currentBalance,
       today,
     ],
+  );
+  // The balances behind that curve: a month that held euros, exchanged since,
+  // names them, or the curve reads the exchange as a gain (w31-routine/796).
+  const chartBalances = useMemo(
+    () =>
+      unitsCurrency
+        ? selectAccountUnitsPoints(unitsReportData, today)
+        : selectAccountBalancePoints(reportData, currentBalance, today),
+    [reportData, unitsCurrency, unitsReportData, currentBalance, today],
   );
   // Every chart point and change at the widest scale the series holds, not
   // the latest balance's (w21/125).
@@ -676,6 +687,7 @@ const AccountDetailScreenImpl = ({
             currency={unitsCurrency ?? currency}
             formatValue={formatChartValue}
             series={balanceSeries}
+            balances={chartBalances}
             // Skeleton only on first load: a pull-to-refresh keeps the chart
             // visible under the RefreshControl spinner rather than collapsing
             // it back to a tile.
@@ -714,6 +726,7 @@ const AccountDetailScreenImpl = ({
       unitsCurrency,
       formatChartValue,
       balanceSeries,
+      chartBalances,
       reportPending,
       unitsReportPending,
       valuationPending,

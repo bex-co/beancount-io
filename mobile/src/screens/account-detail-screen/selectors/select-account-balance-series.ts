@@ -1,6 +1,7 @@
 import { AccountReportQuery } from "@/generated-graphql/graphql";
 import { resolveCurrencyBalance } from "../../../common/balance-util";
 import {
+  DateBalancePoint,
   SeriesPoint,
   latestBalance,
   carryBalanceToToday,
@@ -100,6 +101,21 @@ export function selectAccountBalanceDisplay(
 }
 
 /**
+ * The balances behind a units curve, from the report read with
+ * `conversion: "units"`. Postings dated after today have not happened: a buy
+ * pre-entered for next month stood in for this month's balance (w21/517).
+ */
+export function selectAccountUnitsPoints(
+  data?: AccountReportQuery,
+  today?: string,
+): DateBalancePoint[] {
+  const points = data?.getLedgerAccountReport?.linechartData ?? [];
+  return today === undefined
+    ? points
+    : points.filter((point) => point.date <= today);
+}
+
+/**
  * An account's balance history in one commodity's units, from its report read
  * with `conversion: "units"`. Read strictly: a month holding none of the
  * commodity is zero, never the cash `resolveCurrencyBalance` would fall back to.
@@ -109,22 +125,16 @@ export function selectAccountUnitsSeries(
   data?: AccountReportQuery,
   today?: string,
 ): SeriesPoint[] {
-  const report = data?.getLedgerAccountReport;
-  const points = report?.linechartData;
   const series = startingFromZero(
     fromEmptyMonthEnd(
       forwardFillMonths(
         pointsToMonthlySeries(
           commodity,
-          // Postings dated after today have not happened: a buy pre-entered
-          // for next month stood in for this month's balance (w21/517).
-          today === undefined
-            ? points
-            : points?.filter((point) => point.date <= today),
+          selectAccountUnitsPoints(data, today),
           (balance, currency) => amountIn(balance, currency).number,
         ),
       ),
-      report?.accountBalanceData,
+      data?.getLedgerAccountReport?.accountBalanceData,
     ),
   );
   // Held units are the same until the next posting, so a quiet commodity
@@ -272,6 +282,43 @@ function boundedMonthEnds<T extends DatedBalance>(
 }
 
 /**
+ * The balances behind a money curve: the month-end rows, each valued at its
+ * own month-end prices. The change-only `linechartData` is valued at the date
+ * of the posting, so a holding left alone drew flat through every price move
+ * and then jumped to today's value (w21/420). It stays the fallback for a
+ * report without them.
+ */
+function valuedPoints(
+  data: AccountReportQuery | undefined,
+  day: string | undefined,
+): DateBalancePoint[] {
+  const report = data?.getLedgerAccountReport;
+  const changes = report?.linechartData;
+  const monthEnds = report?.accountBalanceData;
+  if (monthEnds?.length) return boundedMonthEnds(monthEnds, changes, day);
+  // The ledger sends a point only where the balance changed (w21/164), and
+  // does not stop at today: postings dated later have not happened (w21/516),
+  // so cut them before collapsing by month (as selectAccountUnitsPoints does)
+  // so a later posting this month cannot mask an earlier one.
+  return (changes ?? []).filter(
+    (point) => day === undefined || point.date <= day,
+  );
+}
+
+/**
+ * The same balances ending on today's, as the curve does: what
+ * `selectEarlierOmissions` names the other currencies of (w31-routine/796).
+ */
+export function selectAccountBalancePoints(
+  data: AccountReportQuery | undefined,
+  current: BalanceMap,
+  today: string,
+): DateBalancePoint[] {
+  const points = valuedPoints(data, today);
+  return current ? [...points, { date: today, balance: current }] : points;
+}
+
+/**
  * Convert an account report's monthly `linechartData` into a chart series in
  * the active currency: one (most recent) point per month, ascending by date.
  * Signed — an account balance can be negative (e.g. liabilities/credit cards).
@@ -282,32 +329,14 @@ export function selectAccountBalanceSeries(
   current?: { balance: BalanceMap; today: string },
   today?: string,
 ): SeriesPoint[] {
-  // The month-end balances, each valued at its own month-end prices. The
-  // change-only `linechartData` is valued at the date of the posting, so a
-  // holding left alone drew flat through every price move and then jumped to
-  // today's value (w21/420). It stays the fallback for a report without them.
-  const report = data?.getLedgerAccountReport;
-  const monthEnds = report?.accountBalanceData;
-  const day = current?.today ?? today;
-  // The ledger sends a point only where the balance changed (w21/164).
-  // The change-only fallback is not bounded above: postings dated after today
-  // have not happened (w21/516), so cut them before collapsing by month (as
-  // selectAccountUnitsSeries does) so a later posting this month cannot mask
-  // an earlier one or leak through either branch below.
-  const fallback =
-    day === undefined
-      ? report?.linechartData
-      : report?.linechartData?.filter((point) => point.date <= day);
   const series = fromEmptyMonthEnd(
     forwardFillMonths(
       pointsToMonthlySeries(
         currency,
-        monthEnds?.length
-          ? boundedMonthEnds(monthEnds, report?.linechartData, day)
-          : fallback,
+        valuedPoints(data, current?.today ?? today),
       ),
     ),
-    monthEnds,
+    data?.getLedgerAccountReport?.accountBalanceData,
   );
   // Without today's value (an account the trial balance does not list), the
   // last balance still holds until today (w21/240).

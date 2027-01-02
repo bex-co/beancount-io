@@ -22,7 +22,7 @@ import {
   filterBalanceSeriesByRange,
   seriesToChartArray,
 } from "@/common/series-util";
-import { selectEarlierOmissions } from "../selectors/select-earlier-omissions";
+import { selectEarlierOmissions } from "@/common/earlier-omissions";
 import { chartPageHeight } from "./chart-page-height";
 import { chartCaptionStyles } from "@/components/chart-caption";
 import { useGuest } from "@/common/guest/guest-context";

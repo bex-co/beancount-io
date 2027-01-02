@@ -3,9 +3,9 @@ import {
   pointsToMonthlySeries,
   type DateBalancePoint,
   type TimeRange,
-} from "../../../../common/series-util";
-import { en } from "../../../../translations/en";
-import { selectEarlierOmissions } from "../select-earlier-omissions";
+} from "../series-util";
+import { en } from "../../translations/en";
+import { selectEarlierOmissions } from "../earlier-omissions";
 
 // w31-routine/788: 9,000 EUR and 500 USD, exchanged in April, drew 500, 500,
 // 500, 10,400 on a card that no longer said a word about euros.
@@ -46,7 +46,7 @@ const plain = (text: string | undefined) =>
 const label = (month: string) => `${t(month)} 2026`;
 const EUROS = "Not in total: 9,000.00 EUR";
 
-describe("what earlier months leave out of a Home curve", () => {
+describe("what earlier months leave out of a balance curve", () => {
   it("names the euros at the months that held them, and the latest at rest", () => {
     const found = omissions(exchanged);
     expect(plain(found?.rest)).toBe(`${label("03")} · ${EUROS}`);

@@ -12,9 +12,11 @@ import { DashboardCard } from "@/components/dashboard-card";
 import { TimeRangePills } from "@/components/time-range-pills";
 import { LoadingTile } from "@/components/loading-tile";
 import { CardLoadFailure } from "@/components/card-load-failure";
+import { selectEarlierOmissions } from "@/common/earlier-omissions";
 import {
   RANGE_LABEL_KEYS,
   rangePillText,
+  type DateBalancePoint,
   SeriesPoint,
   TIME_RANGES,
   TimeRange,
@@ -48,6 +50,8 @@ type BalanceChartCardProps = {
   formatValue?: (value: number, includePlus?: boolean) => string;
   /** Full monthly series (ascending); sliced client-side by the range pills. */
   series: SeriesPoint[];
+  /** The balances behind `series`, whose other currencies its earlier months name. */
+  balances?: readonly DateBalancePoint[];
   loading: boolean;
   /**
    * The first load failed and there is nothing to draw. A failed refresh over
@@ -91,6 +95,7 @@ export function BalanceChartCard({
   currency,
   formatValue,
   series,
+  balances,
   loading,
   error,
   onRetry,
@@ -98,7 +103,7 @@ export function BalanceChartCard({
   neutral,
   onLabelPress,
 }: BalanceChartCardProps): JSX.Element {
-  const { t } = useTranslations();
+  const { t, locale } = useTranslations();
   const theme = useTheme().colorTheme;
   // Keys the caption to re-measure after a live text-size change (w22/023).
   const { fontScale } = useWindowDimensions();
@@ -158,6 +163,14 @@ export function BalanceChartCard({
         <InteractiveLineChartD3
           label={onLabelPress ? undefined : label}
           a11yLabel={label}
+          omissions={selectEarlierOmissions({
+            points: balances,
+            series,
+            range,
+            currency,
+            t,
+            locale,
+          })}
           labels={chart.labels}
           periods={chart.periods}
           numbers={chart.numbers}

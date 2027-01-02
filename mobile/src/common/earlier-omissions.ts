@@ -2,8 +2,8 @@ import {
   notInTotalNotes,
   notInTotalOf,
   type Translate,
-} from "../../../common/balance-display";
-import { partSeparator } from "../../../common/number-locale";
+} from "./balance-display";
+import { partSeparator } from "./number-locale";
 import {
   filterBalanceSeriesByRange,
   filterSeriesByRange,
@@ -11,7 +11,7 @@ import {
   type DateBalancePoint,
   type SeriesPoint,
   type TimeRange,
-} from "../../../common/series-util";
+} from "./series-util";
 
 /** What a curve's earlier figures leave out that its latest one does not. */
 export type EarlierOmissions = {

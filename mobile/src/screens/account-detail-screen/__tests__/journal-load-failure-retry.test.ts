@@ -182,6 +182,7 @@ function renderAccountDetail({
     "@/common/closed-account-mark": { closedAccountMark: () => null },
     "@/screens/account-detail-screen/selectors/select-account-balance-series": {
       selectAccountBalanceDisplay: () => ({ kind: "money" }),
+      selectAccountBalancePoints: () => [],
       selectAccountBalanceSeries: () => [],
     },
     "@/screens/account-detail-screen/selectors/select-account-journal": {
