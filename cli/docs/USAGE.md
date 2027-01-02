@@ -4052,7 +4052,8 @@ and LibreOffice write as "CSV" where the comma is the decimal mark), tabs (a
 TSV download) or pipes reads like the comma form, and cells may then hold
 commas. Header names ignore case and surrounding spaces, so `ID;Account;Flag`
 is `id,account,flag`; a header that names any other column is refused, and
-nothing is written.
+nothing is written. A column without a name is passed over while it is empty,
+and refused if one of its cells holds something.
 
 An entry with both accounts wrong takes two rows with its id, one for each:
 

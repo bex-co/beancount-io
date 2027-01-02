@@ -198,12 +198,12 @@ def _rows_from_json(text: str, name: str) -> list[Any]:
     return loaded
 
 
-def _csv_records(text: str, delimiter: str) -> Iterator[list[str]]:
-    """The mapping's non-blank CSV records under one separator."""
+def _csv_records(text: str, delimiter: str) -> Iterator[tuple[int, list[str]]]:
+    """The mapping's non-blank CSV records under one separator, each with its row number in the sheet."""
     # A quoted reference may hold a line break; split into physical lines
     # first, `statement\n2026` lost it and selected `statement2026` (w5/1037).
     parsed = csv.reader(io.StringIO(text, newline=""), delimiter=delimiter)
-    return (row for row in parsed if row and any(cell.strip() for cell in row))
+    return ((number, row) for number, row in enumerate(parsed, start=1) if any(cell.strip() for cell in row))
 
 
 def _csv_delimiter(text: str) -> str:
@@ -213,19 +213,23 @@ def _csv_delimiter(text: str) -> str:
     download uses tabs: read comma-only, the whole header was one unknown
     column, refused with advice to use the columns it already named (w1/563).
     Column names hold no separator, so at most one candidate splits a header
-    of two or more into known names; a header that names an unknown column
-    under every one takes the separator `bea import` would detect, so the
-    refusal quotes the cells as written.
+    of two or more into known names and the empty cells beside them; a header
+    that names an unknown column under every one takes the separator `bea
+    import` would detect, so the refusal quotes the cells as written.
     """
     from cli.csv_mapper import CANDIDATE_DELIMITERS, detect_text_delimiter
 
+    cells = {}
     for delimiter in CANDIDATE_DELIMITERS:
         try:
-            header = next(_csv_records(text, delimiter), [])
+            _, header = next(_csv_records(text, delimiter), (0, []))
         except csv.Error:
             continue
-        if header and all(_csv_column(cell) in _CSV_COLUMNS for cell in header):
-            return delimiter
+        if header and all(_csv_column(cell) in ("", *_CSV_COLUMNS) for cell in header):
+            cells[delimiter] = len(header)
+    if cells:
+        # Trimmed, `id<TAB>` is the one column `id` under a comma too.
+        return max(cells, key=cells.__getitem__)
     return detect_text_delimiter(text)
 
 
@@ -241,25 +245,29 @@ def _rows_from_csv(text: str, name: str) -> list[dict[str, str]]:
     names ignore case and surrounding spaces. Empty cells mean "leave it": a
     row with only an id and a flag retargets nothing. Unknown columns are
     refused rather than ignored, so a misspelled header cannot silently drop
-    a column of changes.
+    a column of changes. A column without a heading, which a spreadsheet
+    leaves where something was cleared, is passed over while it is empty; a
+    value in one is refused (w1/810).
     """
     try:
-        rows = list(_csv_records(text, _csv_delimiter(text)))
+        delimiter = _csv_delimiter(text)
+        rows = list(_csv_records(text, delimiter))
     except csv.Error as exc:
         raise UsageError(f"Invalid CSV in '{name}' (from --from): {exc}") from exc
     if not rows:
         raise UsageError(f"'{name}' (from --from) holds no rows.")
-    unknown = [cell.strip() for cell in rows[0] if _csv_column(cell) not in _CSV_COLUMNS]
+    heading_row, heading_cells = rows[0]
+    unknown = [cell.strip() for cell in heading_cells if _csv_column(cell) not in ("", *_CSV_COLUMNS)]
     if unknown:
         raise UsageError(
             f"'{name}' (from --from) has unknown column {', '.join(repr(h) for h in unknown)}; "
             f"use {', '.join(_CSV_COLUMNS)}."
         )
-    headers = [_csv_column(cell) for cell in rows[0]]
+    headers = [_csv_column(cell) for cell in heading_cells]
     # A repeated column kept only its last cell, so a second `id` picked
     # another transaction and a second `account` another category (w5/1027),
     # where the same repeat in JSON is refused.
-    repeated = [header for header in dict.fromkeys(headers) if headers.count(header) > 1]
+    repeated = [header for header in dict.fromkeys(headers) if header and headers.count(header) > 1]
     if repeated:
         raise UsageError(
             f"'{name}' (from --from) repeats column {', '.join(repr(h) for h in repeated)}; "
@@ -268,17 +276,28 @@ def _rows_from_csv(text: str, name: str) -> list[dict[str, str]]:
     if "id" not in headers:
         raise UsageError(f"'{name}' (from --from) needs an 'id' column; use {', '.join(_CSV_COLUMNS)}.")
     mapped = []
-    for number, row in enumerate(rows[1:], start=2):
-        if len(row) > len(headers):
-            raise UsageError(f"'{name}' (from --from) row {number} has more values than headers; fix it and retry.")
-        padded = [*row, *[""] * (len(headers) - len(row))]
-        # The id is matched exactly, so it keeps the spaces and line breaks
-        # it was given; the other cells name accounts and flags, which have none.
-        entry = {
-            header: cell if header == "id" else cell.strip()
-            for header, cell in zip(headers, padded, strict=True)
-            if cell.strip()
-        }
+    for number, row in rows[1:]:
+        entry = {}
+        for column, cell in enumerate(row):
+            if not cell.strip():
+                continue
+            header = headers[column] if column < len(headers) else ""
+            if not header:
+                unused = [known for known in _CSV_COLUMNS if known not in headers]
+                advice = [f"name that column {' or '.join(unused)}"] if unused else []
+                advice.append("clear that column")
+                if column >= len(headers):
+                    advice.append(f"put quotes around a value that holds {delimiter!r}")
+                # The batch numbers its rows from the first one below the
+                # headings; this is the sheet's own number, and says so.
+                raise UsageError(
+                    f"'{name}' (from --from) row {number} (the headings are row {heading_row}) has "
+                    f"{output.truncate(cell.strip(), 40)!r} in column {column + 1}, which has no heading; "
+                    f"{', or '.join(advice)}. Nothing was written."
+                )
+            # The id is matched exactly, so it keeps the spaces and line breaks
+            # it was given; the other cells name accounts and flags, which have none.
+            entry[header] = cell if header == "id" else cell.strip()
         mapped.append(entry)
     if not mapped:
         raise UsageError(f"'{name}' (from --from) holds no rows.")
@@ -434,8 +453,9 @@ def update_transactions(
       9f2c,Expenses:Dining=Expenses:Groceries
 
     A spreadsheet's export reads as saved: fields may be separated by
-    commas, semicolons, tabs or pipes, and the header names ignore case
-    (ID,Account,Flag). Pass --from - to read either form from stdin.
+    commas, semicolons, tabs or pipes, the header names ignore case
+    (ID,Account,Flag), and an empty column needs no name. Pass --from - to
+    read either form from stdin.
     """
     try:
         file, data = _update(
