@@ -1,4 +1,5 @@
 import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
+import BigNumber from "bignumber.js";
 import {
   markUnbookedDirective,
   restoreDirectiveSourceLocations,
@@ -8,14 +9,40 @@ const HEADER = /^(\d{4}-\d{2}-\d{2}) \* "(.*)"$/;
 const OPEN = /^(\d{4}-\d{2}-\d{2}) open (\S+)(?: "(\w+)")?$/;
 const POSTING =
   /^ {2}(\S+) (\S+) (\S+)(?: \{(\S+) ([^\s,}]+)(?:, ([\d-]+))?\})?(?: @ (\S+) (\S+))?$/;
+const NO_AMOUNT = /^ {2}([A-Z]\S+)$/;
+
+/** What `postings` leave for one to `account` with no amount, by currency. */
+function filledIn(account: string, postings: PostingJson[]): PostingJson[] {
+  const left = new Map<string, BigNumber>();
+  for (const { units, cost, price } of postings) {
+    const per = cost ? (cost.number as { value: string }).value : price?.number;
+    const currency = (cost ?? price ?? units!).currency!;
+    const weight = new BigNumber(units!.number!).times(per ?? 1);
+    left.set(currency, (left.get(currency) ?? new BigNumber(0)).minus(weight));
+  }
+  return [...left]
+    .filter(([, number]) => !number.isZero())
+    .map(
+      ([currency, number]) =>
+        ({
+          account,
+          units: { number: number.toFixed(), currency },
+        }) as PostingJson,
+    );
+}
 
 /**
  * `text` as the engine's parse hands it over, for tests that cannot boot the
- * engine: each posting on one line with its amount, each cost that takes a lot
- * with that lot's date. One with no date opens a lot, and is dated as booking
- * does. An entry narrated `refused` is one that booking refused.
+ * engine: each posting on one line, each cost that takes a lot with that lot's
+ * date. One with no date opens a lot, and is dated as booking does. A posting
+ * with no amount, the last of its entry, gets what the others leave. An entry
+ * narrated `refused` is one that booking refused. With `isPlaced` false, no
+ * entry has its line, as in a parse that asks for no source details.
  */
-export function bookedLedger(text: string): { directives: DirectiveJson[] } {
+export function bookedLedger(
+  text: string,
+  isPlaced = true,
+): { directives: DirectiveJson[] } {
   const directives: DirectiveJson[] = [];
   const places: { filename: string; lineno: number; postingLines: number[] }[] =
     [];
@@ -39,6 +66,13 @@ export function bookedLedger(text: string): { directives: DirectiveJson[] } {
         ...(price && { price: { number: price, currency: priceIn! } }),
       } as PostingJson);
       places.at(-1)?.postingLines.push(index + 1);
+      return;
+    }
+    const blank = NO_AMOUNT.exec(line);
+    if (blank) {
+      const filled = filledIn(blank[1]!, postings);
+      postings.push(...filled);
+      places.at(-1)?.postingLines.push(...filled.map(() => index + 1));
       return;
     }
     const open = OPEN.exec(line);
@@ -70,6 +104,6 @@ export function bookedLedger(text: string): { directives: DirectiveJson[] } {
     directives.push(directive);
     places.push({ filename: "main.bean", lineno: index + 1, postingLines: [] });
   });
-  restoreDirectiveSourceLocations(directives, places);
+  if (isPlaced) restoreDirectiveSourceLocations(directives, places);
   return { directives };
 }

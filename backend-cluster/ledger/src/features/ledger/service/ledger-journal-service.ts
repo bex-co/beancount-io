@@ -1168,8 +1168,9 @@ export class LedgerJournalService {
    * relies on read as clean (w31-routine/170, {@link orphanedBudgets}).
    *
    * So is a posting an edit leaves with no lot named, where its account holds
-   * any, or with no date for a lot that the entry moves, unless the entry had
-   * it already (w31-routine/797, w31-routine/799, {@link withLotErrors}).
+   * any, with no date for a lot that the entry moves, or with a gain that no
+   * posting takes, unless the entry had it already (w31-routine/797,
+   * w31-routine/799, w31-routine/800, {@link withLotErrors}).
    */
   private async projectWriteErrors(
     loaded: LoadedLedgerWithManagedPrices,

@@ -1449,6 +1449,16 @@ lot, then as many units as left are, then the nearest by cost. Where an income
 or expense account takes the difference, the units were sold and bought back.
 `scripts/undated-moves.ts` sends the postings back to the engine.
 
+It finds a sale whose gain no posting takes as well (`untaken-gains.ts`,
+w31-routine/800), with the code `UNTAKEN_GAIN`. Stock weighs a lot at its cost
+whatever its price, so a cash posting with no amount is filled with the cost,
+not with what the sale brought. The booked parse has the amount filled in, so
+which posting states none is read from the entry's lines. What is refused is
+what `bea`'s `untaken_gains.py` refuses; where `bea` writes an entry and remarks
+on it, it is written here with no remark. Accounts are told apart by the words of
+their names (`trade-accounts.ts`) and by what earlier trades settled with them.
+`scripts/untaken-gains.ts` sends the postings back to the engine.
+
 ## Writing: the order of a day's trades
 
 Stock books one day's entries in the order of their lines, so a sale above its

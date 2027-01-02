@@ -430,9 +430,9 @@ export class LedgerDataService {
   /**
    * The errors of the ledger `overlays` would leave. Given where the entries
    * a write adds land (`written`), a posting of theirs that names no lot, or
-   * that takes in a lot they move and states no date, is one too
-   * ({@link withLotErrors}); a file write, which gives none, is not judged by
-   * it.
+   * that takes in a lot they move and states no date, is one too, and so is a
+   * sale whose gain no posting takes ({@link withLotErrors}); a file write,
+   * which gives none, is not judged by it.
    */
   async checkProjectedErrors(
     params: AtCommitParams & {

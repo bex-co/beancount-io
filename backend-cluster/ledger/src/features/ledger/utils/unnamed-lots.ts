@@ -13,7 +13,12 @@ import {
   type ReplacedSourceRange,
   type ReportAccounts,
 } from "@/foundation/rustledger";
+import {
+  indexBlocks,
+  transactionPostings,
+} from "@/foundation/rustledger/block-index";
 import { getPostingSourceLine } from "@/foundation/rustledger/plugins/provenance";
+import { postingAmounts } from "@/foundation/rustledger/posting-syntax-errors";
 import {
   legsOf,
   listed,
@@ -23,12 +28,21 @@ import {
   type Leg,
   type Transaction,
 } from "./lot-legs";
+import { isNamed, isNamedForGains } from "./trade-accounts";
 import {
   undatedMoves,
   UNDATED_LOT_CODE,
   type Arrival,
   type MovedLot,
 } from "./undated-moves";
+import {
+  amountOfBlank,
+  settledBy,
+  untakenGain,
+  UNTAKEN_GAIN_CODE,
+  type Blank,
+  type Costed,
+} from "./untaken-gains";
 
 /**
  * Postings that name no lot, beside lots their account holds at cost
@@ -44,7 +58,8 @@ import {
  * Only the entries a write brings are judged. What a file write holds, and
  * what the ledger already had, stays as its writer left it. The same walk over
  * the lots finds those that an entry moves without their date
- * (`undated-moves.ts`).
+ * (`undated-moves.ts`), and the sales whose gain no posting takes
+ * (`untaken-gains.ts`).
  */
 export const UNNAMED_LOT_CODE = "UNNAMED_LOT";
 
@@ -58,6 +73,8 @@ export interface LedgerFiles {
 interface Lot {
   units: BigNumber;
   perUnit: BigNumber;
+  /** The decimals that the cost per unit is written with. */
+  scale: number;
   /** The currency of its cost. */
   currency: string;
   date: string;
@@ -77,6 +94,8 @@ interface Correction {
   forms: string[];
   /** The units that no lot is left for. */
   missing?: string;
+  /** What the posting with no amount gets, once the gain takes its place. */
+  paid?: string;
 }
 
 /** The posting that took an account's units with no cost off zero. */
@@ -138,20 +157,21 @@ class Holding {
   }
 }
 
-const keyOf = ({ account, currency }: Leg) => `${account}\u0000${currency}`;
+const keyOf = ({ account, currency }: Pick<Leg, "account" | "currency">) =>
+  `${account}\u0000${currency}`;
 
 /** The lot that a posting is booked at; null for one with no cost. */
 function lotOf({ posting, units }: Leg): Lot | null {
   const booked = bookedCostPerUnit(posting);
   if (booked === null) return null;
   const { date, label } = posting.cost!;
-  const { number: perUnit, currency } = booked;
+  const { number: perUnit, currency, scale } = booked;
   const cost = [
     `${perUnit.toFixed()} ${currency}`,
     ...(date ? [date] : []),
     ...(label ? [JSON.stringify(label)] : []),
   ].join(", ");
-  return { units, perUnit, currency, date: date ?? "", label, cost };
+  return { units, perUnit, scale, currency, date: date ?? "", label, cost };
 }
 
 /** Whether the cost on a posting's `line` names a date. */
@@ -170,6 +190,7 @@ function closing(
   holding: Holding,
   method: string,
   roots: ReportAccounts["roots"],
+  gainsAccount: string,
 ): Correction {
   const { account, currency, units } = leg;
   const long = units.isNegative();
@@ -229,15 +250,12 @@ function closing(
   } else if (kind === "use") {
     how = `Give the posting the \`cost\` of the lot used, and leave ${expense!.account} as the one posting with no amount, so that it takes that cost`;
   } else {
-    const gains =
-      entry.postings.find((posting) => rootOf(posting.account) === roots.income)
-        ?.account ?? `an income account, such as ${roots.income}:Gains`;
     const swapped = entry.postings.some(
       (posting) =>
         posting.price?.currency === currency ||
         posting.cost?.currency === currency,
     );
-    how = `Give the posting the \`cost\` of the lot it takes and a price in ${costIn}, ${swapped ? `price what it pays for in ${costIn} too, ` : ""}and book the gain to ${gains}, as the one posting with no amount`;
+    how = `Give the posting the \`cost\` of the lot it takes and a price in ${costIn}, ${swapped ? `price what it pays for in ${costIn} too, ` : ""}and book the gain to ${gainsAccount}, as the one posting with no amount`;
   }
   const left = units.minus(sumOf(taken.map((lot) => lot.units))).abs();
   return {
@@ -266,7 +284,7 @@ function adding(leg: Leg): Correction {
 /** What a posting lacks, and the postings to send in its place. */
 function messageOf(
   leg: Leg,
-  { kind, why, how, forms, missing }: Correction,
+  { kind, why, how, forms, missing, paid }: Correction,
   isFirst: boolean,
 ): string {
   const lacks = `${textOf(leg)} names ${kind === "purchase" ? "a price and no cost" : "no lot"}`;
@@ -276,6 +294,7 @@ function messageOf(
     ...(isFirst
       ? [`${lacks}, and ${why}`, ...(correction ? [how + correction] : [])]
       : [`${lacks} either${correction}`]),
+    ...(paid ? [paid] : []),
     ...(missing ? [missing] : []),
   ].join(". ");
 }
@@ -317,6 +336,31 @@ function lineReader(files: FileMap) {
 }
 
 /**
+ * Reads which posting of an entry has no amount: null where each has one, and
+ * undefined where the parse does not place the entry.
+ */
+function blankReader(files: FileMap) {
+  const blocks = indexBlocks(files);
+  return (entry: Transaction): Blank | null | undefined => {
+    const at = getDirectiveSourceLocation(entry);
+    if (at === undefined) return undefined;
+    const block = blocks.at(at.filename, at.lineno);
+    const blank = (block && transactionPostings(block, postingAmounts))?.find(
+      ({ read }) => read.units === undefined && !read.cost,
+    );
+    if (!blank) return null;
+    const { line, read } = blank;
+    return {
+      account: read.account,
+      isFilled: ({ posting }) =>
+        posting.account === read.account &&
+        !posting.cost &&
+        (getPostingSourceLine(posting) ?? line) === line,
+    };
+  };
+}
+
+/**
  * Walk a ledger's entries as Beancount books them, and report the postings of
  * those `judged`.
  *
@@ -334,6 +378,9 @@ function lineReader(files: FileMap) {
  * Here too an account booked `NONE` is left alone, and so is one booked
  * `AVERAGE`, whose units have no date. Booking fills the date in, so a parse
  * that places no posting takes the day of the entry for none.
+ *
+ * One at a cost and a price is held against all of its entry: where it closes
+ * a lot, some posting has to take the gain ({@link untakenGain}).
  */
 function readLots(
   { directives }: LedgerSnapshot,
@@ -342,13 +389,18 @@ function readLots(
 ): Reading {
   const source = files[entryPoint];
   const lineOf = lineReader(files);
+  const blankOf = blankReader(files);
   const { roots } = deriveReportAccounts({ source, operatingCurrencies: [] });
   const defaultMethod = defaultBookingMethod(source);
   const methods = new Map<string, string>();
   const methodOf = (account: string) => methods.get(account) ?? defaultMethod;
   const found: LotError[] = [];
   const causes: Reading["causes"] = new Map();
-  const explained = new Set<Correction["kind"] | "undated">();
+  const explained = new Set<Correction["kind"] | "undated" | "untaken">();
+  /** The open accounts that are named for gains. */
+  const gainsAccounts = new Set<string>();
+  /** What trades in lots were settled with, each in its currency. */
+  const settled = new Set<string>();
 
   // Only what an account holds at cost somewhere is followed.
   const holdings = new Map<string, Holding>();
@@ -385,11 +437,54 @@ function readLots(
     });
   };
 
+  /** The postings of an entry at a cost, before it is booked. */
+  const costedOf = (entry: Transaction): Costed[] => {
+    const atCost = legsOf(entry).flatMap((leg) => {
+      const lot = lotOf(leg);
+      return lot && !leg.units.isZero() ? [{ leg, lot }] : [];
+    });
+    return atCost.map(({ leg, lot }) => {
+      const held = [...(holdings.get(keyOf(leg))?.lots.values() ?? [])];
+      // Shares that vest are sold for their tax in the same entry.
+      const isOfEntry = atCost.some(
+        (other) =>
+          keyOf(other.leg) === keyOf(leg) &&
+          other.lot.cost === lot.cost &&
+          other.leg.units.plus(leg.units).gte(0),
+      );
+      return {
+        leg,
+        lot,
+        closes:
+          held.some(({ units }) => units.s !== leg.units.s) ||
+          (leg.units.isNegative() && isOfEntry),
+        isTotal: postingAmounts(lineOf(entry, leg))?.price?.total,
+      };
+    });
+  };
+
+  /** Where a gain of `entry` goes, as a message names it. */
+  const gainsAccountOf = (entry: Transaction, mayTake = (_: Leg) => true) => {
+    const own = legsOf(entry).find(
+      (leg) =>
+        rootOf(leg.account) === roots.income &&
+        !isNamed(leg.account, "otherIncome") &&
+        mayTake(leg),
+    );
+    const [named] = gainsAccounts;
+    return (
+      own?.account ??
+      named ??
+      `an income account, such as ${roots.income}:Gains`
+    );
+  };
+
   /** Report the `legs` with no cost of one sign that `holding` has lots for. */
   const report = (
     entry: Transaction,
     legs: Leg[],
     holding: Holding,
+    isFirst: boolean,
   ): Map<Leg, string[]> => {
     const { side, loose } = holding;
     const total = sumOf(legs.map(({ units }) => units));
@@ -402,8 +497,30 @@ function readLots(
     const corrected = new Map<Leg, string[]>();
     for (const leg of reported) {
       const correction = closes
-        ? closing(entry, leg, holding, methodOf(leg.account), roots)
+        ? closing(
+            entry,
+            leg,
+            holding,
+            methodOf(leg.account),
+            roots,
+            gainsAccountOf(entry),
+          )
         : adding(leg);
+      const blank =
+        correction.kind === "sale" && isFirst && leg === reported[0]
+          ? blankOf(entry)
+          : undefined;
+      if (blank) {
+        const isUnnamed = (other: Leg) =>
+          !other.posting.cost && holdings.has(keyOf(other));
+        correction.paid = amountOfBlank(
+          entry,
+          costedOf(entry),
+          blank,
+          isUnnamed,
+          roots,
+        );
+      }
       const message = messageOf(
         leg,
         correction,
@@ -465,6 +582,34 @@ function readLots(
       }
   };
 
+  let byDay: Map<string, Transaction[]> | undefined;
+  const onDay = (date: string): Transaction[] => {
+    byDay ??= Map.groupBy(
+      directives.filter((entry) => entry.type === "transaction"),
+      (entry) => entry.date,
+    );
+    return byDay.get(date) ?? [];
+  };
+
+  /** Report an entry whose sales have a gain that no posting takes. */
+  const reportGain = (entry: Transaction) => {
+    if (!entry.postings.some(({ cost, price }) => cost && price)) return;
+    const costed = costedOf(entry);
+    const blank = blankOf(entry);
+    if (blank === null) return;
+    const untaken = untakenGain(entry, costed, blank, {
+      roots,
+      settles: (account, currency) => settled.has(keyOf({ account, currency })),
+      holds: (account, currency) => holdings.has(keyOf({ account, currency })),
+      onDay,
+      gainsAccount: gainsAccountOf(entry, ({ units }) => units.isZero()),
+    });
+    if (!untaken) return;
+    const message = untaken.message(!explained.has("untaken"));
+    explained.add("untaken");
+    fault(entry, untaken.leg, UNTAKEN_GAIN_CODE, message);
+  };
+
   /** Say which entry left the units with no cost that `leg`, refused, met. */
   const explain = (entry: Transaction, leg: Leg, holding: Holding) => {
     const { booked, opener, side } = holding;
@@ -499,13 +644,20 @@ function readLots(
   };
 
   for (const entry of directives) {
-    if (entry.type === "open" && entry.booking) {
-      methods.set(entry.account, entry.booking);
+    if (entry.type === "open") {
+      const { account, booking } = entry;
+      if (booking) methods.set(account, booking);
+      if (rootOf(account) === roots.income && isNamedForGains(account)) {
+        gainsAccounts.add(account);
+      }
     }
+    if (entry.type === "close") gainsAccounts.delete(entry.account);
     if (entry.type !== "transaction") continue;
     const legs = legsOf(entry).filter((leg) => holdings.has(keyOf(leg)));
     const reported = new Map<Leg, string[]>();
-    if (legs.length > 0 && !isGeneratedDirective(entry) && judged(entry)) {
+    const isJudged =
+      legs.length > 0 && !isGeneratedDirective(entry) && judged(entry);
+    if (isJudged) {
       // Units with no cost cover an entry's postings together.
       const alike = Map.groupBy(
         legs.filter(
@@ -516,19 +668,20 @@ function readLots(
       );
       for (const group of alike.values()) {
         const holding = holdings.get(keyOf(group[0]!))!;
-        report(entry, group, holding).forEach((forms, leg) =>
+        const isFirst = reported.size === 0;
+        report(entry, group, holding, isFirst).forEach((forms, leg) =>
           reported.set(leg, forms),
         );
       }
     }
     const refused = isUnbookedDirective(entry);
-    if (
-      legs.length > 1 &&
-      !refused &&
-      !isGeneratedDirective(entry) &&
-      judged(entry)
-    ) {
-      reportMoves(entry, legs);
+    if (isJudged && !refused) {
+      if (legs.length > 1) reportMoves(entry, legs);
+      // A posting that names no lot has the amounts in its own message.
+      if (reported.size === 0) reportGain(entry);
+    }
+    if (!refused) {
+      settledBy(entry, roots).forEach((leg) => settled.add(keyOf(leg)));
     }
     for (const leg of legs) {
       const holding = holdings.get(keyOf(leg))!;
@@ -609,9 +762,9 @@ async function errorsIn(
 
 /**
  * `errors` of the ledger a write would leave, with those of its postings that
- * name no lot, or move one without its date, first: an imbalance beside one is
- * mostly the gain it lacks. Where an entry finds no lot, its error names the
- * one that is the reason.
+ * name no lot, move one without its date, or leave a gain untaken, first: an
+ * imbalance beside one is mostly the gain it lacks. Where an entry finds no
+ * lot, its error names the one that is the reason.
  *
  * `written` are the lines of the entries the write brings. Where an entry is
  * replaced, `replaced` is the ledger and the lines it had: a posting that

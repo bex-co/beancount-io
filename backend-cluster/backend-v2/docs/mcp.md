@@ -3885,6 +3885,18 @@ day of the entry opens a new lot on purpose. Left alone are units sold and
 bought back (a price, or an income account that takes the gain), a purchase
 beside the move, a swap into another commodity, and accounts booked `NONE`.
 
+The cash of a sale is always typed. Beancount weighs a lot at its cost, so with
+the cash as the posting with no amount, and no posting for the gain, the sale
+above would put 500 USD in `Assets:Cash`, not 600, and bean-check calls that
+valid. The entry writes refuse it too, with the code `UNTAKEN_GAIN`
+(w31-routine/800), and the message gives the cash its amount, less a fee or a
+tax typed beside it. So it is of a loss, and of a short bought back. It is
+refused only where the account with no amount takes money, by its name or by
+what earlier trades did with it. Left alone are a gain that another posting
+takes or may have in its amount, a price that is the cost or rounded from it,
+units that go on at their cost, and an option assigned with its premium in the
+cost of the shares.
+
 Beancount books one day's entries in the order of their lines, so a purchase
 goes above its sale. Below it, the sale is a short that the purchase covers:
 bean-check calls both valid, and `capital-gains` has no sale. Brokers list the

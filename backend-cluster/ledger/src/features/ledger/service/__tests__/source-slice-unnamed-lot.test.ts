@@ -142,3 +142,13 @@ it("refuses an edit that takes the date off a lot the entry moves", async () => 
   });
   expect(commitMock).not.toHaveBeenCalled();
 });
+
+// w31-routine/800: with the cash left to fill, it gets the cost of the lot.
+it("refuses an edit that leaves the gain of a sale to no posting", async () => {
+  const untaken = SALE.replace(" 600 USD\n  Income:Gains -100 USD", "");
+  await expect(edit(SALE, untaken)).rejects.toMatchObject({
+    constructor: NewLedgerErrorsError,
+    message: expect.stringContaining("`Assets:Cash 600 USD`"),
+  });
+  expect(commitMock).not.toHaveBeenCalled();
+});
