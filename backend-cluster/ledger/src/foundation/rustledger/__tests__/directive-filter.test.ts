@@ -1481,6 +1481,88 @@ describe("filterDirectives — AdvancedFilter parity", () => {
     }
   });
 
+  // w23-routine/590: the width fold turned the brackets of "星巴克（国贸三期店）"
+  // into a group, so a filter that named the payee as written found nothing.
+  describe("a full-width sign in a pattern", () => {
+    const entry = (
+      payee: string,
+      account = "Expenses:Food",
+    ): DirectiveJson => ({
+      type: "transaction",
+      date: "2026-10-20",
+      flag: "*",
+      payee,
+      narration: "",
+      tags: [],
+      links: [],
+      postings: [{ account }],
+    });
+    const found = (filter: string, ...payees: string[]): string[] =>
+      filterDirectives(
+        payees.map((payee) => entry(payee)),
+        { filter },
+      ).map((directive) => (directive as { payee: string }).payee);
+
+    it.each([..."（）［］｛｝＊＋？｜＾＄．＼－，＃＂"])(
+      "reads %s as text, escaped or not, anchored or not",
+      (sign) => {
+        const payee = `国贸${sign}店`;
+        const others = ["国贸店", "国贸x店", "国", "店"];
+        for (const filter of [
+          `payee:"${payee}"`,
+          `payee:"^\\s*(?:${payee})\\s*$"`,
+          `payee:"^\\s*(?:国贸\\${sign}店)\\s*$"`,
+          `payee:"^国贸[${sign}]店$"`,
+          `payee:"^国贸[a\\${sign}]店$"`,
+          `"${payee}"`,
+        ]) {
+          expect([filter, found(filter, payee, ...others)]).toEqual([
+            filter,
+            [payee],
+          ]);
+        }
+      },
+    );
+
+    it("finds a payee whose full-width signs would make one construct", () => {
+      for (const payee of [
+        "星巴克（国贸三期店）",
+        "店｛3｝",
+        "店［a－z］",
+        "店｛1，3｝",
+        "＼d（？：店）",
+      ]) {
+        expect(found(`payee:"^${payee}$"`, payee, "星巴克国贸三期店")).toEqual([
+          payee,
+        ]);
+      }
+    });
+
+    it("matches the ordinary sign, and the ordinary sign matches it", () => {
+      const both = ["A（B）", "A(B)"];
+      expect(found('payee:"^A（B）$"', ...both, "AB")).toEqual(both);
+      expect(found('payee:"^A\\(B\\)$"', ...both, "AB")).toEqual(both);
+    });
+
+    it("leaves ordinary syntax and full-width letters and digits as they were", () => {
+      const payees = ["AB", "A（B）", "Ａ３"];
+      expect(found('payee:"^A(B)$"', ...payees)).toEqual(["AB"]);
+      expect(found('payee:"^Ａ[０-９]$"', ...payees)).toEqual(["Ａ３"]);
+    });
+
+    it("is plain text beside a pattern Python cannot compile", () => {
+      expect(found('payee:"*（B）"', "*(B)", "B")).toEqual(["*(B)"]);
+    });
+
+    it("finds an account by its own name in the filter's account key", () => {
+      const lunch = entry("x", "Expenses:外食（昼）");
+      const filter = 'any(account:"^Expenses:外食（昼）$")';
+      expect(filterDirectives([lunch, entry("y")], { filter })).toEqual([
+        lunch,
+      ]);
+    });
+  });
+
   // w23-routine/429: a bank export or a Mac writes "Café" decomposed ("Cafe" +
   // U+0301), a phone composes it (U+00E9). `cafe` matched the decomposed
   // spelling's base letters and none of the composed ones, so a search for it

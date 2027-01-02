@@ -299,6 +299,22 @@ function foldWidth(text: string): string {
     .replace(HALF_WIDTH_KATAKANA, (run) => run.normalize("NFKC"));
 }
 
+/** A whole escape, or a full-width sign (`＿` aside: no pattern reads `_`). */
+const ESCAPE_OR_FULL_WIDTH_SIGN =
+  /\\.|[\uff01-\uff0f\uff1a-\uff20\uff3b-\uff3e\uff40\uff5b-\uff5e\u3000]/gsu;
+
+/**
+ * A search pattern with its full-width signs escaped, so that
+ * {@link foldWidth} makes `（` the text `\(` and not a group: a full-width sign
+ * is part of a name, as in "星巴克（国贸三期店）", never syntax
+ * (w23-routine/590). One already escaped stays one escape.
+ */
+function escapeFullWidthSigns(pattern: string): string {
+  return pattern.replace(ESCAPE_OR_FULL_WIDTH_SIGN, (found) =>
+    found.startsWith("\\") ? found : `\\${found}`,
+  );
+}
+
 const NOT_ASCII = /[^\p{ASCII}]/u;
 
 /**
@@ -368,22 +384,24 @@ function makeMatcher(
       `${patternLabel} exceeds ${MAX_PATTERN_LENGTH} characters`,
     );
   }
-  const search = fold(rawSearch);
+  // An account filter is neither composed nor escaped: backend-v2 and the
+  // clients judge the same value with their own copies, so it is left as
+  // written.
+  const isSearch = fold === foldForSearch;
+  const pattern = isSearch ? escapeFullWidthSigns(rawSearch) : rawSearch;
   let source: string;
   try {
-    source = translatePythonPattern(search);
+    source = translatePythonPattern(fold(pattern));
   } catch (error) {
     if (error instanceof PythonPatternError) {
-      return uncompilable(search, error);
+      return uncompilable(fold(rawSearch), error);
     }
     if (error instanceof UnsupportedPatternError) {
       throw new AdvancedFilterParseError(`${patternLabel} ${error.message}`);
     }
     throw error;
   }
-  // An account filter is not composed, and backend-v2 and the clients judge
-  // the same value with their own copies, so it is left as written.
-  if (fold === foldForSearch) source = mergeTwinLetters(source);
+  if (isSearch) source = mergeTwinLetters(source);
   let regex: RegExp;
   try {
     regex = new RegExp(source, PATTERN_FLAGS);

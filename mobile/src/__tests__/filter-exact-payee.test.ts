@@ -1,3 +1,4 @@
+import { foldWidth } from "../common/width-fold";
 import {
   exactPayeeFilter,
   filterExactPayee,
@@ -59,6 +60,25 @@ describe("exactPayeeFilter", () => {
     expect(exactPayeeFilter(["Lowe's", "Ethereum 2.0", 'A "B"'])).toBe(
       'payee:"^\\s*(?:Lowe\'s|Ethereum 2\\.0|A \\x22B\\x22)\\s*$"',
     );
+  });
+
+  // w23-routine/590: the server reads a full-width sign as its ordinary form,
+  // so the brackets of "星巴克（国贸三期店）" became a group and the page of
+  // that merchant was empty.
+  it("escapes a full-width sign as it does the ordinary one", () => {
+    expect(exactPayeeFilter(["星巴克（国贸三期店）", "Ａ．Ｂ"])).toBe(
+      'payee:"^\\s*(?:星巴克\\（国贸三期店\\）|Ａ\\．Ｂ)\\s*$"',
+    );
+    for (const sign of "．＊＋？＾＄｛｝（）｜［］＼") {
+      const ordinary = foldWidth(sign);
+      for (const payee of [`店${sign}甲`, `店${ordinary}甲`]) {
+        const [, pattern] = /^payee:"(.*)"$/u.exec(exactPayeeFilter([payee])!)!;
+        // As the server does: the pattern and the text both lose their width.
+        const matches = new RegExp(foldWidth(pattern), "iu");
+        expect(matches.test(foldWidth(payee))).toBe(true);
+        expect(matches.test("店甲")).toBe(false);
+      }
+    }
   });
 
   // w21/361: the ledger service refuses a filter pattern over 256 characters,

@@ -8,6 +8,13 @@
 
 import { toPlainSearchFilter } from "../../transactions-screen/utils/plain-search-filter";
 
+/**
+ * Regex syntax, and its full-width signs: the ledger service reads "（" as "(",
+ * and servers before w23-routine/590 read that as a group, so the page of
+ * "星巴克（国贸三期店）" was empty.
+ */
+const PATTERN_SIGNS = /[.*+?^${}()|[\]\\．＊＋？＾＄｛｝（）｜［］＼]/g;
+
 /** The longest filter pattern, in characters, the ledger service accepts. */
 const MAX_FILTER_PATTERN_LENGTH = 256;
 
@@ -75,7 +82,7 @@ export function exactPayeeFilter(
     });
   if (spellings.length === 0) return undefined;
   const alternatives = spellings
-    .map((payee) => payee.replace(/[.*+?^${}()|[\]\\]/g, "\\$&"))
+    .map((payee) => payee.replace(PATTERN_SIGNS, "\\$&"))
     // The filter's string literal has no escapes, so a quote is spelled \x22.
     .map((payee) => payee.replace(/"/g, "\\x22"));
   const pattern = `^\\s*(?:${alternatives.join("|")})\\s*$`;
