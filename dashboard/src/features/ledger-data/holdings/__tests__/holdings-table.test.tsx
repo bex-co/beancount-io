@@ -6,6 +6,7 @@ import { unitsFirstRowsFilter } from "../utils";
 import { useQuery } from "@apollo/client/react";
 import { QueryShellDocument } from "@/graphql/definitions";
 import { Tabs, TabsContent } from "@/common/components/ui/tabs";
+import { compileAppCss, parseRules } from "@/test/tailwind";
 
 // Mock Apollo's useQuery
 vi.mock("@apollo/client/react", () => ({
@@ -18,9 +19,10 @@ vi.mock("@tanstack/react-router", () => ({
   useNavigate: () => mockNavigate,
   Link: ({
     children,
+    className,
     onClick,
-  }: Pick<React.ComponentProps<"a">, "children" | "onClick">) => (
-    <a href="#account" onClick={onClick}>
+  }: Pick<React.ComponentProps<"a">, "children" | "className" | "onClick">) => (
+    <a href="#account" className={className} onClick={onClick}>
       {children}
     </a>
   ),
@@ -280,10 +282,62 @@ describe("DatasetTable", () => {
         "lg:max-w-72",
         "lg:whitespace-normal",
       );
+      // The cell's cap includes its padding, so the name also stops at the cell.
+      expect(link).toHaveClass("lg:max-w-[min(100%,18rem)]");
       expect(screen.getByText("12392812000.00").closest("td")).toHaveClass(
         "whitespace-nowrap",
         "text-end",
       );
+    });
+
+    // One 18-decimal balance left "Assets:BrokerEur" as "Asset / s: / Broke /
+    // rEur": the page body's `overflow-wrap: anywhere` lets a column shrink to
+    // a few letters, and `break-word` keeps it as wide as its longest segment.
+    // jsdom has no layout; the widths were measured in Chromium.
+    it("keeps account names whole between colons beside an 18-decimal amount (w0/062)", async () => {
+      const account = "Assets:BrokerEur";
+      vi.mocked(useQuery).mockReturnValue({
+        data: {
+          queryShell: {
+            resultType: "table",
+            table: {
+              types: [{ name: "account" }, { name: "units" }],
+              rows: [
+                [account, { EUR: "1500.00" }],
+                ["Assets:Eth", { QAETHX: "1.234567890123456789" }],
+              ],
+            },
+            text: null,
+          },
+        },
+        loading: false,
+        error: undefined,
+      });
+
+      render(
+        <DatasetTable
+          query={mockQuery}
+          ledgerId={mockLedgerId}
+          ariaLabel="Holdings"
+        />,
+      );
+
+      const link = screen.getByRole("link", { name: account });
+      const cell = link.closest("td")!;
+      const classes = [cell, ...cell.querySelectorAll("*")].flatMap(
+        (element) => [...element.classList],
+      );
+      const rules = parseRules(await compileAppCss(classes));
+      const wraps = classes
+        .map((name) => rules.get(name) ?? "")
+        .filter((rule) => rule.includes("overflow-wrap"));
+      expect(wraps).toHaveLength(1);
+      expect(wraps[0]).toMatch(
+        /@media \(width >= 64rem\)\s*\{\s*overflow-wrap: break-word;/,
+      );
+      expect(
+        screen.getByText("1.234567890123456789").closest("td"),
+      ).toHaveClass("whitespace-nowrap");
     });
 
     it("retains a zero-valued grouped position through the real table (w4/1064)", () => {

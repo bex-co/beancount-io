@@ -403,8 +403,10 @@ export const DatasetTable = React.memo(
                           }
                           className={cn(
                             "text-xs sm:text-sm font-mono whitespace-nowrap px-2.5 lg:px-3 py-2 tabular-nums",
+                            // Not the body's `anywhere`, which lets the column
+                            // shrink to a few letters beside long amounts.
                             isAccountColumn &&
-                              "font-medium text-primary lg:max-w-72 lg:wrap-anywhere lg:whitespace-normal",
+                              "font-medium text-primary lg:max-w-72 lg:wrap-break-word lg:whitespace-normal",
                             numericColumns[cellIndex] && "text-end",
                             pct && num !== null && num > 0 && "text-gain",
                             pct && num !== null && num < 0 && "text-loss",
@@ -419,7 +421,7 @@ export const DatasetTable = React.memo(
                                 accountName,
                               }}
                               aria-label={accountName}
-                              className="inline-flex min-h-6 items-center text-start font-medium text-primary hover:text-primary/80 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:inline-block lg:max-w-72 lg:align-middle"
+                              className="inline-flex min-h-6 items-center text-start font-medium text-primary hover:text-primary/80 underline-offset-4 hover:underline focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring lg:inline-block lg:max-w-[min(100%,18rem)] lg:align-middle"
                               onClick={(event) => event.stopPropagation()}
                             >
                               <AccountPath
