@@ -10,8 +10,8 @@ export function ShellComponent({
 }): React.ReactNode {
   const { i18n } = useTranslation();
   // The request's nonce on the server; in the browser, the one the router
-  // read back from the page. A script without it would not run once the
-  // Content-Security-Policy is enforced (src/common/lib/http/content-security-policy.ts).
+  // read back from the page. The Content-Security-Policy blocks a script
+  // without it (src/common/lib/http/content-security-policy.ts).
   const nonce = useRouter().options.ssr?.nonce;
   return (
     // i18next already knows which languages read right-to-left, so the

@@ -34,9 +34,11 @@ export function contentSecurityPolicy(nonce: string): string {
     "object-src 'none'",
     // A <base> cannot send the page's relative URLs to another host.
     "base-uri 'self'",
-    // Frames: this site; the PDF preview (a blob: URL); Stripe.js and its
-    // bank approval (3D Secure) frames; Plaid Link.
-    "frame-src 'self' blob: https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://cdn.plaid.com",
+    // Frames: this site; the PDF preview (a blob: URL); Stripe.js, its bank
+    // approval (3D Secure) and its Link wallet, which a customer may have paid
+    // with at checkout; Plaid Link; the Google tag, where the Analytics
+    // property is linked to Google Ads.
+    "frame-src 'self' blob: https://js.stripe.com https://*.js.stripe.com https://hooks.stripe.com https://link.com https://*.link.com https://cdn.plaid.com https://www.googletagmanager.com",
     // Without worker-src, a worker would be checked against script-src, and a
     // worker cannot carry a nonce.
     "worker-src 'self' blob:",
@@ -51,16 +53,22 @@ export function contentSecurityPolicy(nonce: string): string {
  * Add the page's policy to a server-rendered page; data, files and redirects
  * pass unchanged.
  *
- * Sent as Report-Only: browsers report what the policy would block and block
- * nothing, so a host or script it misses shows up as a report before it can
- * break a page.
+ * Browsers block what it does not allow, and report it (`report-uri`): a host
+ * or script the policy misses is broken for users until it is listed above.
+ *
+ * A route may already name who may frame it (`frame-headers.ts`). Both
+ * policies are sent, separated by a comma, and a browser applies each.
  */
 export function applyContentSecurityPolicy(
   response: Response,
   nonce: string,
 ): Response {
   if (!isHtmlResponse(response)) return response;
+  const policies = [
+    response.headers.get("Content-Security-Policy"),
+    contentSecurityPolicy(nonce),
+  ];
   return withHeaders(response, {
-    "Content-Security-Policy-Report-Only": contentSecurityPolicy(nonce),
+    "Content-Security-Policy": policies.filter(Boolean).join(", "),
   });
 }

@@ -21,8 +21,10 @@ async function framingOf(headers: Record<string, string>) {
   const response = await server.fetch(
     new Request("http://192.0.2.7:42600/ledger/alice/main", { headers }),
   );
+  // The page's script policy is beside it in the same header.
+  const policies = response.headers.get("Content-Security-Policy")?.split(", ");
   return {
-    csp: response.headers.get("Content-Security-Policy"),
+    csp: policies?.find((policy) => policy.includes("frame-ancestors")) ?? null,
     xfo: response.headers.get("X-Frame-Options"),
   };
 }

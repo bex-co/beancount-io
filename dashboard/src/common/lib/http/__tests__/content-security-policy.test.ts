@@ -42,7 +42,7 @@ describe("contentSecurityPolicy", () => {
     expect(policy.get("base-uri")).toEqual(["'self'"]);
   });
 
-  it("allows the frames payments, bank linking and PDF previews open", () => {
+  it("allows the frames payments, bank linking, PDF previews and analytics open", () => {
     expect(policy.get("frame-src")).toEqual(
       expect.arrayContaining([
         "'self'",
@@ -50,7 +50,10 @@ describe("contentSecurityPolicy", () => {
         "https://js.stripe.com",
         "https://*.js.stripe.com",
         "https://hooks.stripe.com",
+        "https://link.com",
+        "https://*.link.com",
         "https://cdn.plaid.com",
+        "https://www.googletagmanager.com",
       ]),
     );
     expect(policy.get("worker-src")).toEqual(["'self'", "blob:"]);
@@ -78,26 +81,28 @@ describe("contentSecurityPolicy", () => {
 });
 
 describe("applyContentSecurityPolicy", () => {
-  it("adds the policy to a page as Report-Only", () => {
+  it("enforces the policy on a page", () => {
     const response = applyContentSecurityPolicy(html(), NONCE);
-    expect(response.headers.get("Content-Security-Policy-Report-Only")).toBe(
+    expect(response.headers.get("Content-Security-Policy")).toBe(
       contentSecurityPolicy(NONCE),
     );
-    // Report-Only blocks nothing yet.
-    expect(response.headers.has("Content-Security-Policy")).toBe(false);
+    expect(response.headers.has("Content-Security-Policy-Report-Only")).toBe(
+      false,
+    );
   });
 
-  it("keeps a consent page's own framing policy in force", () => {
+  it("keeps a page's own framing policy in force beside it", () => {
     const response = applyContentSecurityPolicy(
       html(denyFramingHeaders()),
       NONCE,
     );
-    expect(response.headers.get("Content-Security-Policy")).toBe(
-      "frame-ancestors 'none'",
-    );
-    expect(response.headers.get("Content-Security-Policy-Report-Only")).toBe(
-      contentSecurityPolicy(NONCE),
-    );
+    // A comma separates two policies, and browsers apply both. So neither may
+    // hold a comma of its own.
+    expect(
+      response.headers.get("Content-Security-Policy")?.split(", "),
+    ).toEqual(["frame-ancestors 'none'", contentSecurityPolicy(NONCE)]);
+    expect(contentSecurityPolicy(NONCE)).not.toContain(",");
+    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
   });
 
   it.each([
@@ -109,8 +114,6 @@ describe("applyContentSecurityPolicy", () => {
     ],
   ])("leaves %s unchanged", (_, response) => {
     const result = applyContentSecurityPolicy(response, NONCE);
-    expect(result.headers.has("Content-Security-Policy-Report-Only")).toBe(
-      false,
-    );
+    expect(result.headers.has("Content-Security-Policy")).toBe(false);
   });
 });
