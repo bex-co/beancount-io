@@ -695,9 +695,9 @@ const faAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "این کد ناشناخته است یا منقضی شده است. برای گرفتن کد جدید، دوباره `bea login` را در ترمینال اجرا کنید.",
+      "این کد ناشناخته است یا منقضی شده است. برای گرفتن کد جدید، دوباره `bea cloud login` را در ترمینال اجرا کنید.",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "مجوز با موفقیت انجام شد",

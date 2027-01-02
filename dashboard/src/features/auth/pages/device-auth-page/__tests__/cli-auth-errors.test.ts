@@ -1,7 +1,10 @@
 import { describe, expect, it } from "vitest";
 import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { isUnknownCliCodeError } from "../cli-auth-errors";
-import enAuth from "@/features/auth/locales/en";
+import * as locales from "@/i18n/locales";
+import { SUPPORTED_LANGUAGES } from "@/i18n/config";
+
+const CATALOGS = locales as unknown as Record<string, Record<string, string>>;
 
 const graphQLError = (message: string, code: string) =>
   new CombinedGraphQLErrors({ errors: [{ message, extensions: { code } }] });
@@ -34,7 +37,13 @@ describe("unknown CLI code errors (w0/019)", () => {
     );
   });
 
-  it("tells the user to rerun bea login", () => {
-    expect(enAuth["auth.cliAuthCodeUnknown"].message).toContain("bea login");
-  });
+  // It named `bea login`, which no released `bea` has (w0/063).
+  it.each(SUPPORTED_LANGUAGES)(
+    "tells the user to rerun bea cloud login (%s)",
+    (language) => {
+      expect(CATALOGS[language]["auth.cliAuthCodeUnknown"]).toContain(
+        "`bea cloud login`",
+      );
+    },
+  );
 });

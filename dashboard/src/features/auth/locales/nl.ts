@@ -697,9 +697,9 @@ const nlAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "Deze code is onbekend of verlopen. Voer `bea login` opnieuw uit in je terminal om een nieuwe code te krijgen.",
+      "Deze code is onbekend of verlopen. Voer `bea cloud login` opnieuw uit in je terminal om een nieuwe code te krijgen.",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "Autorisatie geslaagd",

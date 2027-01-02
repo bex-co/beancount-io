@@ -694,9 +694,9 @@ const enAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "This code is unknown or has expired. Run `bea login` again in your terminal to get a new code.",
+      "This code is unknown or has expired. Run `bea cloud login` again in your terminal to get a new code.",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "Authorization successful",

@@ -698,9 +698,9 @@ const ptAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "Este código é desconhecido ou expirou. Execute `bea login` novamente no terminal para obter um novo código.",
+      "Este código é desconhecido ou expirou. Execute `bea cloud login` novamente no terminal para obter um novo código.",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "Autorização concluída",

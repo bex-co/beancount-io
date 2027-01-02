@@ -703,9 +703,9 @@ const esAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "Este código es desconocido o ha caducado. Vuelve a ejecutar `bea login` en tu terminal para obtener uno nuevo.",
+      "Este código es desconocido o ha caducado. Vuelve a ejecutar `bea cloud login` en tu terminal para obtener uno nuevo.",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "Autorización correcta",

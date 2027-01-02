@@ -696,9 +696,9 @@ const skAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "Tento kód je neznámy alebo jeho platnosť vypršala. Znova spustite `bea login` v termináli a získajte nový kód.",
+      "Tento kód je neznámy alebo jeho platnosť vypršala. Znova spustite `bea cloud login` v termináli a získajte nový kód.",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "Autorizácia úspešná",

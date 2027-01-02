@@ -700,9 +700,9 @@ const ruAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "Этот код неизвестен или срок его действия истёк. Снова запустите `bea login` в терминале, чтобы получить новый код.",
+      "Этот код неизвестен или срок его действия истёк. Снова запустите `bea cloud login` в терминале, чтобы получить новый код.",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "Авторизация выполнена",

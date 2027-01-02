@@ -700,9 +700,9 @@ const deAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "Dieser Code ist unbekannt oder abgelaufen. Führen Sie `bea login` im Terminal erneut aus, um einen neuen Code zu erhalten.",
+      "Dieser Code ist unbekannt oder abgelaufen. Führen Sie `bea cloud login` im Terminal erneut aus, um einen neuen Code zu erhalten.",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "Autorisierung erfolgreich",

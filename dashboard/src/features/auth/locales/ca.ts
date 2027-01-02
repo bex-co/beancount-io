@@ -703,9 +703,9 @@ const caAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "Aquest codi és desconegut o ha caducat. Torneu a executar `bea login` al terminal per obtenir-ne un de nou.",
+      "Aquest codi és desconegut o ha caducat. Torneu a executar `bea cloud login` al terminal per obtenir-ne un de nou.",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "Autorització correcta",

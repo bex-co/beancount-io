@@ -195,8 +195,9 @@ const ALLOWED_LATIN = [
   "month",
   "Coffee",
   "trip",
-  // The CLI command a hint tells the reader to run (`bea login`)
+  // The CLI command a hint tells the reader to run (`bea cloud login`)
   "bea",
+  "cloud",
   "login",
   // Literal protocol text, e.g. a PEM header quoted in a hint
   "BEGIN",

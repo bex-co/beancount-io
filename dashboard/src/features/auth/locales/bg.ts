@@ -696,9 +696,9 @@ const bgAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "Този код е непознат или е изтекъл. Изпълнете отново `bea login` в терминала, за да получите нов код.",
+      "Този код е непознат или е изтекъл. Изпълнете отново `bea cloud login` в терминала, за да получите нов код.",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "Успешно разрешаване",

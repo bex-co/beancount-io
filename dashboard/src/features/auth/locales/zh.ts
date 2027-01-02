@@ -680,9 +680,10 @@ const zhAuth: Record<string, TranslationEntry> = {
     description: "Error shown when the CLI auth session is expired or missing",
   },
   "auth.cliAuthCodeUnknown": {
-    message: "此代码未知或已过期。请在终端中重新运行 `bea login` 获取新代码。",
+    message:
+      "此代码未知或已过期。请在终端中重新运行 `bea cloud login` 获取新代码。",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "授权成功",

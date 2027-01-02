@@ -697,9 +697,9 @@ const ukAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "Цей код невідомий або його термін дії минув. Знову запустіть `bea login` у терміналі, щоб отримати новий код.",
+      "Цей код невідомий або його термін дії минув. Знову запустіть `bea cloud login` у терміналі, щоб отримати новий код.",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "Авторизація успішна",

@@ -694,9 +694,9 @@ const jaAuth: Record<string, TranslationEntry> = {
   },
   "auth.cliAuthCodeUnknown": {
     message:
-      "このコードは不明か、有効期限が切れています。ターミナルで `bea login` をもう一度実行して新しいコードを取得してください。",
+      "このコードは不明か、有効期限が切れています。ターミナルで `bea cloud login` をもう一度実行して新しいコードを取得してください。",
     description:
-      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea login",
+      "Error when the entered CLI one-time code is unknown or expired; tells the user to rerun bea cloud login",
   },
   "auth.cliAuthSuccessTitle": {
     message: "許可が完了しました",
