@@ -296,5 +296,5 @@ export function createCspReportReceiver({
   };
 }
 
-/** The receiver `/csp-report` serves. */
+/** The receiver `/auth/csp-report` serves. */
 export const receiveCspReport = createCspReportReceiver();

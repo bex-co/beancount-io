@@ -115,7 +115,7 @@ function scripts(body: string): { attributes: string; text: string }[] {
 
 function policyNonce(response: Response): string | undefined {
   return /'nonce-([^']+)'/.exec(
-    response.headers.get("Content-Security-Policy") ?? "",
+    response.headers.get("Content-Security-Policy-Report-Only") ?? "",
   )?.[1];
 }
 
@@ -166,6 +166,8 @@ describe("a server-rendered page's script nonce", () => {
     const response = await server.fetch(
       new Request(new URL("/_serverFn/abc", origin), { method: "POST" }),
     );
-    expect(response.headers.has("Content-Security-Policy")).toBe(false);
+    expect(response.headers.has("Content-Security-Policy-Report-Only")).toBe(
+      false,
+    );
   });
 });

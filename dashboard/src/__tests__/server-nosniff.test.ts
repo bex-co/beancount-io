@@ -33,7 +33,11 @@ describe("X-Content-Type-Options on what the server entry answers", () => {
       new Response("missing", { status: 404, headers: html }),
     ],
     ["a failed render", "/", new Response("oops", { status: 500 })],
-    ["an empty answer", "/csp-report", new Response(null, { status: 204 })],
+    [
+      "an empty answer",
+      "/auth/csp-report",
+      new Response(null, { status: 204 }),
+    ],
     // The platform's own redirect, whose headers cannot be changed in place.
     [
       "a redirect",

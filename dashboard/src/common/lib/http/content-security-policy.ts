@@ -1,7 +1,13 @@
 import { isHtmlResponse, withHeaders } from "./response-headers";
 
-/** Where browsers send the policy's violation reports (`src/routes/csp-report.ts`). */
-export const CSP_REPORT_PATH = "/csp-report";
+/**
+ * Where browsers send the policy's violation reports
+ * (`src/routes/auth.csp-report.ts`).
+ *
+ * It is under `/auth` because beancount.io gives the dashboard only some path
+ * prefixes: a path of its own at the root goes to the marketing site.
+ */
+export const CSP_REPORT_PATH = "/auth/csp-report";
 
 /**
  * The Content-Security-Policy of one page, for that response's nonce.
@@ -53,22 +59,16 @@ export function contentSecurityPolicy(nonce: string): string {
  * Add the page's policy to a server-rendered page; data, files and redirects
  * pass unchanged.
  *
- * Browsers block what it does not allow, and report it (`report-uri`): a host
- * or script the policy misses is broken for users until it is listed above.
- *
- * A route may already name who may frame it (`frame-headers.ts`). Both
- * policies are sent, separated by a comma, and a browser applies each.
+ * Sent as Report-Only: browsers report what the policy would block and block
+ * nothing, so a host or script it misses shows up as a report before it can
+ * break a page.
  */
 export function applyContentSecurityPolicy(
   response: Response,
   nonce: string,
 ): Response {
   if (!isHtmlResponse(response)) return response;
-  const policies = [
-    response.headers.get("Content-Security-Policy"),
-    contentSecurityPolicy(nonce),
-  ];
   return withHeaders(response, {
-    "Content-Security-Policy": policies.filter(Boolean).join(", "),
+    "Content-Security-Policy-Report-Only": contentSecurityPolicy(nonce),
   });
 }

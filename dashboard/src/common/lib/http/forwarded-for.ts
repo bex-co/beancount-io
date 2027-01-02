@@ -1,6 +1,6 @@
 /**
  * The visitor's address, for the backend calls the SSR server makes on the
- * visitor's behalf and for this server's own per-address budget (`/csp-report`).
+ * visitor's behalf and for this server's own per-address budget (`/auth/csp-report`).
  *
  * The backend charges anonymous requests to a per-IP rate-limit budget and
  * takes the IP from the right-most X-Forwarded-For entry (TRUSTED_PROXY_HOPS).

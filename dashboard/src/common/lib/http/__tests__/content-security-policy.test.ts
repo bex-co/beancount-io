@@ -1,4 +1,6 @@
 import { describe, expect, it } from "vitest";
+import type { FileRoutesByFullPath } from "@/routeTree.gen";
+import { classifyDashboardPath } from "../../../../../scripts/search-console-report-core";
 import {
   applyContentSecurityPolicy,
   contentSecurityPolicy,
@@ -78,31 +80,34 @@ describe("contentSecurityPolicy", () => {
     // reports only to an HTTPS endpoint: a plain-HTTP self-host would get none.
     expect(policy.has("report-to")).toBe(false);
   });
+
+  it("sends the reports to a route that beancount.io gives the dashboard", () => {
+    const route: keyof FileRoutesByFullPath = CSP_REPORT_PATH;
+    expect(classifyDashboardPath(route)).toBe("dashboard");
+  });
 });
 
 describe("applyContentSecurityPolicy", () => {
-  it("enforces the policy on a page", () => {
+  it("adds the policy to a page as Report-Only", () => {
     const response = applyContentSecurityPolicy(html(), NONCE);
-    expect(response.headers.get("Content-Security-Policy")).toBe(
+    expect(response.headers.get("Content-Security-Policy-Report-Only")).toBe(
       contentSecurityPolicy(NONCE),
     );
-    expect(response.headers.has("Content-Security-Policy-Report-Only")).toBe(
-      false,
-    );
+    // Report-Only blocks nothing yet.
+    expect(response.headers.has("Content-Security-Policy")).toBe(false);
   });
 
-  it("keeps a page's own framing policy in force beside it", () => {
+  it("keeps a consent page's own framing policy in force", () => {
     const response = applyContentSecurityPolicy(
       html(denyFramingHeaders()),
       NONCE,
     );
-    // A comma separates two policies, and browsers apply both. So neither may
-    // hold a comma of its own.
-    expect(
-      response.headers.get("Content-Security-Policy")?.split(", "),
-    ).toEqual(["frame-ancestors 'none'", contentSecurityPolicy(NONCE)]);
-    expect(contentSecurityPolicy(NONCE)).not.toContain(",");
-    expect(response.headers.get("X-Frame-Options")).toBe("DENY");
+    expect(response.headers.get("Content-Security-Policy")).toBe(
+      "frame-ancestors 'none'",
+    );
+    expect(response.headers.get("Content-Security-Policy-Report-Only")).toBe(
+      contentSecurityPolicy(NONCE),
+    );
   });
 
   it.each([
@@ -114,6 +119,8 @@ describe("applyContentSecurityPolicy", () => {
     ],
   ])("leaves %s unchanged", (_, response) => {
     const result = applyContentSecurityPolicy(response, NONCE);
-    expect(result.headers.has("Content-Security-Policy")).toBe(false);
+    expect(result.headers.has("Content-Security-Policy-Report-Only")).toBe(
+      false,
+    );
   });
 });

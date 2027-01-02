@@ -1,7 +1,7 @@
 // @vitest-environment node
 import { describe, expect, it } from "vitest";
 import { createCspReportReceiver } from "../csp-report";
-import { Route } from "@/routes/csp-report";
+import { Route } from "@/routes/auth.csp-report";
 
 const CSP_REPORT = {
   "csp-report": {
@@ -70,7 +70,7 @@ function post(
     forwardedFor,
   }: { type?: string; forwardedFor?: string } = {},
 ): Request {
-  return new Request("https://beancount.io/csp-report", {
+  return new Request("https://beancount.io/auth/csp-report", {
     method: "POST",
     headers: {
       "Content-Type": type,
@@ -171,7 +171,7 @@ describe("the CSP report endpoint", () => {
   ])("refuses %s", async (method, code) => {
     const { receive, lines } = receiver();
     const response = await receive(
-      new Request("https://beancount.io/csp-report", { method }),
+      new Request("https://beancount.io/auth/csp-report", { method }),
     );
     expect(response.status).toBe(code);
     expect(response.headers.get("Allow")).toBe("POST");
@@ -193,7 +193,7 @@ describe("the CSP report endpoint", () => {
       "csp-report": { "blocked-uri": "x".repeat(70 * 1024) },
     });
     expect((await receive(post(big))).status).toBe(413);
-    const undeclared = new Request("https://beancount.io/csp-report", {
+    const undeclared = new Request("https://beancount.io/auth/csp-report", {
       method: "POST",
       headers: { "Content-Type": "application/csp-report" },
       body: new ReadableStream({
@@ -350,12 +350,12 @@ describe("the CSP report endpoint", () => {
     expect(await from(mapped)).toBe(429);
   });
 
-  it("is what the /csp-report route serves", async () => {
+  it("is what the /auth/csp-report route serves", async () => {
     const handlers = Route.options.server?.handlers as {
       ANY: (context: { request: Request }) => Promise<Response>;
     };
     const response = await handlers.ANY({
-      request: new Request("https://beancount.io/csp-report"),
+      request: new Request("https://beancount.io/auth/csp-report"),
     });
     expect(response.status).toBe(405);
   });
