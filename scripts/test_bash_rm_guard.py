@@ -108,6 +108,21 @@ class RefusedTest(unittest.TestCase):
                 self.assertIn("zsh parameter-expansion flag", text)
                 self.assertIn('"${args[@]}"', text)
 
+    def test_a_recursive_target_that_is_only_a_command_substitution(self) -> None:
+        for command in (
+            # A /loopx worker waited 16 minutes on this one (2026-12-31).
+            "rm -rf $(ls -d /work/repo/.internal/session-end.*) && git fetch -q origin",
+            'rm -rf "$(cat /work/repo/.internal/a.path)" "$(cat /work/repo/.internal/b.path)"',
+            "rm -rf `cat /work/repo/.internal/a.path`",
+            'rm --recursive -f "$(cat a.path)"/*',
+            "rm -R /work/repo/.internal/a $(cat b.path)",
+            'rm -rf -- "$(ls -td "$(pwd)"/a | head -1)"',
+        ):
+            with self.subTest(command=command):
+                text = reason(command)
+                self.assertIn("only a command substitution", text)
+                self.assertIn("literal absolute path", text)
+
     def test_sudo_and_flags_do_not_hide_the_target(self) -> None:
         self.assertIsNotNone(reason("cd x && sudo rm -rf -- *"))
 
@@ -161,9 +176,20 @@ class AllowedTest(unittest.TestCase):
     def test_a_relative_glob_without_cd_outside_the_project_root(self) -> None:
         self.assertIsNone(reason("rm -f *.log"))
 
-    def test_a_command_substitution_target(self) -> None:
-        # This build runs such a command without asking (seen in a w1/382 worker).
-        self.assertIsNone(reason('rm -rf "$(cat /work/repo/.internal/ws.path)"'))
+    def test_a_command_substitution_that_claude_code_does_not_hold(self) -> None:
+        for command in (
+            'rm -f "$(cat a.path)"',
+            'rmdir "$(cat a.path)"',
+            'rm -rf "$(mktemp -d)/x"',
+            'D=$(mktemp -d); rm -rf "$D"',
+            "rm -rf /work/repo/.internal/qa/$(date +%s)",
+            "rm -rf /work/repo/.internal/qa/a && git log $(git merge-base a b)..b",
+            "git rm -r \"$(cat a.path)\"",
+            "grep -n 'rm -rf $(cat a.path)' notes.md",
+            "git commit -m \"$(cat <<'EOF'\nfix: `rm -rf $(ls)` waits\nEOF\n)\"",
+        ):
+            with self.subTest(command=command):
+                self.assertIsNone(reason(command))
 
     def test_rm_that_is_not_in_command_position(self) -> None:
         for command in ("echo rm -rf *", "git rm -r --cached '*.pyc'", "grep -n 'rm -rf ../*' notes.md"):

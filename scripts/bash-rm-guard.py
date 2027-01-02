@@ -26,18 +26,21 @@ cost the whole run. The shapes:
 - a relative glob whose folder is the project directory or one of its parents;
 - a target that starts with a variable this command does not set and goes at
   most one folder deeper (`"$PWD/$D"`, `$TMPDIR/x`): if the variable is empty,
-  the rm reaches `/` or a top-level folder. `R=/abs; rm -rf $R/x` passes.
+  the rm reaches `/` or a top-level folder. `R=/abs; rm -rf $R/x` passes;
+- a recursive `rm` whose whole target is a command substitution
+  (`rm -rf $(ls -d /abs/x.*)`, `rm -rf "$(cat path)"/*`): nothing of the path is
+  known. A `/loopx` worker stalled on one (2026-12-31). `rm -f`, `rmdir` and a
+  target with a literal part (`/abs/$(date +%s)`) pass.
 
 The same holds for a zsh parameter-expansion flag such as `${(s: :)args}`:
 Claude Code cannot check the command, so it asks. The only two worker commands
 in the local transcripts that used one both stalled (cli-qa, 2026-12-01), so a
 command containing `${(` is refused too.
 
-Replaying all 6364 Bash commands in this checkout's local worker transcripts
-refuses exactly the four that stalled (two `rm` shapes, two zsh flags). The check also has a rule for targets built from a command
-substitution (`rm -rf "$(cat path)"`), but this build ran such a command in
-seconds, so it is not refused here. Anything the hook cannot parse is let
-through: Claude Code's own check still runs.
+Replaying the local worker transcripts refuses the commands that stalled on
+these shapes, and one that ran: `rm -rf "$(cat path)"` passed in seconds once
+(2026-11-27), so Claude Code does not hold that shape every time. Anything the
+hook cannot parse is let through: Claude Code's own check still runs.
 
     echo '{"tool_name":"Bash","tool_input":{"command":"cd x; rm -rf *"}}' \\
       | python3 scripts/bash-rm-guard.py
@@ -69,6 +72,10 @@ ZSH_REWRITE = (
     "(`args=(-v account:X -v text:monthly)`) and pass `\"${args[@]}\"`, or write the loop to a "
     "script under .internal/ and run it as `zsh /abs/path/probe.zsh`."
 )
+# An innermost command substitution, and a target that is nothing else.
+SUBSTITUTION = re.compile(r"\$\([^()]*\)|`[^`]*`")
+SUBSTITUTED = "__SUBSTITUTED__"
+ONLY_SUBSTITUTED = re.compile(rf"(?:{SUBSTITUTED}[/*.]*)+")
 # A target that starts with a variable expansion: the variable, and what follows it.
 EXPANSION = re.compile(r"\$(?:\{([A-Za-z_][A-Za-z0-9_]*|[0-9@*#?!$-])\}|([A-Za-z_][A-Za-z0-9_]*|[0-9@*#?!$-]))(.*)", re.S)
 
@@ -110,10 +117,18 @@ def is_separator(token: str) -> bool:
     return bool(token) and set(token) <= PUNCTUATION
 
 
-def removals(tokens: list[str]) -> list[tuple[bool, frozenset[str], list[str]]]:
+def collapse_substitutions(command: str) -> str:
+    """COMMAND with each `$(...)` and `` `...` `` as one word, which `words` would split."""
+    before = None
+    while before != command:
+        before, command = command, SUBSTITUTION.sub(SUBSTITUTED, command)
+    return command
+
+
+def removals(tokens: list[str]) -> list[tuple[bool, frozenset[str], bool, list[str]]]:
     """Each `rm`/`rmdir` in TOKENS: whether a `cd` came before it, the variables
-    assigned before it, and its operands."""
-    found: list[tuple[bool, frozenset[str], list[str]]] = []
+    assigned before it, whether it is recursive, and its operands."""
+    found: list[tuple[bool, frozenset[str], bool, list[str]]] = []
     moved = False
     assigned: set[str] = set()
     at_command = True
@@ -138,7 +153,7 @@ def removals(tokens: list[str]) -> list[tuple[bool, frozenset[str], list[str]]]:
             moved = True
         elif name in ("rm", "rmdir"):
             operands: list[str] = []
-            flags_done = False
+            flags_done = recursive = False
             i += 1
             while i < len(tokens) and not is_separator(tokens[i]):
                 arg = tokens[i]
@@ -146,12 +161,12 @@ def removals(tokens: list[str]) -> list[tuple[bool, frozenset[str], list[str]]]:
                 if not flags_done and arg == "--":
                     flags_done = True
                 elif not flags_done and arg.startswith("-") and arg != "-":
-                    continue
+                    recursive |= bool(re.match(r"--r|-[A-Za-z]*[rR]", arg))
                 elif "<" in arg or ">" in arg or arg == "$":
                     continue  # a redirection, or the `$` of a split `$(`
                 else:
                     operands.append(arg)
-            found.append((moved, frozenset(assigned), operands))
+            found.append((moved, frozenset(assigned), recursive, operands))
             continue
         i += 1
     return found
@@ -204,11 +219,18 @@ def verdict(payload: dict) -> str | None:
         return None
     cwd = payload.get("cwd") if isinstance(payload.get("cwd"), str) else ""
     project = os.environ.get("CLAUDE_PROJECT_DIR", "")
-    for moved, assigned, operands in removals(tokens):
+    for moved, assigned, _, operands in removals(tokens):
         for target in operands:
             why = problem(target, moved, cwd, project, assigned)
             if why:
                 return f"Refused before it ran: `rm` target '{target}': {why}. {REWRITE}"
+    for _, _, recursive, operands in removals(words(collapse_substitutions(command)) or []):
+        if recursive and any(ONLY_SUBSTITUTED.fullmatch(target) for target in operands):
+            return (
+                "Refused before it ran: an `rm` target is only a command substitution, so what it "
+                "removes is not known. Run the command inside it first, then remove the paths it "
+                f"printed. {REWRITE}"
+            )
     return None
 
 
