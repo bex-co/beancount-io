@@ -42,6 +42,7 @@ import { routeTree } from "@/routeTree.gen";
 import { createLedgerServer, type LedgerServer } from "@/test/ledger-server";
 import { stubLocalStorage } from "@/test/stub-local-storage";
 import { matchesViewport } from "@/test/viewport-media";
+import { responseStatus } from "@/test/response-status";
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
@@ -324,7 +325,7 @@ describe.each(PAGES)("$name", ({ away, path, open, says, alone, status }) => {
     await openPage(path);
     expect(screen.getByText(alone ?? says)).toBeVisible();
     expect(screen.queryByRole("tree")).toBeNull();
-    expect(router.state.statusCode).toBe(status);
+    expect(responseStatus(router)).toBe(status);
     expect(asksBeforeReload()).toBe(false);
   });
 });

@@ -178,16 +178,11 @@ async function mountReport(initialEntry: string, Statement = Report) {
   render(<RouterProvider router={router} />);
   await waitFor(() => {
     expect(screen.getByRole("button", { name: "Export" })).toBeVisible();
-    expect(router.state.status).toBe("idle");
+    expect(router.state.resolvedLocation).toBeDefined();
   });
   // Fully server-rendered routes hydrate matches before resolvedLocation is
   // populated. Model that state without replacing any real matched data.
-  act(() => {
-    router.__store.setState((state) => ({
-      ...state,
-      resolvedLocation: undefined,
-    }));
-  });
+  act(() => router.stores.resolvedLocation.set(() => undefined));
 
   return {
     router,
@@ -382,7 +377,7 @@ describe("LedgerLayout scope changes with real route loaders", () => {
       // spelling through real history before observing the held transition.
       await act(async () => router.history.replace(url(before)));
       await waitFor(() => {
-        expect(router.state.location.publicHref).toBe(url(before));
+        expect(router.history.location.href).toBe(url(before));
         expect(router.state.isLoading).toBe(false);
       });
       const report = screen.getByRole("region", { name: "Report" });

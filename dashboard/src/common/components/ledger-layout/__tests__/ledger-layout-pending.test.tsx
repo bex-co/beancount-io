@@ -49,6 +49,8 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   useParams,
   useLocation,
   useNavigate,
+  // The location stands in for the match of the page it leads to.
+  useRouter: () => ({ matchRoutes: (location: object) => [location] }),
   Outlet: () => <div data-testid="ledger-outlet">outlet</div>,
 }));
 
@@ -110,13 +112,7 @@ describe("LedgerLayout pending outlet", () => {
       matches: [{ pathname, search: {} }],
     };
     useRouterState.mockImplementation(
-      ({
-        select,
-      }: {
-        select: (
-          s: typeof state & { pendingMatches: typeof state.matches },
-        ) => unknown;
-      }) => select({ ...state, pendingMatches: [state.location] }),
+      ({ select }: { select: (s: typeof state) => unknown }) => select(state),
     );
     useParams.mockReturnValue({
       ledgerOwner: "open_ledger",
@@ -320,8 +316,7 @@ describe("LedgerLayout while its ledger reloads", () => {
       matches: [{ pathname, search: {} }],
     };
     useRouterState.mockImplementation(
-      ({ select }: { select: (s: unknown) => unknown }) =>
-        select({ ...state, pendingMatches: [state.location] }),
+      ({ select }: { select: (s: unknown) => unknown }) => select(state),
     );
     useParams.mockReturnValue({
       ledgerOwner: "open_ledger",
@@ -408,7 +403,6 @@ describe("LedgerLayout commit selection", () => {
           isLoading: true,
           location: next,
           matches: [commit("aaa")],
-          pendingMatches: [next],
         }),
     );
 
@@ -431,7 +425,6 @@ describe("LedgerLayout commit selection", () => {
           isLoading: true,
           location: commit("bbb"),
           matches: [upperCommit],
-          pendingMatches: [commit("bbb")],
         }),
     );
     const { unmount } = render(<LedgerLayout />);
@@ -455,7 +448,6 @@ describe("LedgerLayout commit selection", () => {
           isLoading: true,
           location: nextFile,
           matches: [upperFile],
-          pendingMatches: [nextFile],
         }),
     );
     render(<LedgerLayout />);

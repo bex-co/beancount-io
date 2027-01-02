@@ -2,12 +2,14 @@ import { useEffect, useRef, useState } from "react";
 import {
   useHydrated,
   useNavigate,
+  useRouter,
   useRouterState,
 } from "@tanstack/react-router";
 import { useQuery } from "@apollo/client/react";
 import { History } from "lucide-react";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useQueryRetry } from "@/common/hooks/use-query-retry";
+import { destinationMatch } from "@/common/lib/router/destination-match";
 import { cn } from "@/common/lib/utils/utils";
 import { CommitsList } from "./commits-list";
 import { CommitDetail } from "./commit-detail";
@@ -61,6 +63,7 @@ function CommitsWorkspace({
   const { t } = useTranslations();
   const hydrated = useHydrated();
   const navigate = useNavigate();
+  const router = useRouter();
   const [historyOpen, setHistoryOpen] = useState(false);
   const paging = useRef(false);
   const active = useRef(false);
@@ -72,9 +75,10 @@ function CommitsWorkspace({
   const pendingCommitSha = useRouterState({
     select: (state) => {
       if (!state.isLoading) return undefined;
-      const params = state.pendingMatches?.at(-1)?.params as
-        | { commitSha?: string }
-        | undefined;
+      const params: { commitSha?: string } | undefined = destinationMatch(
+        router,
+        state.location,
+      )?.params;
       return params?.commitSha;
     },
   });

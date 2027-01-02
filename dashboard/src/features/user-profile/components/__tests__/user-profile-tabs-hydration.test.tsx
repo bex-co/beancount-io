@@ -26,7 +26,6 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
       matches: [
         { routeId: "/ledger/$username", params: { username: "testuser" } },
       ],
-      pendingMatches: undefined,
     },
   }),
   useSearch: () => ({}),

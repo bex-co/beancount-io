@@ -52,7 +52,8 @@ export default function ErrorPage({ error }: ErrorComponentProps) {
   };
 
   // Extract a user-friendly error message
-  const errorMessage = error?.message || t("common.errorOccurred");
+  const errorMessage =
+    (error instanceof Error && error.message) || t("common.errorOccurred");
 
   // Check if it's a validation error (common for search params)
   const isValidationError =

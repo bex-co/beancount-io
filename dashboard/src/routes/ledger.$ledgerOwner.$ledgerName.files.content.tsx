@@ -53,7 +53,9 @@ function FilesContentRoute() {
  * being sent to the directory API, which rejects it. The handoff replaces the
  * alias in history so Back leaves the Files browser rather than bouncing.
  */
-export const Route = createFileRoute(ROUTE_ID)({
+export const Route = createFileRoute(
+  "/ledger/$ledgerOwner/$ledgerName/files/content",
+)({
   component: FilesContentRoute,
   validateSearch: (search) => filesSchema.parse(search),
   head: (args) => createLedgerHead(args, "ledgerFiles", { noIndex: true }),

@@ -25,6 +25,7 @@ import {
   normalizeListSearchCount,
   normalizeListSearchText,
 } from "@/common/lib/list-search-params";
+import { destinationMatch } from "@/common/lib/router/destination-match";
 import { keepListScrollKey } from "@/common/lib/navigation/list-scroll-restoration";
 import {
   DEFAULT_LEDGER_COLLECTION_SORT,
@@ -98,8 +99,10 @@ export function LedgerCollection({ username }: { username: string }) {
    * current still sees where the reader actually is.
    */
   function hasLeftProfile() {
-    const destination =
-      router.state.pendingMatches?.at(-1) ?? router.state.matches.at(-1);
+    const { isLoading, location, matches } = router.state;
+    const destination = isLoading
+      ? destinationMatch(router, location)
+      : matches.at(-1);
     if (destination?.routeId !== PROFILE_ROUTE) return true;
     // Another profile is the same route with a different param, so the route
     // id alone would not notice it and this profile's draft would be written

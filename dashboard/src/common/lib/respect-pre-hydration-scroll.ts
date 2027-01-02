@@ -9,6 +9,9 @@
 export function respectPreHydrationScroll(containerSelectors: string[]) {
   let firstRender = true;
   return () => {
+    // The server asks whether to send a script that scrolls the page before it
+    // hydrates, which is when the position is the reader's.
+    if (typeof window === "undefined") return false;
     if (!firstRender) return true;
     firstRender = false;
     const moved =

@@ -27,6 +27,7 @@ import type { RouterContext } from "@/common/types/router-context";
 import { createLocalization } from "@/i18n/init";
 import { LocalizationProvider } from "@/i18n/provider";
 import { Route as AccountRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.account.$accountName";
+import { responseStatus } from "@/test/response-status";
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
@@ -161,7 +162,7 @@ describe("missing account route", () => {
           name: "No account named Assets:Cash in this ledger.",
         }),
       ).toBeVisible();
-      expect(router.state.statusCode).toBe(404);
+      expect(responseStatus(router)).toBe(404);
       const match = router.state.matches.at(-1)!;
       // The router retains the previous successful data even after this lookup fails.
       expect(match.loaderData).toMatchObject({ accountExists: true });
@@ -210,7 +211,7 @@ describe("missing account route", () => {
           screen.getByRole("heading", { level: 1, name: message }),
         ).toBeVisible(),
       );
-      expect(router.state.statusCode).toBe(404);
+      expect(responseStatus(router)).toBe(404);
       expect(screen.getAllByRole("main")).toHaveLength(1);
       expect(
         within(screen.getByRole("main")).getAllByRole("heading", { level: 1 }),
@@ -231,13 +232,13 @@ describe("missing account route", () => {
           screen.getByRole("heading", { name: "Accounts list" }),
         ).toBeInTheDocument(),
       );
-      expect(router.state.statusCode).toBe(200);
+      expect(responseStatus(router)).toBe(200);
     },
   );
 
   it("validates client navigation from a real account to a missing account, Back, and a closed account", async () => {
     const router = await accountRouter("Assets:Cash");
-    expect(router.state.statusCode).toBe(200);
+    expect(responseStatus(router)).toBe(200);
     expect(
       screen.getByRole("heading", { name: "Existing account report" }),
     ).toBeInTheDocument();
@@ -258,7 +259,7 @@ describe("missing account route", () => {
         }),
       ).toBeInTheDocument(),
     );
-    expect(router.state.statusCode).toBe(404);
+    expect(responseStatus(router)).toBe(404);
     expect(
       screen.queryByRole("heading", { name: "Existing account report" }),
     ).not.toBeInTheDocument();
@@ -286,7 +287,7 @@ describe("missing account route", () => {
         },
       });
     });
-    expect(router.state.statusCode).toBe(200);
+    expect(responseStatus(router)).toBe(200);
     expect(
       screen.getByRole("heading", { name: "Existing account report" }),
     ).toBeInTheDocument();

@@ -210,7 +210,7 @@ describe("a ledger whose service is down (w31-routine/749)", () => {
       ({ status }) => status === "error",
     )!;
     const error = new Error("Synthetic message");
-    router.updateMatch(failed.id, (match) => ({ ...match, error }));
+    failed.error = error;
     await act(() =>
       router.options.hydrate!({
         language: "en",
@@ -256,7 +256,7 @@ it("keeps the words that the server had for the failure", async () => {
   // Of an error on the server the browser gets the message.
   const failed = router.state.matches.at(-1)!;
   const error = new Error("Response not successful: Received status code 502");
-  router.updateMatch(failed.id, (match) => ({ ...match, error }));
+  failed.error = error;
   await act(() =>
     router.options.hydrate!({
       language: "en",

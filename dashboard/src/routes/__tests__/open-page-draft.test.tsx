@@ -40,6 +40,7 @@ import { routeTree } from "@/routeTree.gen";
 import { createLedgerServer, type LedgerServer } from "@/test/ledger-server";
 import { stubLocalStorage } from "@/test/stub-local-storage";
 import { matchesViewport } from "@/test/viewport-media";
+import { responseStatus } from "@/test/response-status";
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
@@ -577,6 +578,6 @@ describe("without typed text", () => {
     server.down = true;
     await openPage("/query");
     expect(screen.getByText(OUTAGE)).toBeVisible();
-    expect(router.state.statusCode).toBe(500);
+    expect(responseStatus(router)).toBe(500);
   });
 });

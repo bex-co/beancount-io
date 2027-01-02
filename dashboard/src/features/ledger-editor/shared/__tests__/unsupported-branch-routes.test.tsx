@@ -15,6 +15,7 @@ import { Route as BlobRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.fil
 import { Route as TreeRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.files.tree.$branch.$";
 import { Route as NewRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.files.new.$branch.$";
 import { Route as UploadRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.files.upload.$branch.$";
+import { responseStatus } from "@/test/response-status";
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
@@ -84,7 +85,7 @@ describe("Files routes for an unsupported branch", () => {
       ).toBeInTheDocument();
       expect(screen.queryByText(`${kind} page`)).toBeNull();
       expect(fileRead).not.toHaveBeenCalled();
-      expect(router.state.statusCode).toBe(404);
+      expect(responseStatus(router)).toBe(404);
       expect(
         screen.getByRole("link", { name: "Browse files on main" }),
       ).toHaveAttribute("href", "/ledger/open_ledger/example/files/tree/main");
@@ -108,7 +109,7 @@ describe("Files routes for an unsupported branch", () => {
       );
 
       expect(await screen.findByText(`${kind} page`)).toBeInTheDocument();
-      expect(router.state.statusCode).toBe(200);
+      expect(responseStatus(router)).toBe(200);
       expect(fileRead.mock.calls.length > 0).toBe(kind === "blob");
     },
   );

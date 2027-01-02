@@ -41,6 +41,7 @@ import { FileDraftGuard } from "./file-draft-guard";
 import { FileTree, type NewFileState } from "./file-tree";
 import { DraftSessionNotice } from "@/common/components/draft-session-notice";
 import { registerProtectedDraft } from "@/common/lib/auth/draft-session";
+import { destinationMatch } from "@/common/lib/router/destination-match";
 import { isInFilesWorkspace } from "@/common/lib/router/files-workspace-path";
 import { useIsMobile } from "@/common/hooks/use-mobile";
 import { useHydrated } from "@/common/hooks/use-hydrated";
@@ -180,7 +181,7 @@ export function FilesWorkspace({
   const pending = useRouterState({
     select: (state) => {
       if (!state.isLoading) return false;
-      const next = state.pendingMatches?.at(-1)?.pathname;
+      const next = destinationMatch(router, state.location)?.pathname;
       return next !== undefined && next !== state.matches.at(-1)?.pathname;
     },
   });

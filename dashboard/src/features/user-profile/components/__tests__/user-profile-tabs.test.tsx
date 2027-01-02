@@ -29,7 +29,6 @@ vi.mock("@tanstack/react-router", () => ({
       matches: [
         { routeId: "/ledger/$username", params: { username: "testuser" } },
       ],
-      pendingMatches: undefined,
     },
   }),
   // The ledger collection reads its list state (q/sort/show) from the profile

@@ -9,6 +9,7 @@ import { mustAskForUser } from "@/common/apollo/signed-in-user";
 import {
   draftGoesTo,
   getDraftSignInRequired,
+  getShownUser,
   notifySignedOutDraft,
 } from "@/common/lib/auth/draft-session";
 import { fetchUserProfile, toAuthContext } from "@/common/server-fn";
@@ -44,14 +45,13 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   }: {
     match: {
       status: string;
-      globalNotFound?: boolean;
+      _notFound?: boolean;
       context?: RouterContext;
     };
     matches: ReadonlyArray<{
-      id?: string;
       routeId: string;
       status: string;
-      globalNotFound?: boolean;
+      _notFound?: boolean;
       staticData?: { pageOwnsTitle?: boolean };
     }>;
   }) => ({
@@ -64,7 +64,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
         content: "width=device-width, initial-scale=1",
       },
       // Error pages, ledger routes and consent steps supply their own title.
-      ...(hasFailedMatch(match.context, [match, ...matches]) ||
+      ...(hasFailedMatch([match, ...matches]) ||
       matches.some(
         (item) =>
           item.staticData?.pageOwnsTitle ||
@@ -89,13 +89,11 @@ export const Route = createRootRouteWithContext<RouterContext>()({
   errorComponent: ErrorPage,
   shellComponent: ShellComponent,
   component: RootComponent,
-  beforeLoad: async ({ context, cause, location, matches }) => {
+  beforeLoad: async ({ context, cause, location }) => {
     // While a draft waits for its user to sign in again, its page stays theirs
     // until they leave it. A tab of New Entry is in the address too, and must
     // not take the draft away. A file's draft goes along through Files.
-    const { userProfile, authStatus, authErrorKey } = matches[0]
-      .context as ReturnType<typeof toAuthContext>;
-    const theirs = { userProfile, authStatus, authErrorKey };
+    const theirs = getShownUser();
     const stays = draftGoesTo(location.pathname);
     if (stays && getDraftSignInRequired()) return theirs;
     // The router owns this instance. Complete translations before route heads
@@ -117,7 +115,7 @@ export const Route = createRootRouteWithContext<RouterContext>()({
 
     const result = await profileResult;
     // This may be the first to find that the session has ended.
-    const ended = result.status === "signed-out" && userProfile;
+    const ended = result.status === "signed-out" && theirs.userProfile;
     if (stays && ended && notifySignedOutDraft()) return theirs;
     return toAuthContext(result);
   },

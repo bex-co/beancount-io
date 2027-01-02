@@ -110,12 +110,11 @@ async function routerHasFinished(pathname?: string) {
   // Its own answer comes first, or it would replace this one.
   await waitFor(() => expect(router.state.status).toBe("idle"));
   act(() =>
-    router.__store.setState((state) => ({
-      ...state,
-      resolvedLocation: pathname
-        ? { ...state.location, pathname, href: pathname }
+    router.stores.resolvedLocation.set(() =>
+      pathname
+        ? { ...router.state.location, pathname, href: pathname }
         : undefined,
-    })),
+    ),
   );
 }
 

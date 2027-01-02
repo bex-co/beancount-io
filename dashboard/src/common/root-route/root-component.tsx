@@ -3,12 +3,24 @@ import { RootProvider } from "@/common/providers/root-provider";
 import { TanStackDevtools } from "@tanstack/react-devtools";
 import { Outlet } from "@tanstack/react-router";
 import { useEffect } from "react";
+import { useRootContext } from "@/common/hooks/use-root-context";
+import { rememberShownUser } from "@/common/lib/auth/draft-session";
 import { rememberReaderTimeZone } from "@/common/lib/reader-time-zone";
 import { whenIdle } from "@/common/lib/when-idle";
 import {
   isLocallyHandledChunkError,
   reloadOnceForStaleChunk,
 } from "@/common/lib/errors/chunk-load-error";
+
+/** Apart from the root, so that a new user does not render the whole page. */
+function ShownUser() {
+  const { userProfile, authStatus, authErrorKey } = useRootContext();
+  useEffect(
+    () => rememberShownUser({ userProfile, authStatus, authErrorKey }),
+    [userProfile, authStatus, authErrorKey],
+  );
+  return null;
+}
 
 export const RootComponent = () => {
   // The next server render reads it and nothing on this page waits for it,
@@ -34,6 +46,7 @@ export const RootComponent = () => {
 
   return (
     <RootProvider>
+      <ShownUser />
       <Outlet />
       <TanStackDevtools
         config={{

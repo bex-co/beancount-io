@@ -1,12 +1,28 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef } from "react";
 import {
   isNotFound,
   isRedirect,
   useRouter,
+  useRouterState,
+  type AnyRouteMatch,
   type AnyRouter,
 } from "@tanstack/react-router";
 
 const ASK_AGAIN_MS = 30_000;
+
+/**
+ * The failure that has had its answer. Its page stays only where that answer
+ * is a file, which the browser has saved by now.
+ */
+let answered: unknown;
+
+/** What could not be loaded, unless asking again can change nothing. */
+function unansweredMatch({ state }: AnyRouter) {
+  const match = state.matches.find(({ status }) => status === "error");
+  // An address that the page cannot read stays as it is.
+  if (!match || match.paramsError || match.searchError) return;
+  return match.error === answered ? undefined : match;
+}
 
 /**
  * Whether what could not be loaded has an answer now: itself, "not found" or
@@ -14,11 +30,8 @@ const ASK_AGAIN_MS = 30_000;
  * page anew after each attempt that fails, and take focus and the open details
  * from the reader.
  */
-async function hasAnswer(router: AnyRouter) {
+async function hasAnswer(router: AnyRouter, match: AnyRouteMatch) {
   const { matches, location } = router.state;
-  const match = matches.find(({ status }) => status === "error");
-  // An address that the page cannot read stays as it is.
-  if (!match || match.paramsError || match.searchError) return false;
   const { beforeLoad, loader } = router.routesById[match.routeId].options;
   const args = { ...match, matches, location, deps: match.loaderDeps };
   try {
@@ -40,7 +53,10 @@ export function useGoOnWhenAnswered() {
   useEffect(() => {
     let left = false;
     const goOn = async () => {
-      if ((await hasAnswer(router)) && !left) await router.invalidate();
+      const match = unansweredMatch(router);
+      if (!match || !(await hasAnswer(router, match)) || left) return;
+      answered = match.error;
+      await router.invalidate();
     };
     const timer = setInterval(
       () => void goOn().catch(() => undefined),
@@ -53,33 +69,33 @@ export function useGoOnWhenAnswered() {
   }, [router]);
 }
 
-/** Where Try Again was last pressed, until a page has given its focus back. */
+/** Where Try Again was last pressed, until that attempt has ended. */
 let pressedAt: string | undefined;
 
 /**
- * The button Try Again of such a page, locked during an attempt. One that fails
- * puts up the page anew, and its button gets the focus that the old one had,
- * unless the reader has moved it (w4/1046).
+ * The button Try Again of such a page, locked during an attempt. The router
+ * puts up the page anew when an attempt begins and when it fails. Each time its
+ * button gets the focus that the old one had, unless the reader has moved it
+ * (w4/1046).
  */
 export function useTryAgain() {
   const router = useRouter();
   const button = useRef<HTMLButtonElement>(null);
-  const [retrying, setRetrying] = useState(false);
+  const loading = useRouterState({
+    select: ({ isLoading, location }) =>
+      isLoading && location.href === pressedAt,
+  });
 
   useEffect(() => {
     if (pressedAt !== router.state.location.href) return;
-    pressedAt = undefined;
+    if (!loading) pressedAt = undefined;
     const active = document.activeElement;
     if (!active || active === document.body) button.current?.focus();
-  }, [router]);
+  }, [router, loading]);
 
   const tryAgain = () => {
     pressedAt = router.state.location.href;
-    setRetrying(true);
-    void router
-      .invalidate()
-      .catch(() => undefined)
-      .finally(() => setRetrying(false));
+    void router.invalidate().catch(() => undefined);
   };
-  return { ref: button, loading: retrying, onClick: tryAgain };
+  return { ref: button, loading, onClick: tryAgain };
 }

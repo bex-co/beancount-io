@@ -16,6 +16,7 @@ import { RefreshFailedPrintNotice } from "@/common/components/refresh-failed-pri
 import { SkipToContentLink } from "@/common/components/skip-to-content";
 import { MAIN_CONTENT_ID } from "@/common/lib/main-content";
 import { parseLedgerFilterSearch } from "@/common/lib/ledger-search-params/parse";
+import { destinationMatch } from "@/common/lib/router/destination-match";
 import { filesWorkspaceLedger } from "@/common/lib/router/files-workspace-path";
 import { ReportLoadingState } from "@/common/components/state-components";
 import { LedgerLayoutError } from "./ledger-layout-error";
@@ -71,7 +72,7 @@ export function LedgerLayout() {
     select: (state) => {
       if (!state.isLoading) return false;
       const current = state.matches.at(-1);
-      const next = state.pendingMatches?.at(-1);
+      const next = destinationMatch(router, state.location);
       if (!current || !next) return true;
       // Choosing another commit in Version History keeps the workspace and
       // its loaded history pages; it shows its own pending detail (w4/246).
@@ -106,6 +107,12 @@ export function LedgerLayout() {
         before.time !== after.time
       );
     },
+  });
+
+  // The page on screen. The address is ahead of it while the next one loads,
+  // and a page that failed would fail again if its error were cleared then.
+  const shownPath = useRouterState({
+    select: ({ matches }) => matches.at(-1)?.pathname,
   });
 
   const { data, previousData, error, refetch, loading } = useQuery(
@@ -246,7 +253,7 @@ export function LedgerLayout() {
                       // not only this boundary (w4/264).
                       <ErrorBoundary
                         key={ledgerId}
-                        resetKey={location.pathname}
+                        resetKey={shownPath}
                         onRetry={() => router.invalidate()}
                       >
                         <LedgerPrintAppearance>

@@ -12,7 +12,7 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
   ...(await importOriginal<typeof import("@tanstack/react-router")>()),
   useNavigate: () => mocks.navigate,
   useRouterState: ({ select }: { select: (state: unknown) => unknown }) =>
-    select({ isLoading: false, pendingMatches: [] }),
+    select({ isLoading: false }),
 }));
 
 vi.mock("@apollo/client/react", () => ({

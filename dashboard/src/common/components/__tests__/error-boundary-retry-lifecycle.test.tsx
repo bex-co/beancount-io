@@ -7,8 +7,8 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  useLocation,
   useRouter,
+  useRouterState,
 } from "@tanstack/react-router";
 import { describe, expect, it } from "vitest";
 import { ErrorBoundary } from "../error-boundary";
@@ -22,12 +22,11 @@ import { ErrorBoundary } from "../error-boundary";
  */
 function LedgerShell() {
   const router = useRouter();
-  const location = useLocation();
+  const shownPath = useRouterState({
+    select: ({ matches }) => matches.at(-1)?.pathname,
+  });
   return (
-    <ErrorBoundary
-      resetKey={location.pathname}
-      onRetry={() => router.invalidate()}
-    >
+    <ErrorBoundary resetKey={shownPath} onRetry={() => router.invalidate()}>
       <Outlet />
     </ErrorBoundary>
   );

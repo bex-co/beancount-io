@@ -23,6 +23,7 @@ import {
   FileErrorView,
   FileLoadingView,
 } from "../../file-editor/components/ledger-file-view/file-loading-error-views";
+import { responseStatus } from "@/test/response-status";
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
@@ -134,7 +135,7 @@ describe("Files 404 pages", () => {
       const h1 = await screen.findByRole("heading", { level: 1 });
       expect(h1).toHaveAccessibleName(heading);
       expect(screen.getAllByRole("heading", { level: 1 })).toHaveLength(1);
-      expect(router.state.statusCode).toBe(404);
+      expect(responseStatus(router)).toBe(404);
       // A link, so it opens in a new tab and copies as a URL.
       expect(screen.getByRole("link", { name: way })).toHaveAttribute(
         "href",

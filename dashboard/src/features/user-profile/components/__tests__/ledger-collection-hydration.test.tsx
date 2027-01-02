@@ -39,7 +39,6 @@ vi.mock("@tanstack/react-router", async (importOriginal) => ({
       matches: [
         { routeId: "/ledger/$username", params: { username: "owner" } },
       ],
-      pendingMatches: undefined,
     },
   }),
   Link: ({ children }: { children: React.ReactNode }) => (

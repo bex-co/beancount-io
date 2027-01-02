@@ -1,4 +1,5 @@
 import { useSyncExternalStore } from "react";
+import type { RouterContext } from "@/common/types/router-context";
 
 type GoesTo = (pathname: string) => boolean;
 
@@ -8,6 +9,11 @@ const listeners = new Set<() => void>();
 let signInRequired = false;
 let userId: string | undefined;
 let signedOutUserId: string | undefined;
+type ShownUser = Pick<
+  RouterContext,
+  "userProfile" | "authStatus" | "authErrorKey"
+>;
+let shownUser: ShownUser = {};
 
 function notify() {
   listeners.forEach((listener) => listener());
@@ -66,6 +72,18 @@ export function draftGoesTo(pathname: string): boolean {
 /** Remembers who is signed in: a Refresh clears the cached user first. */
 export function rememberSignedInUser(id: string) {
   userId = id;
+}
+
+/**
+ * Remembers whose page is on screen. The router has emptied that page's
+ * context by the time the next `beforeLoad` runs.
+ */
+export function rememberShownUser(user: ShownUser) {
+  shownUser = user;
+}
+
+export function getShownUser(): ShownUser {
+  return shownUser;
 }
 
 /**

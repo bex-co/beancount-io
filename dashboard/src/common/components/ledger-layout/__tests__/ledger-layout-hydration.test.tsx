@@ -176,18 +176,9 @@ async function hydrateAt(url: string) {
   const clientRouter = buildRouter(url);
   await clientRouter.load();
   act(() => {
-    clientRouter.__store.setState((state) => ({
-      ...state,
-      isLoading: true,
-      status: "pending",
-      // A server-rendered first load has no resolved location yet, and the
-      // ingested matches are equivalent copies rather than the same objects.
-      resolvedLocation: undefined,
-      pendingMatches: state.matches.map((match) => ({
-        ...match,
-        pathname: `${match.pathname.replace(/\/$/, "")}/`,
-      })),
-    }));
+    clientRouter.stores.status.set("pending");
+    // A server-rendered first load has no resolved location yet.
+    clientRouter.stores.resolvedLocation.set(() => undefined);
   });
 
   const onRecoverableError = vi.fn();

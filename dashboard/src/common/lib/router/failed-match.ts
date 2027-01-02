@@ -1,27 +1,18 @@
-import type { RouterContext } from "@/common/types/router-context";
-
-interface MatchSnapshot {
-  id?: string;
+interface MatchResult {
   status: string;
-  globalNotFound?: boolean;
+  /** Set by the router on the match that shows its page for an unknown URL. */
+  _notFound?: boolean;
 }
 
 /**
  * Whether a part of the page could not be loaded or was not found, so that the
- * page shown for it has its own title and metadata. The matches that a route's
- * `head` is given can still hold the status from before they loaded.
+ * page shown for it has its own title and metadata.
  */
-export function hasFailedMatch(
-  context: Pick<RouterContext, "getRouteMatch"> | undefined,
-  matches: readonly MatchSnapshot[],
-): boolean {
-  return matches.some((snapshot) => {
-    const current =
-      (snapshot.id && context?.getRouteMatch?.(snapshot.id)) || snapshot;
-    return (
-      current.status === "error" ||
-      current.status === "notFound" ||
-      Boolean(current.globalNotFound)
-    );
-  });
+export function hasFailedMatch(matches: readonly MatchResult[]): boolean {
+  return matches.some(
+    (match) =>
+      match.status === "error" ||
+      match.status === "notFound" ||
+      Boolean(match._notFound),
+  );
 }

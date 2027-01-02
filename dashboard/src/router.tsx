@@ -100,7 +100,6 @@ export function getRouter() {
     },
   });
 
-  context.getRouteMatch = router.getMatch;
   return router;
 }
 declare module "@tanstack/react-router" {

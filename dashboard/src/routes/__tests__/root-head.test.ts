@@ -20,7 +20,7 @@ vi.mock("@/i18n/detect-language", () => ({ detectLanguage: () => "en" }));
 import { Route } from "../__root";
 
 async function rootTitles(
-  matches: Array<{ routeId: string; status: string; globalNotFound?: boolean }>,
+  matches: Array<{ routeId: string; status: string; _notFound?: boolean }>,
   match = matches.find((item) => item.routeId === "__root__") ?? {
     routeId: "__root__",
     status: "success",
@@ -54,12 +54,12 @@ describe("root fallback title ownership", () => {
       await rootTitles([{ routeId: "__root__", status: "pending" }], {
         routeId: "__root__",
         status: "success",
-        globalNotFound: true,
+        _notFound: true,
       }),
     ).toEqual([]);
     expect(
       await rootTitles([
-        { routeId: "__root__", status: "success", globalNotFound: true },
+        { routeId: "__root__", status: "success", _notFound: true },
       ]),
     ).toEqual([]);
     expect(

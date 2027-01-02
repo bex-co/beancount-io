@@ -76,6 +76,8 @@ async function serve(path: string) {
   client.stop();
   const { document } = new JSDOM(await response.text()).window;
   const all = (selector: string) => [...document.querySelectorAll(selector)];
+  // The router's own data, which carries the time of each load.
+  all("script").forEach((script) => script.remove());
   return {
     status: response.status,
     to: response.headers.get("Location"),

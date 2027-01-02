@@ -662,8 +662,7 @@ describe("LedgerCollection navigation during a pending search write", () => {
 
     // The old failure interpolated the ledger route's params into the
     // profile's $username and landed on /ledger/undefined.
-    const pending = router.state.pendingMatches?.at(-1)?.pathname ?? "";
-    expect(pending + router.state.location.pathname).not.toContain("undefined");
+    expect(router.state.location.pathname).toBe("/ledger/owner/ledger-00");
 
     await act(async () => {
       release();

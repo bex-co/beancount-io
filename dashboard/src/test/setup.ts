@@ -23,6 +23,18 @@ vi.mock("@apollo/client/testing/react", async (importOriginal) => {
   return importOriginal();
 });
 
+// Start's compiler picks an isomorphic function's server or client side, and
+// does not run here. Neither side is right for every test, so the function
+// answers nothing; a test that needs one mocks the function that calls it.
+vi.mock("@tanstack/react-start", () => {
+  const isomorphicFn = (): unknown =>
+    Object.assign(() => undefined, {
+      server: isomorphicFn,
+      client: isomorphicFn,
+    });
+  return { createIsomorphicFn: isomorphicFn };
+});
+
 // The real sonner, for a file that does not mock it: settleDeferredUnmount()
 // waits for the last toast where a Toaster was shown.
 vi.mock("sonner", async (importOriginal) =>

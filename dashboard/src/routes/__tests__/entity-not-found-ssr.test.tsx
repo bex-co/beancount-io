@@ -326,7 +326,6 @@ async function serve(
       </LocalizationProvider>
     ),
   });
-  context.getRouteMatch = router.getMatch;
   try {
     const response = await createRequestHandler({
       request: new Request(new URL(path, origin)),

@@ -47,7 +47,7 @@ export function LedgerRouteError({ error, reset }: ErrorComponentProps) {
     <>
       <meta name="robots" content={NOINDEX_ROBOTS_CONTENT} />
       <LedgerLayoutError
-        error={error}
+        error={error instanceof Error ? error : new Error(String(error))}
         onBackToDashboard={handleBackToDashboard}
         onRetry={handleRetry}
       />

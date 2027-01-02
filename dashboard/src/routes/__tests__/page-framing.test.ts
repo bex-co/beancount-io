@@ -12,7 +12,7 @@ import { routeTree } from "@/routeTree.gen";
 const router = createRouter({ routeTree, isServer: true });
 
 async function framingHeadersOf(path: string) {
-  const { foundRoute, matchedRoutes } = router.getMatchedRoutes(path);
+  const [matchedRoutes, , foundRoute] = router.getMatchedRoutes(path);
   // A path that fell through to the root's not-found page proves nothing.
   expect(foundRoute?.id, path).not.toBe("__root__");
   const headers = new Headers();

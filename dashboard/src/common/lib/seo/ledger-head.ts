@@ -41,16 +41,15 @@ export function createLedgerHead(
     params: { ledgerOwner: string; ledgerName: string; [key: string]: string };
     loaderData?: unknown;
     matches?: ReadonlyArray<{
-      id?: string;
       status: string;
-      globalNotFound?: boolean;
+      _notFound?: boolean;
     }>;
   },
   seoKey: string,
   options: { noIndex?: boolean } = {},
 ) {
   // Error components own their metadata.
-  if (matches && hasFailedMatch(match.context, matches)) {
+  if (matches && hasFailedMatch(matches)) {
     return { meta: [], links: [] };
   }
   const { i18n } = match.context.localization;

@@ -7,8 +7,8 @@ import {
   createRootRoute,
   createRoute,
   createRouter,
-  useLocation,
   useRouter,
+  useRouterState,
 } from "@tanstack/react-router";
 import { describe, expect, it, vi } from "vitest";
 import { ErrorBoundary } from "../error-boundary";
@@ -16,17 +16,16 @@ import { ErrorBoundary } from "../error-boundary";
 /**
  * A child route whose loader failed is retained in the router; clearing a
  * React boundary alone re-throws the same error. The ledger layout's boundary
- * wiring — onRetry: router.invalidate, resetKey: pathname — reruns it
+ * wiring — onRetry: router.invalidate, resetKey: the page on screen — reruns it
  * (w4/264).
  */
 function LedgerShell() {
   const router = useRouter();
-  const location = useLocation();
+  const shownPath = useRouterState({
+    select: ({ matches }) => matches.at(-1)?.pathname,
+  });
   return (
-    <ErrorBoundary
-      resetKey={location.pathname}
-      onRetry={() => router.invalidate()}
-    >
+    <ErrorBoundary resetKey={shownPath} onRetry={() => router.invalidate()}>
       <Outlet />
     </ErrorBoundary>
   );

@@ -23,6 +23,7 @@ import { Route as UnknownLedgerRoute } from "@/routes/ledger.$ledgerOwner.$ledge
 import { Route as QueryRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.query";
 import { Route as FilesTreeRoute } from "@/routes/ledger.$ledgerOwner.$ledgerName.files.tree.$branch.$";
 import { createLedgerHead } from "../ledger-head";
+import { responseStatus } from "@/test/response-status";
 
 vi.mock("@/common/root-route/error-page", () => ({ default: () => null }));
 vi.mock("@/common/root-route/shell-component", () => ({
@@ -141,7 +142,6 @@ function testRouter(
   });
   // Start sets this on both server and hydrated client, keeping the outer
   // document outside the client-only root Suspense boundary.
-  context.getRouteMatch = router.getMatch;
   router.ssr = { manifest: undefined };
   return router;
 }
@@ -277,7 +277,7 @@ describe("ledger document head ownership", () => {
       const pathname = initialEntry.split(/[?#]/, 1)[0];
       const server = testRouter(missingLedger, true, initialEntry);
       await server.load();
-      expect(server.state.statusCode).toBe(404);
+      expect(responseStatus(server)).toBe(404);
       const html = renderToString(<RouterProvider router={server} />);
       const parsed = new DOMParser().parseFromString(html, "text/html");
       assertNotFound(parsed, pathname);
@@ -381,7 +381,7 @@ describe("ledger document head ownership", () => {
     const entry = `${pathname}?query=SELECT+1`;
     const server = testRouter(false, true, entry);
     await server.load();
-    expect(server.state.statusCode).toBe(404);
+    expect(responseStatus(server)).toBe(404);
     const parsed = new DOMParser().parseFromString(
       renderToString(<RouterProvider router={server} />),
       "text/html",
@@ -400,13 +400,12 @@ describe("ledger document head ownership", () => {
       // client-only Query match, with the same fields as Start's bootstrap.
       vi.stubGlobal("$_TSR", {
         router: {
-          lastMatchId: server.state.matches.at(-1)?.id,
           matches: server.state.matches.map((match) => ({
-            i: match.id,
+            i: match.id.replaceAll("/", "#"),
             s: match.status,
             u: match.updatedAt,
             e: match.error,
-            g: match.globalNotFound || undefined,
+            g: match._notFound || undefined,
             ssr: match.ssr,
           })),
         },
