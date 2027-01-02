@@ -307,6 +307,53 @@ describe("column names in the reader's language (w5/1561)", () => {
     });
   });
 
+  it("names an unknown header under a preamble that holds a date-like number", () => {
+    // `20260801` reads as a compact date, so the preamble record used to
+    // pass for the first data record and hide the header under it: the
+    // file was read by position and the balance booked as the amount.
+    const parsed = parse([
+      "Kundennummer;20260801",
+      "Tag;Text;Wert;Stand",
+      "2026-08-01;Kaffee;-4,50;995,50",
+    ]);
+    expect(parsed.validCount).toBe(0);
+    expect(parsed.fileFailure).toEqual({
+      kind: "unknown-header",
+      line: 2,
+      columns: ["Tag", "Text", "Wert", "Stand"],
+    });
+  });
+
+  it("names an unknown header under a preamble that holds the export date", () => {
+    for (const above of [
+      ["Erstellt am;01.09.2026"],
+      ["Zeitraum;01.08.2026;31.08.2026", ""],
+    ]) {
+      const parsed = parse([
+        ...above,
+        "Tag;Text;Wert;Stand",
+        "2026-08-01;Kaffee;-4,50;995,50",
+      ]);
+      expect(parsed.validCount).toBe(0);
+      expect(parsed.fileFailure).toEqual({
+        kind: "unknown-header",
+        line: above.length + 1,
+        columns: ["Tag", "Text", "Wert", "Stand"],
+      });
+    }
+  });
+
+  it("does not take a row of words among the transactions for a header", () => {
+    const parsed = parse([
+      "2026-08-01,Acme,Coffee,-4.50",
+      "pending,Acme,Lunch,unknown",
+      "2026-08-02,Acme,Tea,-3.00",
+    ]);
+    expect(parsed.fileFailure).toBeUndefined();
+    expect(parsed.validCount).toBe(2);
+    expect(parsed.errorCount).toBe(1);
+  });
+
   it("does not take a mistyped first data row for a header", () => {
     const parsed = parse([
       "2026-13-01,Acme,Coffee,-4.50",

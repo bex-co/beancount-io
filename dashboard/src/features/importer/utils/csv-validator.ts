@@ -1619,23 +1619,29 @@ const isColumnName = (cell: string) =>
  * that record's width, two or more cells and only words in them. Reading it
  * by position would take a `Saldo` column for the amount (w5/1561), so the
  * file is refused, naming its cells. Null when the transactions come first
- * or nothing above them looks like a header.
+ * or nothing above them looks like a header. Each width is searched on its
+ * own: a preamble line may hold a date too (`Erstellt am;01.09.2026`, or a
+ * customer number that reads as one), and it is not the first transaction
+ * of the wider table under it.
  */
 export function findUnknownHeader(records: readonly string[][]): number | null {
-  const firstData = records
-    .slice(0, HEADER_SEARCH_RECORDS + 1)
-    .findIndex((record) => record.some((cell) => readDateCell(cell) !== null));
-  if (firstData <= 0) return null;
-  const width = lengthWithoutTrailingBlanks(records[firstData]);
-  for (let index = firstData - 1; index >= 0; index -= 1) {
-    const record = records[index];
-    const named = record.filter((cell) => cell.trim() !== "");
-    if (
-      lengthWithoutTrailingBlanks(record) === width &&
-      named.length >= 2 &&
-      named.every(isColumnName)
-    ) {
-      return index;
+  const head = records.slice(0, HEADER_SEARCH_RECORDS + 1);
+  const begun = new Set<number>();
+  for (const [firstData, record] of head.entries()) {
+    const width = lengthWithoutTrailingBlanks(record);
+    if (begun.has(width) || !record.some((cell) => readDateCell(cell) !== null))
+      continue;
+    begun.add(width);
+    for (let index = firstData - 1; index >= 0; index -= 1) {
+      const above = head[index];
+      const named = above.filter((cell) => cell.trim() !== "");
+      if (
+        lengthWithoutTrailingBlanks(above) === width &&
+        named.length >= 2 &&
+        named.every(isColumnName)
+      ) {
+        return index;
+      }
     }
   }
   return null;
