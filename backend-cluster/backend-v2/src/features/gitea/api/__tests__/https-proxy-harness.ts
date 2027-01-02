@@ -5,8 +5,8 @@ import type { AppConfig } from "@/config/config";
 import { setGitProxyHandler } from "../git-proxy-handler";
 
 /**
- * The HTTPS git proxy on a loopback port, in front of `giteaUrl`, signing a
- * Gitea username and password straight through. Every ledger belongs to
+ * The HTTPS git proxy on a loopback port, in front of `giteaUrl`, signing in
+ * any Gitea username with the password `pw`. Every ledger belongs to
  * `ledgerOwnerId`, whose limits come from whatever the test makes
  * `getUserTierLimits` answer. Resolves to its base URL and the server.
  */
@@ -21,7 +21,12 @@ export async function startHttpsProxy(
       database: {
         db: {},
         models: {
-          user: { getUserByUsername: async () => ({ id: ledgerOwnerId }) },
+          user: {
+            getUserByUsername: async () => ({
+              id: ledgerOwnerId,
+              ledger_password: "pw",
+            }),
+          },
         },
       },
       services: { stripe: {}, storeBilling: {} },

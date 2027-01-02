@@ -5,6 +5,7 @@ import { type AppLayers } from "@/foundation/composition";
 import { AppConfig } from "@/config/config";
 import { getBasicAuthHeader } from "@/features/auth/utils/auth";
 import { bannedUserMessage } from "@/features/auth/utils/deployment-copy";
+import { secureStringEqual } from "@/features/auth/utils/secure-string-equal";
 import type { User } from "@/features/auth/data/user-model";
 import { createFavaApiWithAuthorization } from "@/foundation/fava";
 import { invalidateUserFeed } from "@/shared/cache";
@@ -615,8 +616,8 @@ const pushTurnedAway = (status: GitRefusal["status"]): GitRefusal =>
 
 /**
  * A blocked account whose credential was verified: told why, in dashboard
- * sign-in's words. A credential not yet verified gets `invalidCredentials`
- * instead, so the proxy never says which usernames are blocked.
+ * sign-in's words. A wrong credential gets `invalidCredentials` instead, so
+ * the proxy never says which usernames are blocked.
  */
 const accountBlocked = (): GitAuthentication => ({
   ok: false,
@@ -767,9 +768,10 @@ export class SidebandMessageInjector extends Transform {
  *    with the key owner's Gitea credential. This is the credential to use.
  * 2. App email + password: verified like dashboard sign-in, against the same
  *    per-account budget, and forwarded with the user's Gitea credential.
- * 3. Gitea username + password: checked by Gitea, which gets the header
- *    unchanged, but only for a username that belongs to an app account that
- *    may sign in. Any other username is refused here and never reaches Gitea.
+ * 3. Gitea username + password: compared here with the account's generated
+ *    Gitea credential, and forwarded with the header unchanged. A wrong
+ *    password, or a username with no app account that may sign in, is refused
+ *    here and never reaches Gitea.
  *
  * The two password paths are governed by `gitHttp.passwordAuth` in
  * `config.ts`: `allow`, `warn` (accepted, logged, counted, and answered with a
@@ -831,27 +833,31 @@ export function setGitProxyHandler(
       case "email":
         return authenticateEmail(ctx, username, password);
       case "gitea":
-        return authenticateGitea(username, authHeader);
+        return authenticateGitea(username, password, authHeader);
     }
   }
 
   /**
-   * A Gitea username and password. Gitea checks the credential itself, so the
-   * header goes through unchanged — but only for an app account that may sign
-   * in. A username with no app account (Gitea's own admin, say) or a blocked
-   * one is refused first, as the SSH proxy refuses it. That refusal is the
-   * same 401 a wrong password gets: the password is unverified here, and a
-   * push asks Gitea before the proxy answers anything else.
+   * A Gitea username and password. The app generates that password at sign-up
+   * and never changes it, so it is checked here, and Gitea is asked nothing
+   * for a caller who does not have it. A wrong password, a username with no
+   * app account (Gitea's own admin, say) and a blocked account all get the
+   * same 401, after the same work.
    */
   async function authenticateGitea(
     username: string,
+    password: string,
     authHeader: string,
   ): Promise<GitAuthentication> {
     const user = await layers.database.models.user.getUserByUsername(
       layers.database.db,
       username,
     );
-    if (!user || !accountMayAuthenticate(user)) return invalidCredentials;
+    // `parseBasicAuth` lets no empty password through, so "" matches nothing.
+    const matches = secureStringEqual(password, user?.ledger_password ?? "");
+    if (!user || !matches || !accountMayAuthenticate(user)) {
+      return invalidCredentials;
+    }
     return { ok: true, authorization: authHeader, appUserId: user.id };
   }
 
@@ -980,23 +986,18 @@ export function setGitProxyHandler(
       const appUserId = auth.appUserId;
       forwardHeaders["Authorization"] = auth.authorization;
 
-      // Counts a password Gitea or the app accepted. The credential and the
-      // username stay out of the log: the count by path is what decides when
-      // `deny` can ship.
-      const countPassword = () => {
-        if (!warnPassword) return;
+      // Every password that signed in is counted, whatever Gitea answers. The
+      // credential and the username stay out of the log: the count by path is
+      // what decides when `deny` can ship.
+      if (warnPassword) {
         proxyLogger.warn("Git password sign-in", { credential: kind, path });
         gitHttpPasswordAuthTotal.inc({ path: kind });
-      };
+      }
       const pushing = path.endsWith("/git-receive-pack");
       const repo = pushing ? parseGitRepoPath(path) : null;
       const place: PushPlace | null = repo && { ...repo, transport: "https" };
-      // The app has checked an email's password; only Gitea can check its own,
-      // so that one is counted once Gitea has answered.
-      if (kind === "email") countPassword();
       // A push asks Gitea whether the caller may push before anything here
-      // reads or answers it: a wrong Gitea password gets the answer an unknown
-      // username gets, whatever the push holds.
+      // reads or answers it.
       const denial = place
         ? await checkPushPermission(
             config.gitea.internalBaseUrl,
@@ -1007,7 +1008,6 @@ export function setGitProxyHandler(
       if (denial && "status" in denial) {
         return turnAway(ctx, pushTurnedAway(denial.status));
       }
-      if (kind === "gitea" && pushing) countPassword();
       proxyLogger.debug("Proxying git request", {
         path,
         method: ctx.method,
@@ -1104,14 +1104,12 @@ export function setGitProxyHandler(
       // longer reading, which may have no listener left.
       response.body.on("error", () => {});
 
-      // Gitea checks a Gitea username and password itself, and words its 401
-      // its own way: only an active account's username gets that far. The
-      // answer is the proxy's instead, the same as for any other username.
+      // Gitea words its 401 its own way. The answer is the proxy's instead, the
+      // same as for any other credential that does not sign in.
       if (response.status === 401) {
         response.body.resume();
         return turnAway(ctx, invalidCredentials);
       }
-      if (kind === "gitea" && !pushing) countPassword();
 
       // Gitea may start answering a push, with progress lines, before it has
       // all of it. That answer is held back until the push is counted to its

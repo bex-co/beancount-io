@@ -99,7 +99,11 @@ describe("setGitProxyHandler", () => {
             // asserted: no verdict may change whether a push is forwarded.
             getUserByUsername: jest.fn(async (_db: unknown, name: string) =>
               name.toLowerCase() === "gitea-user"
-                ? { id: "gitea-user-id", ledger_username: "gitea-user" }
+                ? {
+                    id: "gitea-user-id",
+                    ledger_username: "gitea-user",
+                    ledger_password: "gitea-pass",
+                  }
                 : null,
             ),
           },
@@ -473,7 +477,7 @@ describe("setGitProxyHandler", () => {
         expect(ctx.body).toBe("Bad Gateway");
       });
 
-      it("should answer Gitea's 401 in its own words when Gitea credentials are invalid", async () => {
+      it("should answer 401 without asking Gitea when Gitea credentials are invalid", async () => {
         setGitProxyHandler(router, mockServices, mockConfig);
 
         const basicAuth = Buffer.from("gitea-user:wrong-pass").toString(
@@ -481,16 +485,11 @@ describe("setGitProxyHandler", () => {
         );
         (ctx.get as jest.Mock).mockReturnValue(`Basic ${basicAuth}`);
 
-        mockFetch.mockResolvedValue({
-          status: 401,
-          headers: { forEach: jest.fn() },
-          body: Readable.from(["Unauthorized"]),
-        });
-
         await registeredRoute!.handler(ctx);
 
         expect(ctx.status).toBe(401);
         expect(ctx.body).toBe("Invalid credentials");
+        expect(mockFetch).not.toHaveBeenCalled();
         expect(
           mockServices.database.models.user.getByMail,
         ).not.toHaveBeenCalled();
@@ -706,7 +705,7 @@ describe("setGitProxyHandler", () => {
   // repository state is only enforceable while these stay unreachable.
   describe("smart-HTTP path allowlist", () => {
     const authHeader =
-      "Basic " + Buffer.from("gitea-user:pw").toString("base64");
+      "Basic " + Buffer.from("gitea-user:gitea-pass").toString("base64");
 
     // A receive-pack request now has its command list read before forwarding,
     // so those fixtures need a real stream carrying a valid main-only push.
@@ -948,7 +947,7 @@ describe("setGitProxyHandler", () => {
   // lives.
   describe("main-only enforcement through the handler", () => {
     const authHeader =
-      "Basic " + Buffer.from("gitea-user:pw").toString("base64");
+      "Basic " + Buffer.from("gitea-user:gitea-pass").toString("base64");
 
     /** A push of `refs`, capabilities on the first command as git sends them. */
     function pushContext(
@@ -1012,7 +1011,7 @@ describe("setGitProxyHandler", () => {
         (mockServices.clients as any).cacheHelper = { del };
         (
           mockServices.database.models.user.getUserByUsername as jest.Mock
-        ).mockResolvedValue({ id: "u1" });
+        ).mockResolvedValue({ id: "u1", ledger_password: "gitea-pass" });
       });
 
       async function respondWith(ok: boolean, ctx: Router.RouterContext) {

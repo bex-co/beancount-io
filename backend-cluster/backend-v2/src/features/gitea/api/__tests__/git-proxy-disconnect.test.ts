@@ -61,7 +61,9 @@ beforeAll(async () => {
           user: {
             // `alice` signs in with her Gitea username, which needs an account.
             getUserByUsername: async (_db: unknown, name: string) =>
-              name === "alice" ? { id: "alice-id" } : null,
+              name === "alice"
+                ? { id: "alice-id", ledger_password: "pw" }
+                : null,
           },
         },
       },

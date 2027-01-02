@@ -457,8 +457,8 @@ describe("a blocked account (w3-routine/651)", () => {
       for (const endpoint of [clone, push]) {
         const ctx = request(endpoint, username, password);
         await handle(ctx);
-        // Only a verified password learns why; a token or an unverified Gitea
-        // password gets the answer any wrong credential gets.
+        // Only the account password learns why; a token or a Gitea password
+        // gets the answer any wrong credential gets.
         if (kind === "email") {
           expect(ctx.status).toBe(403);
           expect(ctx.body).toContain("User is banned");
@@ -533,27 +533,27 @@ describe("a Gitea username and password", () => {
 });
 
 describe("a wrong password for an active account's Gitea username", () => {
-  // Gitea says so in its own words and headers.
+  let asked: jest.SpyInstance;
+
+  // Gitea is down, so a request that needs it cannot get a 401.
   beforeEach(() => {
-    mockRepositoryRead().mockImplementation(
-      async () => new Response("Failed to authenticate user", { status: 401 }),
-    );
-    mockFetch.mockImplementation(async () => ({
-      ok: false,
-      status: 401,
-      headers: {
-        forEach: (cb: (value: string, key: string) => void) =>
-          cb("SAMEORIGIN", "x-frame-options"),
-      },
-      body: Readable.from(["Failed to authenticate user"]),
-    }));
+    const unreachable = async () => {
+      throw new Error("connect ECONNREFUSED");
+    };
+    asked = mockRepositoryRead().mockImplementation(unreachable);
+    asked.mockClear();
+    mockFetch.mockImplementation(unreachable);
   });
 
   afterEach(() => {
     USER.isBlocked = false;
+    USER.ledger_password = "gitea-secret";
   });
 
-  /** Sends a wrong password as an active, a blocked and an unknown username. */
+  /**
+   * Sends a wrong password as an active, a blocked and an unknown username:
+   * all get one answer, and Gitea is asked about none of them.
+   */
   async function expectAnsweredAsUnknown(
     endpoint: (typeof ENDPOINTS)[number],
     push?: () => { body: Readable; headers: Record<string, string> },
@@ -580,11 +580,13 @@ describe("a wrong password for an active account's Gitea username", () => {
     });
     expect(answers[1]).toEqual(answers[0]);
     expect(answers[2]).toEqual(answers[0]);
+    expect(asked).not.toHaveBeenCalled();
+    expect(mockFetch).not.toHaveBeenCalled();
     expect(await passwordCount("gitea")).toBe(0);
   }
 
   for (const endpoint of ENDPOINTS) {
-    it(`${endpoint.name} gets the answer an unknown username gets`, async () => {
+    it(`${endpoint.name} gets the answer an unknown username gets, without asking Gitea`, async () => {
       await expectAnsweredAsUnknown(endpoint);
     });
   }
@@ -600,9 +602,37 @@ describe("a wrong password for an active account's Gitea username", () => {
         body: body(),
         headers,
       }));
-      expect(mockFetch).not.toHaveBeenCalled();
     },
   );
+
+  it("an account with no stored password cannot be signed in to", async () => {
+    USER.ledger_password = "";
+    for (const password of ["", "wrong"]) {
+      const ctx = request(ENDPOINTS[0], "a", password);
+      await handlerFor("warn")(ctx);
+      expect(ctx.status).toBe(401);
+    }
+    expect(mockFetch).not.toHaveBeenCalled();
+  });
+});
+
+it("a 401 from Gitea itself is answered in the proxy's words", async () => {
+  mockFetch.mockImplementation(async () => ({
+    ok: false,
+    status: 401,
+    headers: {
+      forEach: (cb: (value: string, key: string) => void) =>
+        cb("SAMEORIGIN", "x-frame-options"),
+    },
+    body: Readable.from(["Failed to authenticate user"]),
+  }));
+  const ctx = request(ENDPOINTS[0], "a", "gitea-secret");
+  await handlerFor("warn")(ctx);
+  expect(ctx.status).toBe(401);
+  expect(ctx.body).toBe("Invalid credentials");
+  expect([...ctx.responseHeaders]).toEqual([
+    ["WWW-Authenticate", 'Basic realm="Git"'],
+  ]);
 });
 
 describe.each([
