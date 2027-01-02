@@ -1,0 +1,86 @@
+name: CI (smoke)
+
+# Starts the whole stack of deploy/docker and drives it in a browser: sign-up,
+# ledgers, and the OAuth flow an MCP client takes. The packages' own suites stub
+# the other services, so a flow that crosses them breaks only here.
+
+on:
+  schedule:
+    - cron: "23 9 * * *"
+  push:
+    branches: [main]
+    paths:
+      - "deploy/smoke/**"
+      - ".github/workflows/ci-smoke.yml"
+  pull_request:
+    branches: [main]
+    paths:
+      - "deploy/smoke/**"
+      - ".github/workflows/ci-smoke.yml"
+  workflow_dispatch:
+
+concurrency:
+  group: ${{ github.workflow }}-${{ github.head_ref || github.ref }}
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  smoke:
+    name: full stack in a browser
+    runs-on: ubuntu-latest
+    timeout-minutes: 45
+    env:
+      BASE_URL: https://books.localhost
+      API_URL: https://api.books.localhost
+      # Caddy signs *.localhost names with its own authority; Node trusts it here.
+      NODE_EXTRA_CA_CERTS: ${{ github.workspace }}/deploy/docker/caddy-root.crt
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with:
+          node-version: 22
+      - name: Name the hosts and make up the secrets
+        working-directory: deploy/docker
+        run: |
+          echo "127.0.0.1 books.localhost api.books.localhost git.books.localhost" | sudo tee -a /etc/hosts
+          sed 's/books\.example\.com/books.localhost/' .env.example |
+            perl -pe 's/change-me[\w-]*/`openssl rand -hex 32` =~ s{\s}{}r/ge' > .env
+          token=$(sed -n 's/^ADMIN_TOKEN=//p' .env)
+          echo "::add-mask::$token"
+          echo "ADMIN_TOKEN=$token" >> "$GITHUB_ENV"
+      - name: Build the images
+        working-directory: deploy/docker
+        run: docker compose build
+      # Caddy starts last, once every service it waits for is healthy.
+      - name: Start the stack
+        working-directory: deploy/docker
+        timeout-minutes: 10
+        run: |
+          docker compose up -d
+          until docker compose cp caddy:/data/caddy/pki/authorities/local/root.crt caddy-root.crt; do sleep 1; done
+          curl --fail --silent --show-error --output /dev/null --retry 30 --retry-delay 1 --retry-all-errors \
+            --cacert caddy-root.crt "$BASE_URL/auth/login" "$API_URL/healthz"
+      - name: Install the tests
+        working-directory: deploy/smoke
+        run: |
+          corepack enable
+          yarn install --immutable
+          yarn playwright install --with-deps chromium
+      - run: yarn typecheck
+        working-directory: deploy/smoke
+      - run: yarn test
+        working-directory: deploy/smoke
+      - name: What the services logged
+        if: failure()
+        working-directory: deploy/docker
+        run: docker compose ps --all && docker compose logs --no-color --tail 200
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        if: failure()
+        with:
+          name: smoke-report
+          path: deploy/smoke/test-results
+          retention-days: 7

@@ -1,0 +1,18 @@
+{
+  "name": "beancount-smoke",
+  "description": "Browser smoke tests for a running Beancount.io stack: sign-up, ledgers, and the OAuth flow an MCP client takes.",
+  "private": true,
+  "license": "MIT",
+  "type": "module",
+  "packageManager": "yarn@4.17.0",
+  "scripts": {
+    "test": "node --env-file-if-exists=.env node_modules/@playwright/test/cli.js test",
+    "typecheck": "tsc --noEmit"
+  },
+  "devDependencies": {
+    "@modelcontextprotocol/sdk": "^1.32.3",
+    "@playwright/test": "^1.66.1",
+    "@types/node": "^22.0.0",
+    "typescript": "~5.9.3"
+  }
+}
