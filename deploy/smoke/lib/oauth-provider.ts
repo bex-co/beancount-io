@@ -19,7 +19,7 @@ export class BrowserOAuthProvider implements OAuthClientProvider {
     token_endpoint_auth_method: "none",
     grant_types: ["authorization_code", "refresh_token"],
     response_types: ["code"],
-    scope: "openid offline_access",
+    scope: "openid offline_access ledger.read",
   };
   private client?: OAuthClientInformationMixed;
   private saved?: OAuthTokens;

@@ -14,7 +14,7 @@ import { BrowserOAuthProvider } from "../lib/oauth-provider.ts";
 import { hydrated, logIn, signUp } from "../lib/pages.ts";
 
 const serverUrl = `${env.baseUrl}/api-gateway/mcp`;
-const scope = "openid offline_access";
+const scope = "openid offline_access ledger.read";
 
 /** As an MCP host does: discover, register, send the user, trade the code. */
 async function connect(provider: BrowserOAuthProvider) {
