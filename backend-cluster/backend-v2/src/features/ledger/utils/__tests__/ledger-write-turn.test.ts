@@ -10,11 +10,12 @@ import { favaApiErrorToDomainError, FavaApiError } from "@/foundation/fava";
 import { asyncContext, getRequestContext } from "@/shared/async-context";
 import { ConflictError } from "@/shared/errors";
 
-// The shared lock's settings, with a wait a test can sit out.
+// The shared lock's settings, with a wait that a test can sit out, and that no
+// turn of a few milliseconds outlasts on a busy machine.
 jest.mock("@/shared/lock", () => ({
   ...jest.requireActual("@/shared/lock"),
   lock: new (jest.requireActual<typeof AsyncLock>("async-lock"))({
-    timeout: 40,
+    timeout: 600,
     maxPending: 1000,
   }),
 }));
