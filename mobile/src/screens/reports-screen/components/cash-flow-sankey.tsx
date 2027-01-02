@@ -17,9 +17,9 @@ import { ColorTheme } from "@/types/theme-props";
 import { fontSizes, gutter, space, useTheme } from "@/common/theme";
 import { useThemeStyle } from "@/common/hooks/use-theme-style";
 import { useTranslations } from "@/common/hooks/use-translations";
-import { isolateParts } from "@/common/bidi";
+import { isolateLtr, isolateParts } from "@/common/bidi";
 import { partSeparator, spokenWithNotes } from "@/common/number-locale";
-import { LEADING_TEXT_ALIGN, LTR_PLOT } from "@/common/rtl";
+import { LEADING_TEXT_ALIGN, LTR_PLOT, isRtlLocale } from "@/common/rtl";
 import { LoadingTile } from "@/components/loading-tile";
 import type { AccountNode } from "@/components/account-list/select-account-list";
 import {
@@ -333,22 +333,20 @@ function CashFlowSankeyPlot({
   }
 
   const nodeColor = (node: LayoutNode) => sankeyColorForRole(node.role, theme);
+  const measured = (graph?.nodes ?? []).map((node) => {
+    const box = nodeBox(node);
+    return {
+      label: node.label,
+      role: node.role,
+      value: node.value,
+      height: box ? box.y1 - box.y0 : Infinity,
+    };
+  });
   // A node shorter than a line of text has no label of its own: it is named
   // and valued under the chart instead, and in the spoken summary (w21/987).
-  const unlabeled = unlabeledNodeNotes(
-    (graph?.nodes ?? []).map((node) => {
-      const box = nodeBox(node);
-      return {
-        label: node.label,
-        role: node.role,
-        value: node.value,
-        height: box ? box.y1 - box.y0 : Infinity,
-      };
-    }),
-    currency,
-    fontSizes.xs,
-  );
-  // The nodes too short to carry a label, as one more sentence (w23-routine/445).
+  const unlabeled = unlabeledNodeNotes(measured, currency, fontSizes.xs);
+  // The nodes too short to carry a label, as one more sentence
+  // (w23-routine/445), in plain text: speech needs no direction marks.
   const spokenSummary = spokenWithNotes(
     cashFlowChartSummary(data, currency, t),
     unlabeled,
@@ -451,8 +449,15 @@ function CashFlowSankeyPlot({
           testID="sankey-unlabeled-nodes"
         >
           {/* Persian's "، ": a middle dot after an amount's digits read as
-              its zero `۰` (w23-routine/391). */}
-          {isolateParts(unlabeled, partSeparator(locale))}
+              its zero `۰` (w23-routine/391). The mark (U+200F) in front makes
+              a Persian line run from right to left: every part is isolated, so
+              the line took no direction from them, ran from left to right, and
+              wrapped an amount under another name (w23-routine/589). */}
+          {isRtlLocale(locale) ? "\u200F" : ""}
+          {isolateParts(
+            unlabeledNodeNotes(measured, currency, fontSizes.xs, isolateLtr),
+            partSeparator(locale),
+          )}
         </Text>
       ) : null}
       <ChartLegend>

@@ -3289,7 +3289,11 @@ describe("CashFlowSankey live font-scale remeasurement", () => {
       },
       "@/common/bidi": bidi,
       "@/common/number-locale": numberLocale,
-      "@/common/rtl": { LEADING_TEXT_ALIGN: "left", LTR_PLOT: {} },
+      "@/common/rtl": {
+        LEADING_TEXT_ALIGN: "left",
+        LTR_PLOT: {},
+        isRtlLocale: () => false,
+      },
       "@/components/loading-tile": { LoadingTile: "LoadingTile" },
       "@/common/d3/chart-chrome": {
         ChartErrorBoundary: "ChartErrorBoundary",

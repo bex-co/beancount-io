@@ -100,7 +100,8 @@ function hasDirectionLtr(nodes: ElementNode[]): boolean {
   return nodes.some((el) => flattenStyle(el.props.style).direction === "ltr");
 }
 
-function loadCashFlowSankey(unlabeledNotes: string[], locale = "en") {
+/** `smallNodes`: the name and amount of each node too short for a label. */
+function loadCashFlowSankey(smallNodes: [string, string][], locale = "en") {
   const filePath = path.join(
     __dirname,
     "..",
@@ -199,6 +200,7 @@ function loadCashFlowSankey(unlabeledNotes: string[], locale = "en") {
     "@/common/rtl": {
       LEADING_TEXT_ALIGN: "left",
       LTR_PLOT: { direction: "ltr" },
+      isRtlLocale: (tag: string) => tag === "fa",
     },
     "@/components/loading-tile": { LoadingTile: "LoadingTile" },
     "@/common/d3/chart-chrome": {
@@ -228,7 +230,12 @@ function loadCashFlowSankey(unlabeledNotes: string[], locale = "en") {
       sankeyColorForRole: () => "#000000",
       sankeyLegendRoles: () => ["source", "savings"],
       cashFlowChartSummary: () => "Cash flow summary",
-      unlabeledNodeNotes: () => unlabeledNotes,
+      unlabeledNodeNotes: (
+        _nodes: unknown,
+        _currency: string,
+        _minHeight: number,
+        isolate = (text: string) => text,
+      ) => smallNodes.map(([name, amount]) => `${name} ${isolate(amount)}`),
     },
   };
 
@@ -249,8 +256,8 @@ function loadCashFlowSankey(unlabeledNotes: string[], locale = "en") {
 describe("CashFlowSankey RTL direction scoping (w23-routine/302)", () => {
   it("scopes LTR_PLOT to the View wrapping Svg, leaving the root, unlabeled footnote, and ChartLegend free to mirror", () => {
     const CashFlowSankey = loadCashFlowSankey([
-      "Other (هزینه) ۳۷٫۰۰ MUSD",
-      "Food ۱۲٫۰۰ MUSD",
+      ["Other (هزینه)", "۳۷٫۰۰ MUSD"],
+      ["Food", "۱۲٫۰۰ MUSD"],
     ]);
     const tree = renderTree(
       react.createElement(CashFlowSankey, {
@@ -285,57 +292,79 @@ describe("CashFlowSankey RTL direction scoping (w23-routine/302)", () => {
     );
   });
 
-  // w23-routine/391: Persian joins them with "، ", since a middle dot after an
-  // amount's digits read as its zero `۰`.
-  it("isolates each unlabeled-node segment in Persian RTL while leaving LTR copy plain", () => {
-    const persianNotes = ["Other (هزینه) ۳۷٫۰۰ MUSD", "Food ۱۲٫۰۰ MUSD"];
-    const persianTree = renderTree(
-      react.createElement(loadCashFlowSankey(persianNotes, "fa"), {
-        income: [],
-        expenses: [],
-        currency: "MUSD",
-      }),
-    );
-    const persianFootnote = findWithAncestors(
-      persianTree,
-      (el) =>
-        el.type === "Text" && el.props.testID === "sankey-unlabeled-nodes",
-    )[0].node;
-    expect(textOf(persianFootnote)).toBe(bidi.isolateParts(persianNotes, "، "));
-    expect(textOf(persianFootnote)).toBe(
-      "\u2068Other (هزینه) ۳۷٫۰۰ MUSD\u2069، \u2068Food ۱۲٫۰۰ MUSD\u2069",
-    );
-
-    const persianDigitNotes = ["Taxes ۳۷٫۰۰ MUSD", "Transport ۱۲٫۰۰ MUSD"];
-    const persianDigitTree = renderTree(
-      react.createElement(loadCashFlowSankey(persianDigitNotes, "fa"), {
-        income: [],
-        expenses: [],
-        currency: "MUSD",
-      }),
-    );
-    const persianDigitFootnote = findWithAncestors(
-      persianDigitTree,
-      (el) =>
-        el.type === "Text" && el.props.testID === "sankey-unlabeled-nodes",
-    )[0].node;
-    expect(textOf(persianDigitFootnote)).toBe(
-      "\u2068Taxes ۳۷٫۰۰ MUSD\u2069، \u2068Transport ۱۲٫۰۰ MUSD\u2069",
-    );
-
-    const englishNotes = ["Food $356.00", "Transport $120.00"];
-    const englishTree = renderTree(
-      react.createElement(loadCashFlowSankey(englishNotes), {
+  const render = (smallNodes: [string, string][], locale: string) => {
+    const tree = renderTree(
+      react.createElement(loadCashFlowSankey(smallNodes, locale), {
         income: [],
         expenses: [],
         currency: "USD",
       }),
     );
-    const englishFootnote = findWithAncestors(
-      englishTree,
+    const [footnote] = findWithAncestors(
+      tree,
       (el) =>
         el.type === "Text" && el.props.testID === "sankey-unlabeled-nodes",
-    )[0].node;
-    expect(textOf(englishFootnote)).toBe("Food $356.00 · Transport $120.00");
+    );
+    return {
+      line: textOf(footnote.node),
+      spoken: String(tree.props.accessibilityLabel),
+    };
+  };
+
+  // w23-routine/391: Persian joins them with "، ", since a middle dot after an
+  // amount's digits read as its zero `۰`. w23-routine/589: with every part in
+  // an isolate the line had no direction of its own, so it ran from left to
+  // right and a wrapped amount stood under another name; U+200F sets it.
+  it("runs the Persian line from right to left, each part and amount isolated", () => {
+    expect(
+      render(
+        [
+          ["خدمات-درمانی", "$۲۵۵٫۰۰"],
+          ["Transport", "۱۲٫۰۰ MUSD"],
+        ],
+        "fa",
+      ).line,
+    ).toBe(
+      "\u200F\u2068خدمات-درمانی \u2066$۲۵۵٫۰۰\u2069\u2069، \u2068Transport \u2066۱۲٫۰۰ MUSD\u2069\u2069",
+    );
+    // One part alone is not isolated, and its Latin name would set the line.
+    expect(render([["Transport", "$۱۲٫۰۰"]], "fa").line).toBe(
+      "\u200FTransport \u2066$۱۲٫۰۰\u2069",
+    );
+  });
+
+  it("gives an English line no direction mark, also over right-to-left names", () => {
+    expect(
+      render(
+        [
+          ["Food", "$356.00"],
+          ["Transport", "$120.00"],
+        ],
+        "en",
+      ).line,
+    ).toBe("Food \u2066$356.00\u2069 · Transport \u2066$120.00\u2069");
+    expect(
+      render(
+        [
+          ["תחבורה", "$144.00"],
+          ["Other", "$277.50"],
+        ],
+        "en",
+      ).line,
+    ).toBe(
+      "\u2068תחבורה \u2066$144.00\u2069\u2069 · \u2068Other \u2066$277.50\u2069\u2069",
+    );
+  });
+
+  it("speaks the same names and amounts without direction marks", () => {
+    expect(
+      render(
+        [
+          ["خدمات-درمانی", "$۲۵۵٫۰۰"],
+          ["سایر", "$۲۷۷٫۵۰"],
+        ],
+        "fa",
+      ).spoken,
+    ).toBe("Cash flow summary خدمات-درمانی $۲۵۵٫۰۰، سایر $۲۷۷٫۵۰.");
   });
 });

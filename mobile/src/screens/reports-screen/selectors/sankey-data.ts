@@ -682,7 +682,9 @@ export function sankeyShortfall(data: SankeyData): number | null {
  * (`minHeight`, one line of text), "Transport $250.00": the node is drawn, but
  * every expense is the same red and a tap only dims ribbons, so four of six
  * categories were unnamed slivers (w21/987). The chart shows them under it and
- * speaks them. The hub and a node with nothing in it are left out.
+ * speaks them. The hub and a node with nothing in it are left out. `isolate`
+ * keeps a drawn amount's characters in order beside a name in a right-to-left
+ * script, which moved its "$" behind the digits (w23-routine/589).
  */
 export function unlabeledNodeNotes(
   nodes: readonly {
@@ -693,6 +695,7 @@ export function unlabeledNodeNotes(
   }[],
   currency: string,
   minHeight: number,
+  isolate: (text: string) => string = (text) => text,
 ): string[] {
   return nodes
     .filter(
@@ -704,9 +707,11 @@ export function unlabeledNodeNotes(
     )
     .map(
       (node) =>
-        `${node.label} ${formatSignedMoneyWithCurrency(
-          roundMoney(node.value!, currency),
-          currency,
+        `${node.label} ${isolate(
+          formatSignedMoneyWithCurrency(
+            roundMoney(node.value!, currency),
+            currency,
+          ),
         )}`,
     );
 }

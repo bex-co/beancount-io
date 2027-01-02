@@ -24,6 +24,7 @@ import {
   sankeyLabelWidth,
   truncateSankeyLabel,
 } from "../sankey-data";
+import { isolateLtr } from "../../../../common/bidi";
 import { spokenWithNotes } from "../../../../common/number-locale";
 import { bg } from "../../../../translations/bg";
 import { ca } from "../../../../translations/ca";
@@ -885,6 +886,19 @@ describe("unlabeledNodeNotes", () => {
       "Fun $150.00",
       "Other $112.00",
     ]);
+  });
+
+  // w23-routine/589: beside a name in Arabic script the "$" moved behind the
+  // digits.
+  it("isolates the amount alone when asked to, for the drawn line", () => {
+    expect(
+      unlabeledNodeNotes(
+        [{ label: "خدمات-درمانی", role: "expenses", value: 255, height: 4 }],
+        "USD",
+        12,
+        isolateLtr,
+      ),
+    ).toEqual(["خدمات-درمانی \u2066$255.00\u2069"]);
   });
 
   it("is empty when every node fits its label, and skips an empty node", () => {
