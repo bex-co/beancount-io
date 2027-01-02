@@ -298,9 +298,11 @@ it("fails offline calls without buffering, keeps proof admission closed, and rec
   await expect(
     helper.setStrict("offline-strict", "synthetic", 1000),
   ).rejects.toThrow();
+  await expect(helper.getStrict("offline-strict")).rejects.toThrow();
   await expect(
     helper.set("offline-cache", "synthetic", 1000),
   ).resolves.toBeUndefined();
+  await expect(helper.get("offline-cache")).resolves.toBeUndefined();
   await expect(
     helper.getOrSet("offline-read", 1000, async () => "source"),
   ).resolves.toBe("source");
@@ -327,6 +329,8 @@ it("fails offline calls without buffering, keeps proof admission closed, and rec
   await startServer();
   await until(() => native.isReady);
   await connectControl();
+  // Now it is a missing record, not a failed read.
+  await expect(helper.getStrict("offline-strict")).resolves.toBeUndefined();
   await expect(incrementInWindow("restarted", 1000)).resolves.toEqual({
     count: 1,
     resetInMs: 1000,

@@ -1,3 +1,10 @@
+import {
+  fakeRedisDriver as mockFakeRedisDriver,
+  fakeRedisDriverState,
+} from "@/foundation/redis/__tests__/fake-redis-driver";
+
+jest.mock("@keyv/redis", () => mockFakeRedisDriver);
+
 import Router from "@koa/router";
 import { setHealthzHandler } from "../healthz-handler";
 import type {
@@ -5,6 +12,11 @@ import type {
   ClientFactoryLayer,
 } from "@/foundation/composition";
 import type { AppConfig } from "@/config/config";
+import {
+  closeRedisCache,
+  createRedisCache,
+} from "@/foundation/redis/redis-utils";
+import { createCacheHelper } from "@/shared/cache";
 
 const mockWarn = jest.fn();
 jest.mock("@/shared/logger", () => ({
@@ -125,6 +137,34 @@ describe("Healthz Handler", () => {
         "redis",
       ]);
       expect(mockWarn).not.toHaveBeenCalled();
+    });
+
+    it("answers 500 while Redis cannot be read, and 200 once it can", async () => {
+      fakeRedisDriverState.reset();
+      mockLayers.clients.cacheHelper = createCacheHelper(
+        await createRedisCache("redis://synthetic"),
+      );
+      try {
+        fakeRedisDriverState.down = true;
+        const away = await runHealthz();
+        expect(away.status).toBe(500);
+        expect(away.body.status).toBe("unhealthy");
+        expect(away.body.services.redis).toMatchObject({
+          status: "unhealthy",
+          error: "unavailable",
+        });
+        expect(mockWarn.mock.calls).toEqual([
+          [
+            "Health check failed for redis",
+            { service: "redis", reason: "The client is offline" },
+          ],
+        ]);
+
+        fakeRedisDriverState.down = false;
+        expect((await runHealthz()).status).toBe(200);
+      } finally {
+        await closeRedisCache();
+      }
     });
 
     it("logs the upstream HTTP status for a failing ledger probe", async () => {

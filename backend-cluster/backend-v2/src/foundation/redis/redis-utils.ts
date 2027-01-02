@@ -121,7 +121,14 @@ export async function createRedisCache(
       serialize,
       deserialize,
     });
-    cacheInstance = createCache({ stores: [keyvStore] });
+    // cache-manager's own `get` answers a store that failed as it answers a key
+    // that is not there. There is one store, so read it directly: its error has
+    // to reach the cache helper, which reports it (`getStrict`) or logs it and
+    // reads a miss (`get`). `mget`, `ttl` and `wrap` still hide it.
+    cacheInstance = {
+      ...createCache({ stores: [keyvStore] }),
+      get: (key) => keyvStore.get(key),
+    };
 
     // Validate connection with a simple operation
     try {

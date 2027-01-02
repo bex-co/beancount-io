@@ -3,7 +3,12 @@ import {
   fakeRedisCounter as mockFakeRedisCounter,
   fakeRedisCounterState,
 } from "@/foundation/redis/__tests__/fake-redis-counter";
+import {
+  fakeRedisDriver as mockFakeRedisDriver,
+  fakeRedisDriverState,
+} from "@/foundation/redis/__tests__/fake-redis-driver";
 
+jest.mock("@keyv/redis", () => mockFakeRedisDriver);
 jest.mock("@/foundation/redis/redis-counter", () => mockFakeRedisCounter);
 // One recorder behind every module's child logger, so a test can read every
 // record a request wrote, whichever module wrote it.
@@ -28,6 +33,10 @@ import type { AppLayers } from "@/foundation/composition";
 import type { IModels } from "@/foundation/models";
 import { CliAuthSessionRedisModel } from "@/features/auth/data/cli-auth-session-model/redis-impl";
 import { CliAuthService } from "@/features/auth/service/cli-auth-service";
+import {
+  closeRedisCache,
+  createRedisCache,
+} from "@/foundation/redis/redis-utils";
 import {
   ANONYMOUS_BUDGETS,
   clearRateLimitShadows,
@@ -79,10 +88,10 @@ const postgresDb = {
 /** The browser session that approves: a resolved one always names its row. */
 const approver = { ...sessionIdentity, tokenId: "ses_approver" };
 
-function newService(): CliAuthService {
+function newService(cache = createCache()): CliAuthService {
   return new CliAuthService(
     {
-      cliAuthSession: new CliAuthSessionRedisModel({ cache: createCache() }),
+      cliAuthSession: new CliAuthSessionRedisModel({ cache }),
       jwt,
       user,
     },
@@ -212,6 +221,26 @@ describe("the CLI device flow over REST", () => {
       expect(await errorOf(await api.consume("not-a-device-code"))).toEqual(
         REFUSED,
       );
+    });
+
+    it("answers a poll with a server error, not EXPIRED, while Redis is away", async () => {
+      // `bea` gives up on EXPIRED, and polls again after any 5xx.
+      fakeRedisDriverState.reset();
+      service = newService(await createRedisCache("redis://synthetic"));
+      try {
+        const { deviceCode } = await startSession(server);
+
+        fakeRedisDriverState.down = true;
+        expect(await errorOf(await api.poll(deviceCode))).toEqual({
+          status: 500,
+          code: ErrorCategory.INTERNAL_SERVER_ERROR,
+        });
+
+        fakeRedisDriverState.down = false;
+        expect(await statusOf(await api.poll(deviceCode))).toBe("PENDING");
+      } finally {
+        await closeRedisCache();
+      }
     });
   });
 

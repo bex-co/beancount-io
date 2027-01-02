@@ -1,7 +1,18 @@
 import "reflect-metadata";
+import {
+  fakeRedisDriver as mockFakeRedisDriver,
+  fakeRedisDriverState,
+} from "@/foundation/redis/__tests__/fake-redis-driver";
+
+jest.mock("@keyv/redis", () => mockFakeRedisDriver);
+
 import { createCache } from "cache-manager";
 import { AuthService } from "../auth-service";
 import { MagicLinkTokenRedisModel } from "@/features/auth/data/magic-link-token-model";
+import {
+  closeRedisCache,
+  createRedisCache,
+} from "@/foundation/redis/redis-utils";
 import type { Identity } from "@/server/api/identity";
 import { BadUserInputError, UnauthenticatedError } from "@/shared/errors";
 import { PasswordPolicyError } from "@/features/auth/utils/password-policy";
@@ -18,7 +29,7 @@ type Grant = { id: string; userId: string };
  * A session store and a database whose transaction commits only when its
  * callback succeeds, so a failure part-way through leaves the store untouched.
  */
-function createStore() {
+function createStore(cache = createCache()) {
   let committed: Session[] = [];
   let grants: Grant[] = [
     { id: "mobile", userId: "user-1" },
@@ -106,7 +117,7 @@ function createStore() {
     ),
   };
   // The real model over an in-memory store, so a purged link truly cannot redeem.
-  const magicLinkToken = new MagicLinkTokenRedisModel({ cache: createCache() });
+  const magicLinkToken = new MagicLinkTokenRedisModel({ cache });
   const isPwnedPassword = jest.fn<ReturnType<IsPwnedPassword>, [string]>(
     async () => false,
   );
@@ -265,6 +276,27 @@ describe("resetPassword", () => {
     ).rejects.toThrow();
 
     expect(passwordOf("user-1")).toBe("old-password");
+  });
+
+  it("changes nothing when Redis cannot be read", async () => {
+    fakeRedisDriverState.reset();
+    const { service, jwt, verifies, passwordOf, grantsOf } = createStore(
+      await createRedisCache("redis://synthetic"),
+    );
+    const { token: browser } = await jwt.create(null, "user-1");
+
+    fakeRedisDriverState.down = true;
+    try {
+      await expect(
+        service.resetPassword("reset-token", "new-password"),
+      ).rejects.toThrow("offline");
+    } finally {
+      await closeRedisCache();
+    }
+
+    expect(verifies(browser)).toBe(true);
+    expect(passwordOf("user-1")).toBe("old-password");
+    expect(grantsOf("user-1")).toEqual(["mobile", "connector"]);
   });
 
   it("revokes nothing for an unknown reset token", async () => {

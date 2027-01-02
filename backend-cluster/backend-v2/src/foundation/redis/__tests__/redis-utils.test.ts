@@ -13,6 +13,7 @@ jest.mock("@/shared/lock");
 import KeyvRedis from "@keyv/redis";
 import Keyv from "keyv";
 import { createCache } from "cache-manager";
+import { createCacheHelper } from "@/shared/cache";
 import { lock } from "@/shared/lock";
 
 const MockKeyvRedis = KeyvRedis as jest.MockedClass<typeof KeyvRedis>;
@@ -23,9 +24,10 @@ const mockLock = lock as jest.Mocked<typeof lock>;
 describe("redis-utils", () => {
   let mockCacheInstance: {
     set: jest.Mock;
-    get: jest.Mock;
     del: jest.Mock;
   };
+  // Reads go to the store itself: cache-manager's `get` hides its errors.
+  let mockStore: { get: jest.Mock };
   let mockKeyvRedisInstance: {
     disconnect: jest.Mock;
     client: { isReady: boolean; eval: jest.Mock };
@@ -36,9 +38,9 @@ describe("redis-utils", () => {
 
     mockCacheInstance = {
       set: jest.fn().mockResolvedValue(undefined),
-      get: jest.fn().mockResolvedValue("ok"),
       del: jest.fn().mockResolvedValue(undefined),
     };
+    mockStore = { get: jest.fn().mockResolvedValue("ok") };
 
     mockKeyvRedisInstance = {
       disconnect: jest.fn().mockResolvedValue(undefined),
@@ -46,7 +48,7 @@ describe("redis-utils", () => {
     };
 
     MockKeyvRedis.mockImplementation(() => mockKeyvRedisInstance as never);
-    MockKeyv.mockImplementation(() => ({}) as never);
+    MockKeyv.mockImplementation(() => mockStore as never);
     mockCreateCache.mockReturnValue(mockCacheInstance as never);
 
     // Mock lock.acquire to immediately execute the callback
@@ -137,12 +139,12 @@ describe("redis-utils", () => {
         "ok",
         1000,
       );
-      expect(mockCacheInstance.get).toHaveBeenCalledWith("__connection_test__");
+      expect(mockStore.get).toHaveBeenCalledWith("__connection_test__");
       expect(mockCacheInstance.del).toHaveBeenCalledWith("__connection_test__");
     });
 
     it("should throw and clean up when connection validation fails (value mismatch)", async () => {
-      mockCacheInstance.get.mockResolvedValue("wrong-value");
+      mockStore.get.mockResolvedValue("wrong-value");
 
       await expect(createRedisCache("redis://localhost:6379")).rejects.toThrow(
         "Redis connection validation failed",
@@ -159,6 +161,21 @@ describe("redis-utils", () => {
       );
 
       expect(mockKeyvRedisInstance.disconnect).toHaveBeenCalled();
+    });
+
+    it("should hand the store's error to strict reads as to strict writes", async () => {
+      const cache = await createRedisCache("redis://localhost:6379");
+      const helper = createCacheHelper(cache);
+      const offline = new Error("synthetic offline");
+      mockStore.get.mockRejectedValue(offline);
+      mockCacheInstance.set.mockRejectedValue(offline);
+
+      await expect(helper.getStrict("key")).rejects.toBe(offline);
+      await expect(helper.setStrict("key", "value", 1000)).rejects.toBe(
+        offline,
+      );
+      await expect(helper.get("key")).resolves.toBeUndefined();
+      await expect(helper.set("key", "value", 1000)).resolves.toBeUndefined();
     });
 
     it("should use lock to prevent concurrent initialization", async () => {
@@ -272,7 +289,7 @@ describe("redis-utils", () => {
       mockLock.acquire = jest
         .fn()
         .mockImplementation((_key: string, fn: () => Promise<unknown>) => fn());
-      mockCacheInstance.get.mockResolvedValue("ok");
+      mockStore.get.mockResolvedValue("ok");
 
       const cache = await createRedisCache("redis://localhost:6379");
 
