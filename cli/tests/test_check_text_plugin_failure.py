@@ -66,6 +66,19 @@ def test_plain_check_names_the_plugin_line_in_two_lines(tmp_path: Path) -> None:
     assert result.stderr.splitlines() == [f"Error: {ledger}: 1 error(s).", f"  {_cannot_import(ledger)}"]
 
 
+@pytest.mark.parametrize(
+    "spelling", ['plugin"nonexistent_plugin_xyz"', 'plugin"nonexistent_plugin_xyz""cfg"'], ids=["bare", "config"]
+)
+def test_a_plugin_line_whose_strings_touch_is_named_too(tmp_path: Path, spelling: str) -> None:
+    # Beancount's lexer needs no space between `plugin` and its strings (w5/988).
+    ledger = _ledger(tmp_path, MISSING.replace('plugin "nonexistent_plugin_xyz"', spelling))
+
+    result = _bea(tmp_path, "--file", "missing.bean", "check")
+
+    assert result.returncode == 1, result.stderr
+    assert result.stderr.splitlines() == [f"Error: {ledger}: 1 error(s).", f"  {_cannot_import(ledger)}"]
+
+
 def test_plain_check_lists_the_other_load_errors_too(tmp_path: Path) -> None:
     ledger = _ledger(tmp_path, MISSING + "2026-01-01 open Expenses:Food USD\n" + UNBALANCED)
 

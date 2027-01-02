@@ -5978,7 +5978,7 @@ def _occurrence[T](found: list[T], occurrence: tuple[int, int] | None) -> list[T
     return found[index:] if index == count - 1 else found[index : index + 1]
 
 
-_DOCUMENTS_OPTION = re.compile(r'\s*option\s+"documents"\s+"((?:[^"\\]|\\.)*)"')
+_DOCUMENTS_OPTION = re.compile(r'\s*option\s*"documents"\s*"((?:[^"\\]|\\.)*)"')
 _DOCUMENT_ROOT = re.compile(r"Document root '(?P<folder>.*)' does not exist\Z", re.DOTALL)
 _DOCUMENT_FILE = re.compile(
     r"(?:Invalid date on document file '(?P<misdated>.*)': [^']*"
@@ -6284,7 +6284,7 @@ def plugin_directive(
     from bea_engine.ledger.reader import decrypted_text
     from bea_engine.ledger.text import is_encrypted_member
 
-    directive = re.compile(rf"""^\s*plugin\s+"{re.escape(name)}"(?:\s+"((?:[^"\\]|\\.)*)")?""")
+    directive = re.compile(rf"""^\s*plugin\s*"{re.escape(name)}"(?:\s*"((?:[^"\\]|\\.)*)")?""")
     if is_encrypted_member(ledger_file):
         text = decrypted_text(os.fspath(ledger_file))
         if text is None:

@@ -1178,7 +1178,7 @@ def _written_document_path(entry: Any) -> str | None:
         return None
     if lineno > len(lines):
         return None
-    match = re.search(r'\bdocument\s+\S+\s+"((?:[^"\\]|\\.)*)"', lines[lineno - 1])
+    match = re.search(r'\bdocument\s+[^\s"]+\s*"((?:[^"\\]|\\.)*)"', lines[lineno - 1])
     return match.group(1).replace('\\"', '"').replace("\\\\", "\\") if match else None
 
 

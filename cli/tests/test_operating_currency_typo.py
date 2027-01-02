@@ -70,6 +70,19 @@ def test_a_lowercase_operating_currency_is_named(tmp_path: Path, name: str) -> N
     assert (books / "main.bean").read_text() == LEDGER.format(currency="usd")
 
 
+def test_a_lowercase_operating_currency_is_named_when_strings_touch(tmp_path: Path) -> None:
+    # The lexer lets a string touch its keyword (`option"operating_currency""usd"`,
+    # w5/988), so the option's line is named for that spelling too.
+    books = _books(tmp_path, "usd")
+    main = books / "main.bean"
+    main.write_text(main.read_text().replace('option "operating_currency" "usd"', 'option"operating_currency""usd"'))
+
+    result = _bea(books, *COMMANDS["report"])
+    message = " ".join(result.stderr.split())
+    assert result.returncode == 2, result.stdout + result.stderr
+    assert 'option "operating_currency" "usd" at ' in message and "main.bean:1" in message
+
+
 def test_an_explicit_currency_still_works(tmp_path: Path) -> None:
     books = _books(tmp_path, "usd")
     assert _bea(books, "report", "balance-sheet", "-x", "USD").returncode == 0

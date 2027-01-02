@@ -76,3 +76,16 @@ def test_check_rejects_absolute_documents_outside_ledger_tree(tmp_path: Path) ->
     )
     assert refused.returncode == 2
     assert "relative" in (refused.stderr + refused.stdout).lower()
+
+
+def test_a_document_path_touching_its_account_is_quoted_as_written(tmp_path: Path) -> None:
+    # Beancount's lexer needs no space between the account and the path (w5/988).
+    books = tmp_path / "books"
+    books.mkdir()
+    (tmp_path / "invoice.pdf").write_bytes(b"%PDF-1.4 fake")
+    (books / "main.bean").write_text(LEDGER + '2020-03-01 document Expenses:Food"../invoice.pdf"\n')
+
+    result = _bea(tmp_path, "--file", str(books / "main.bean"), "check")
+
+    assert result.returncode == 1, result.stderr or result.stdout
+    assert f"{books / 'main.bean'}:4: Document path '../invoice.pdf' resolves to" in result.stdout + result.stderr
