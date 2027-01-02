@@ -18,7 +18,7 @@ import {
 } from "@/foundation/rustledger/block-index";
 import { getPostingSourceLine } from "@/foundation/rustledger/plugins/provenance";
 import { postingAmounts } from "@/foundation/rustledger/posting-syntax-errors";
-import { Holding, keyOf, lotOf, type Lot } from "./lot-holding";
+import { costText, Holding, keyOf, lotOf, type Lot } from "./lot-holding";
 import {
   legsOf,
   listed,
@@ -82,10 +82,14 @@ import {
  * what the ledger already had, stays as its writer left it. The same walk over
  * the lots finds those that an entry moves without their date
  * (`undated-moves.ts`), the sales whose gain no posting takes
- * (`untaken-gains.ts`), and the lots given up by an account that does not hold
- * them (`unheld-lots.ts`).
+ * (`untaken-gains.ts`), the lots given up by an account that does not hold
+ * them (`unheld-lots.ts`), and the lots an entry opens or adds to that are
+ * dated after it, which `bea` refuses in its writes (`late_lots`).
  */
 export const UNNAMED_LOT_CODE = "UNNAMED_LOT";
+
+/** A posting that opens or adds to a lot dated after its own entry. */
+export const LATE_LOT_CODE = "LATE_LOT";
 
 /** What a posting is when it names the lots it takes, or its cost. */
 interface Correction {
@@ -303,7 +307,10 @@ function blankReader(files: FileMap) {
  * takes in units the entry moves has to state their date ({@link undatedMoves}).
  * Here too an account booked `NONE` is left alone, and so is one booked
  * `AVERAGE`, whose units have no date. Booking fills the date in, so a parse
- * that places no posting takes the day of the entry for none.
+ * that places no posting takes the day of the entry for none. One that opens
+ * or adds to a lot has to date it on the day of the entry or before, as `bea`
+ * asks: a lot's date is the day its units were acquired. One that reduces what
+ * its account holds may select a lot by any date.
  *
  * One at a cost and a price is held against all of its entry: where it closes
  * a lot, some posting has to take the gain ({@link untakenGain}). One that
@@ -324,7 +331,7 @@ function readLots(
   const found: EntryError[] = [];
   const causes: Reading["causes"] = new Map();
   const explained = new Set<
-    Correction["kind"] | "undated" | "untaken" | "unheld"
+    Correction["kind"] | "undated" | "untaken" | "unheld" | "late"
   >();
   /** The open accounts that are named for gains. */
   const gainsAccounts = new Set<string>();
@@ -519,6 +526,70 @@ function readLots(
           kept.set(keptKey(move.leg, lotOf(move.leg)!), move.lots);
         }
       }
+  };
+
+  /**
+   * Report a posting that opens or adds to a lot dated after its entry.
+   *
+   * Judged in the entry's order, as booking takes them: a posting reduces
+   * when what its account holds of the commodity at cost, with the entry's
+   * earlier postings, runs the other way. A sale that selects a lot by its
+   * date, whatever that date is, is left alone. Units that the entry moves
+   * keep the date of their lot, so one that has such a date is left alone too,
+   * and any other is told that date. Accounts booked `NONE` or `AVERAGE` are
+   * left alone, as in {@link reportMoves}.
+   */
+  const reportLateLots = (entry: Transaction, legs: readonly Leg[]) => {
+    const atCost = legs.flatMap((leg) => {
+      const lot = lotOf(leg);
+      const method = methodOf(leg.account);
+      if (!lot || leg.units.isZero()) return [];
+      if (method === "NONE" || method === "AVERAGE") return [];
+      const holding = holdings.get(keyOf(leg))!;
+      return { leg, lot, holding, held: holding.lots.get(lot.cost) };
+    });
+    if (atCost.every(({ lot }) => lot.date <= entry.date)) return;
+    const running = new Map<Holding, BigNumber>();
+    const opened = new Set<string>();
+    for (const { leg, lot, holding, held } of atCost) {
+      const before =
+        running.get(holding) ??
+        sumOf([...holding.lots.values()].map(({ units }) => units));
+      running.set(holding, before.plus(leg.units));
+      const reduces = !before.isZero() && before.s !== leg.units.s;
+      if (reduces || lot.date <= entry.date) continue;
+
+      const moved = atCost.filter(
+        (from) =>
+          from.leg.currency === leg.currency &&
+          from.leg.price === undefined &&
+          from.leg.units.s !== leg.units.s &&
+          from.held !== undefined &&
+          from.held.units.s !== from.leg.units.s,
+      );
+      if (moved.some((from) => from.lot.date === lot.date)) continue;
+      const alike = moved.filter((from) => isSameCost(from.lot, lot));
+      const dates = new Set(
+        (alike.length > 0 ? alike : moved).map((from) => from.lot.date),
+      );
+      const forms = (dates.size > 0 ? [...dates] : [undefined])
+        .map((date) => `\`${textOf(leg, costText({ ...lot, date }))}\``)
+        .join(" or ");
+
+      const key = [keyOf(leg), lot.cost, leg.units.s].join("\u0000");
+      const adds = opened.has(key) || held?.units.s === leg.units.s;
+      opened.add(key);
+      const what = `${textOf(leg, lot.cost)} ${adds ? "adds to" : "opens"} a lot dated ${lot.date}`;
+      const how =
+        dates.size > 0
+          ? `The entry moves units that keep the date of their lot: ${forms}`
+          : `Drop the lot's date so booking dates it ${entry.date}: ${forms}, or date the entry ${lot.date}`;
+      const message = explained.has("late")
+        ? `${what} either, after the entry's date ${entry.date}: ${forms}`
+        : `${what}, after the entry's date ${entry.date}. A lot's date is the day its units were acquired, so a sale before ${lot.date} could not count the time held from it. ${how}`;
+      explained.add("late");
+      fault(entry, leg, LATE_LOT_CODE, message);
+    }
   };
 
   let byDay: Map<string, Transaction[]> | undefined;
@@ -720,6 +791,7 @@ function readLots(
     }
     // An entry is judged again once it names the account that has its lot.
     if (isJudged && !unheld && !refused) {
+      reportLateLots(entry, legs);
       if (legs.length > 1) reportMoves(entry, legs);
       // A posting that names no lot has the amounts in its own message.
       if (reported.size === 0) reportGain(entry);
@@ -792,9 +864,10 @@ async function readEntries(
 
 /**
  * `errors` of the ledger a write would leave, with those of its postings that
- * name no lot, move one without its date, leave a gain untaken, or give up a lot
- * that is not held, first: an imbalance beside one is mostly the gain it lacks.
- * Where an entry finds no lot, its error names the one that is the reason.
+ * name no lot, move one without its date, leave a gain untaken, give up a lot that
+ * is not held, or open a lot dated after the entry, first: an imbalance beside
+ * one is mostly the gain it lacks. Where an entry finds no lot, its error names
+ * the one that is the reason.
  *
  * `written` are the lines of the entries the write brings. Where an entry is
  * replaced, `replaced` is the ledger and the lines it had: a posting that

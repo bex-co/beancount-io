@@ -1169,10 +1169,11 @@ export class LedgerJournalService {
    *
    * So is a posting an edit leaves with no lot named, where its account holds
    * any, with no date for a lot that the entry moves, with a gain that no
-   * posting takes, or with a lot that its account does not hold, and a balance
-   * that only a pad makes hold on its closing day or without its sign, unless
-   * the entry had it already (w31-routine/797, w31-routine/799 to
-   * w31-routine/802, {@link withEntryErrors}).
+   * posting takes, with a lot that its account does not hold, or with a lot
+   * dated after the entry, and a balance that only a pad makes hold on its
+   * closing day or without its sign, unless the entry had it already
+   * (w31-routine/797, w31-routine/799 to w31-routine/802, w1/549,
+   * {@link withEntryErrors}).
    */
   private async projectWriteErrors(
     loaded: LoadedLedgerWithManagedPrices,

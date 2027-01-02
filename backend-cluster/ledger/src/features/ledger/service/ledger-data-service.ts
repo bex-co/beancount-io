@@ -432,9 +432,9 @@ export class LedgerDataService {
    * a write adds land (`written`), a posting of theirs that names no lot, or
    * that takes in a lot they move and states no date, is one too, and so is a
    * sale whose gain no posting takes, or whose lot its account does not hold,
-   * and a balance that only a pad makes hold on its closing day or without its
-   * sign ({@link withEntryErrors}); a file write, which gives none, is not
-   * judged by it.
+   * a lot dated after its entry, and a balance that only a pad makes hold on its
+   * closing day or without its sign ({@link withEntryErrors}); a file write,
+   * which gives none, is not judged by it.
    */
   async checkProjectedErrors(
     params: AtCommitParams & {
