@@ -24,8 +24,9 @@ interface IntQueryBounds {
 export function intQuery(bounds?: IntQueryBounds) {
   let schema = z
     .number({
+      // Zod asks this for the bounds below too; they keep its own message.
       error: (iss) =>
-        iss.input === undefined
+        iss.code !== "invalid_type" || iss.input === undefined
           ? undefined
           : "Invalid integer: expected a base-10 integer",
     })

@@ -82,10 +82,11 @@ function jsonSchemaToTs(
     return `${elemType}[]`;
   }
 
-  // Union
-  const unionMembers =
-    (schema.anyOf as JsonSchema[] | undefined) ??
-    (schema.oneOf as JsonSchema[] | undefined);
+  // Union. Zod prints one of plain scalars as `type: ["string", "null"]`.
+  const unionMembers = Array.isArray(schema.type)
+    ? schema.type.map((type): JsonSchema => ({ ...schema, type }))
+    : ((schema.anyOf as JsonSchema[] | undefined) ??
+      (schema.oneOf as JsonSchema[] | undefined));
   if (unionMembers) {
     const members = unionMembers.map(
       (opt) => `| ${jsonSchemaToTs(opt, defs, depth)}`,

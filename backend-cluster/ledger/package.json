@@ -40,7 +40,7 @@
     "typescript": "~6.0.3",
     "winston": "3.19.0",
     "winston-loki": "^6.1.7",
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   },
   "devDependencies": {
     "@eslint/js": "10.0.1",
@@ -60,6 +60,6 @@
     "typescript-eslint": "^8.70.0"
   },
   "resolutions": {
-    "zod": "4.6.5"
+    "zod": "4.6.7"
   }
 }
