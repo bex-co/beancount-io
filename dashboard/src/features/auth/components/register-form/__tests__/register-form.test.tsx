@@ -181,6 +181,7 @@ describe("RegisterForm username the Git host refuses", () => {
     return { user, onSubmit };
   };
   const reserved = "This username is reserved. Choose another one.";
+  const refusal = { field: "username", message: reserved } as const;
 
   it.each(["john_", "_john", "a__b", "_"])(
     "says what is wrong with %s on the field, and sends nothing",
@@ -203,7 +204,7 @@ describe("RegisterForm username the Git host refuses", () => {
   it("shows the server's refusal on the field, and takes another name", async () => {
     const onSubmit = vi
       .fn()
-      .mockResolvedValueOnce(reserved)
+      .mockResolvedValueOnce(refusal)
       .mockResolvedValueOnce(undefined);
     const { user } = await submitWith("user", { onSubmit });
     const username = screen.getByLabelText("Username");
@@ -223,7 +224,7 @@ describe("RegisterForm username the Git host refuses", () => {
 
   it("shows the refusal of a name that has no field above the button", async () => {
     await submitWith("un_generated1", {
-      onSubmit: vi.fn().mockResolvedValue(reserved),
+      onSubmit: vi.fn().mockResolvedValue(refusal),
       hideUsername: true,
     });
     expect(await screen.findByRole("alert")).toHaveTextContent(reserved);

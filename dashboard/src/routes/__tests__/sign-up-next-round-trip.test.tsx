@@ -1,4 +1,4 @@
-import { act, cleanup, render, screen } from "@testing-library/react";
+import { act, cleanup, render, screen, within } from "@testing-library/react";
 import {
   Outlet,
   RouterProvider,
@@ -7,9 +7,11 @@ import {
   createRoute,
   createRouter,
 } from "@tanstack/react-router";
+import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import type { RouterContext } from "@/common/types/router-context";
 import RegisterFlow from "@/features/auth/pages/register";
+import { Route as LoginRoute } from "@/routes/auth.login.index";
 import { Route as AuthSignUpRoute } from "@/routes/auth.sign-up";
 import { Route as SignUpRoute } from "@/routes/sign-up";
 
@@ -26,6 +28,7 @@ const PRICING_SIGN_UP =
 
 const mocks = vi.hoisted(() => ({
   hardNavigate: vi.fn(),
+  onSubmit: vi.fn(),
   onRegistered: null as null | ((sessionId: string, email: string) => void),
   onVerified: null as null | ((token: { accessToken: string }) => unknown),
 }));
@@ -55,10 +58,10 @@ vi.mock("@/features/auth/hooks/use-register-form", () => ({
   }) => {
     mocks.onRegistered = onSuccess;
     return {
-      onSubmit: vi.fn(),
+      onSubmit: mocks.onSubmit,
       isLoading: false,
-      serverError: undefined,
-      defaultUsername: "",
+      serverError: "",
+      defaultUsername: "un_generated1",
     };
   },
 }));
@@ -98,13 +101,19 @@ async function openSignUp(entry: string) {
     beforeLoad: AuthSignUpRoute.options.beforeLoad,
     component: RegisterFlow,
   });
+  const login = createRoute({
+    getParentRoute: () => root,
+    path: "/auth/login",
+    validateSearch: LoginRoute.options.validateSearch,
+    component: () => <h1>Login</h1>,
+  });
   const welcome = createRoute({
     getParentRoute: () => root,
     path: "/auth/welcome",
     component: () => <h1>Welcome</h1>,
   });
   const router = createRouter({
-    routeTree: root.addChildren([legacySignUp, signUp, welcome]),
+    routeTree: root.addChildren([legacySignUp, signUp, login, welcome]),
     history: createMemoryHistory({ initialEntries: [entry] }),
     context: { userProfile: null } as RouterContext,
     isServer: false,
@@ -150,5 +159,36 @@ describe("pricing sign-up next round trip", () => {
 
     expect(mocks.hardNavigate).toHaveBeenCalledWith("/pricing?billing=yearly");
     expect(screen.queryByText("Welcome")).not.toBeInTheDocument();
+  });
+
+  // The refusal said "refresh and try again", and nothing said to sign in.
+  it("says that the email has an account, and signs in to the same place", async () => {
+    mocks.onSubmit.mockResolvedValue({
+      field: "email",
+      message: "An account already uses this email.",
+    });
+    const router = await openSignUp(PRICING_SIGN_UP);
+    const user = userEvent.setup();
+    const email = screen.getByLabelText("Email address");
+    await user.type(email, "ada@example.test");
+    await user.type(screen.getByLabelText("Password"), "secret123");
+    await user.type(screen.getByLabelText("Confirm Password"), "secret123");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+
+    const refusal = await screen.findByRole("alert");
+    expect(refusal).toHaveTextContent(
+      "An account already uses this email. Sign In",
+    );
+    expect(email).toHaveFocus();
+    expect(email).toHaveAttribute("aria-invalid", "true");
+    expect(email).toHaveAccessibleDescription(
+      expect.stringContaining("An account already uses this email."),
+    );
+
+    await user.click(within(refusal).getByRole("link", { name: "Sign In" }));
+    await screen.findByText("Login");
+    expect(router.state.location.search).toMatchObject({
+      next: "/pricing?billing=yearly",
+    });
   });
 });

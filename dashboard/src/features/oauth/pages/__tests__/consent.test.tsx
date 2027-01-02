@@ -1,4 +1,5 @@
-import { act, fireEvent, render, screen } from "@testing-library/react";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
+import { act, fireEvent, render, screen, within } from "@testing-library/react";
 import userEvent from "@testing-library/user-event";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { stubLocalStorage } from "@/test/stub-local-storage";
@@ -19,7 +20,7 @@ const state = vi.hoisted(() => {
     readPage,
     resetStore: vi.fn(),
     clearStore: vi.fn(),
-    logout: vi.fn(),
+    mutate: vi.fn(),
   };
 });
 
@@ -42,7 +43,8 @@ vi.mock("@apollo/client/react", () => ({
     resetStore: state.resetStore,
     clearStore: state.clearStore,
   }),
-  useMutation: () => [state.logout],
+  // Every mutation: signing out, and the sign-up form's.
+  useMutation: () => [state.mutate],
 }));
 vi.mock("@/features/auth/hooks/use-login-form", () => ({
   useLoginForm: ({ onSuccess }: { onSuccess: () => Promise<void> }) => ({
@@ -263,7 +265,7 @@ describe("mobile consent, Use another account", () => {
 
   beforeEach(() => {
     gtag.mockReset();
-    state.logout.mockReset();
+    state.mutate.mockReset();
     vi.stubGlobal("gtag", gtag);
     store = stubLocalStorage({ [history]: "[]", "vite-ui-theme": "dark" });
   });
@@ -274,7 +276,7 @@ describe("mobile consent, Use another account", () => {
     ["when choosing the account", true],
   ])("forgets the account it signs out %s", async (_, choose) => {
     state.chooseMobileAccount = choose;
-    state.logout.mockResolvedValue({ data: { logout: { success: true } } });
+    state.mutate.mockResolvedValue({ data: { logout: { success: true } } });
     render(<MobileOAuthConsentPage />);
 
     fireEvent.click(
@@ -287,7 +289,7 @@ describe("mobile consent, Use another account", () => {
   });
 
   it("forgets nothing while the account is still signed in", async () => {
-    state.logout.mockRejectedValue(new Error("offline"));
+    state.mutate.mockRejectedValue(new Error("offline"));
     render(<MobileOAuthConsentPage />);
 
     fireEvent.click(
@@ -474,6 +476,35 @@ describe.each(consentPages)(
       expectPageTitle("Authorization request unavailable");
       expect(container.querySelector("form")).toBeNull();
       expect(fetch).toHaveBeenCalledTimes(2);
+    });
+
+    it("says at sign-up that the email has an account, and goes to sign-in", async () => {
+      state.mutate.mockRejectedValueOnce(
+        new CombinedGraphQLErrors({
+          errors: [
+            {
+              message: "Email conflict: ada@example.test",
+              extensions: { code: "CONFLICT", resource: "Email" },
+            },
+          ],
+        }),
+      );
+      const user = userEvent.setup();
+      render(<Page />);
+      await user.click(await screen.findByRole("button", { name: "Sign Up" }));
+      const email = screen.getByLabelText("Email address");
+      await user.type(email, "ada@example.test");
+      await user.type(screen.getByLabelText("Password"), "secret123");
+      await user.type(screen.getByLabelText("Confirm Password"), "secret123");
+      await user.click(screen.getByRole("button", { name: "Create account" }));
+
+      const refusal = await screen.findByRole("alert");
+      expect(refusal).toHaveTextContent("An account already uses this email.");
+      expect(email).toHaveFocus();
+      await user.click(
+        within(refusal).getByRole("button", { name: "Sign In" }),
+      );
+      expectPageTitle(signInTitle);
     });
   },
 );

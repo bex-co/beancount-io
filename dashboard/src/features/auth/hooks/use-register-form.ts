@@ -1,4 +1,5 @@
 import { useState } from "react";
+import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { useMutation } from "@apollo/client/react";
 import {
   SignUpDocument,
@@ -19,6 +20,20 @@ export type RegisterFormData = {
   password: string;
   confirmPassword: string;
 };
+
+/** Why the server refused one field, for the form to say there. */
+export type RegisterRefusal = {
+  field: "email" | "username";
+  message: string;
+};
+
+/** Whether `SignUp` was refused because the email already has an account. */
+const isEmailTaken = (error: unknown) =>
+  CombinedGraphQLErrors.is(error) &&
+  error.errors.some(
+    ({ extensions }) =>
+      extensions?.code === "CONFLICT" && extensions.resource === "Email",
+  );
 
 type UseRegisterFormOptions = {
   withDefaultLedger?: boolean;
@@ -48,10 +63,9 @@ export function useRegisterForm({
     SignUpDocument,
   );
 
-  /** Resolves to why the username was refused, for the form to say there. */
   const onSubmit = async (
     data: RegisterFormData,
-  ): Promise<string | undefined> => {
+  ): Promise<RegisterRefusal | undefined> => {
     setServerError("");
     setIsLoading(true);
     try {
@@ -78,8 +92,13 @@ export function useRegisterForm({
         setServerError(t("auth.registrationFailed"));
       }
     } catch (err: unknown) {
-      const refusal = usernameRefusalKey(err);
-      if (refusal) return t(refusal);
+      const usernameRefusal = usernameRefusalKey(err);
+      if (usernameRefusal) {
+        return { field: "username", message: t(usernameRefusal) };
+      }
+      if (isEmailTaken(err)) {
+        return { field: "email", message: t("auth.emailTaken") };
+      }
       setServerError(formatError(err));
     } finally {
       setIsLoading(false);

@@ -541,6 +541,11 @@ const caAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.emailTaken": {
+    message: "Ja hi ha un compte amb aquest correu.",
+    description:
+      "Error on the sign-up email field when the email already has an account; a Sign In link follows it",
+  },
   "auth.usernameUnderscores": {
     message:
       "Al nom d'usuari, abans i després de cada guió baix hi ha d'haver una lletra o un número",

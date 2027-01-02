@@ -534,6 +534,11 @@ const faAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.emailTaken": {
+    message: "حسابی با این ایمیل از قبل وجود دارد.",
+    description:
+      "Error on the sign-up email field when the email already has an account; a Sign In link follows it",
+  },
   "auth.usernameUnderscores": {
     message: "در نام کاربری، پیش و پس از هر خط زیرین باید یک حرف یا عدد باشد",
     description:

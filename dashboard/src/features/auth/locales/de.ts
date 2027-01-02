@@ -539,6 +539,11 @@ const deAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.emailTaken": {
+    message: "Diese E-Mail-Adresse gehört bereits zu einem Konto.",
+    description:
+      "Error on the sign-up email field when the email already has an account; a Sign In link follows it",
+  },
   "auth.usernameUnderscores": {
     message:
       "Im Benutzernamen muss vor und nach jedem Unterstrich ein Buchstabe oder eine Zahl stehen",

@@ -422,6 +422,11 @@ const koAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.emailTaken": {
+    message: "이 이메일을 사용하는 계정이 이미 있습니다.",
+    description:
+      "Error on the sign-up email field when the email already has an account; a Sign In link follows it",
+  },
   "auth.usernameUnderscores": {
     message: "사용자 이름에서 밑줄의 앞뒤에는 소문자나 숫자가 있어야 합니다",
     description:

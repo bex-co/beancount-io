@@ -535,6 +535,11 @@ const bgAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.emailTaken": {
+    message: "Вече има акаунт с този имейл.",
+    description:
+      "Error on the sign-up email field when the email already has an account; a Sign In link follows it",
+  },
   "auth.usernameUnderscores": {
     message:
       "В потребителското име преди и след всяка долна черта трябва да има буква или цифра",

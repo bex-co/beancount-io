@@ -32,8 +32,10 @@ const STEPS = {
         confirmPassword: "password123",
       }),
     );
-    if (refusal) expect(result.current.serverError).toBe("");
-    return refusal ?? result.current.serverError;
+    if (!refusal) return result.current.serverError;
+    expect(result.current.serverError).toBe("");
+    expect(refusal.field).toBe("username");
+    return refusal.message;
   },
   code: async () => {
     const { result } = renderHook(() =>
@@ -65,7 +67,7 @@ describe.each(Object.entries(STEPS))("a refusal at the %s", (_step, submit) => {
   });
 
   it("for another conflict keeps the shared message", async () => {
-    refuseWith({ code: "CONFLICT", resource: "Email" });
+    refuseWith({ code: "CONFLICT", resource: "User" });
     expect(await submit()).toBe(
       "This change conflicts with the current state. Please refresh and try again.",
     );

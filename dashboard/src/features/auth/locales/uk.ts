@@ -536,6 +536,11 @@ const ukAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.emailTaken": {
+    message: "Обліковий запис із цією адресою вже існує.",
+    description:
+      "Error on the sign-up email field when the email already has an account; a Sign In link follows it",
+  },
   "auth.usernameUnderscores": {
     message:
       "В імені користувача до і після кожного підкреслення має стояти літера або цифра",

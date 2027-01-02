@@ -535,6 +535,11 @@ const nlAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.emailTaken": {
+    message: "Er is al een account met dit e-mailadres.",
+    description:
+      "Error on the sign-up email field when the email already has an account; a Sign In link follows it",
+  },
   "auth.usernameUnderscores": {
     message:
       "In de gebruikersnaam moet voor en na elke underscore een letter of cijfer staan",

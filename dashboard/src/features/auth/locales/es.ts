@@ -541,6 +541,11 @@ const esAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.emailTaken": {
+    message: "Ya hay una cuenta con este correo.",
+    description:
+      "Error on the sign-up email field when the email already has an account; a Sign In link follows it",
+  },
   "auth.usernameUnderscores": {
     message:
       "En el nombre de usuario, antes y después de cada guion bajo debe haber una letra o un número",

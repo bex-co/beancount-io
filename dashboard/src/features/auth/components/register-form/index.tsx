@@ -13,7 +13,10 @@ import { MessageWithSlots } from "@/common/components/message-with-slots";
 import { legalPageUrl } from "@/common/lib/docs-url";
 import { ScriptRequiredNotice } from "@/common/components/script-required-notice";
 import { useHydrated } from "@/common/hooks/use-hydrated";
-import type { RegisterFormData } from "@/features/auth/hooks/use-register-form";
+import type {
+  RegisterFormData,
+  RegisterRefusal,
+} from "@/features/auth/hooks/use-register-form";
 import {
   USERNAME_CHARACTERS,
   USERNAME_MAX_LENGTH,
@@ -22,8 +25,8 @@ import {
 import { newPasswordSchema } from "@/features/auth/lib/password-rule";
 
 export type RegisterFormProps = {
-  /** Resolves to why the server refused the username, if it did. */
-  onSubmit: (data: RegisterFormData) => Promise<string | undefined>;
+  /** Resolves to the field the server refused and why, if it did. */
+  onSubmit: (data: RegisterFormData) => Promise<RegisterRefusal | undefined>;
   isLoading: boolean;
   serverError: string;
   defaultUsername?: string;
@@ -139,8 +142,9 @@ export function RegisterForm({
   const submit = async (data: RegisterFormData) => {
     const refusal = await onSubmit(data);
     if (!refusal) return;
-    if (hideUsername) setError("root", { message: refusal });
-    else setError("username", { message: refusal }, { shouldFocus: true });
+    const { field, message } = refusal;
+    if (field === "username" && hideUsername) setError("root", { message });
+    else setError(field, { type: "refused", message }, { shouldFocus: true });
   };
   const formError = serverError || errors.root?.message;
 
@@ -152,6 +156,24 @@ export function RegisterForm({
     .join(" ");
 
   const hydrated = useHydrated();
+
+  const signInLink = (className: string) =>
+    onSignInClick ? (
+      <button type="button" onClick={onSignInClick} className={className}>
+        {t("auth.signIn")}
+      </button>
+    ) : (
+      <Link
+        to="/auth/login"
+        // Carry the current search along (each route's schema strips what it
+        // doesn't declare) so a `?next=` destination — e.g. the pricing page
+        // mid-checkout — survives the sign-up ⇄ login hop.
+        search={(prev) => prev}
+        className={className}
+      >
+        {t("auth.signIn")}
+      </Link>
+    );
 
   return (
     // Defence in depth: a native submission puts fields in a body, not
@@ -232,6 +254,10 @@ export function RegisterForm({
         {errors.email && (
           <p id="email-error" role="alert" className="text-sm text-destructive">
             {errors.email.message}
+            {/* The server refuses an email only when it has an account. */}
+            {errors.email.type === "refused" && showSignInLink && (
+              <> {signInLink("font-medium underline underline-offset-4")}</>
+            )}
           </p>
         )}
       </div>
@@ -376,25 +402,8 @@ export function RegisterForm({
       {showSignInLink && (
         <div className="text-center text-sm text-muted-foreground">
           {t("auth.alreadyHaveAccountQuestion")}{" "}
-          {onSignInClick ? (
-            <button
-              type="button"
-              onClick={onSignInClick}
-              className="text-primary hover:text-primary/80 transition-colors font-medium"
-            >
-              {t("auth.signIn")}
-            </button>
-          ) : (
-            <Link
-              to="/auth/login"
-              // Carry the current search along (each route's schema strips
-              // what it doesn't declare) so a `?next=` destination — e.g. the
-              // pricing page mid-checkout — survives the sign-up ⇄ login hop.
-              search={(prev) => prev}
-              className="text-primary hover:text-primary/80 transition-colors font-medium"
-            >
-              {t("auth.signIn")}
-            </Link>
+          {signInLink(
+            "text-primary hover:text-primary/80 transition-colors font-medium",
           )}
         </div>
       )}

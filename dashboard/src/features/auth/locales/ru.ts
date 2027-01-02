@@ -539,6 +539,11 @@ const ruAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.emailTaken": {
+    message: "Аккаунт с этим адресом уже есть.",
+    description:
+      "Error on the sign-up email field when the email already has an account; a Sign In link follows it",
+  },
   "auth.usernameUnderscores": {
     message:
       "В имени пользователя до и после каждого подчеркивания должна стоять буква или цифра",

@@ -50,6 +50,29 @@ describe("useRegisterForm refusals", () => {
     ).toBe("Password is too similar to your email or username.");
   });
 
+  // "Refresh and try again" fails the same way every time (w0/064).
+  it("answers that the email has an account, for the form to say there", async () => {
+    signUp.mockRejectedValueOnce(
+      new CombinedGraphQLErrors({
+        errors: [
+          {
+            message: `Email conflict: ${form.email}`,
+            extensions: { code: "CONFLICT", resource: "Email" },
+          },
+        ],
+      }),
+    );
+    const { result } = renderHook(() =>
+      useRegisterForm({ onSuccess: vi.fn(), onSignedIn: vi.fn() }),
+    );
+
+    expect(await act(() => result.current.onSubmit(form))).toEqual({
+      field: "email",
+      message: "An account already uses this email.",
+    });
+    expect(result.current.serverError).toBe("");
+  });
+
   it("keeps the shared message for any other refusal", async () => {
     expect(await submitRefusedWith({ code: "CONFLICT" })).toBe(
       "This change conflicts with the current state. Please refresh and try again.",

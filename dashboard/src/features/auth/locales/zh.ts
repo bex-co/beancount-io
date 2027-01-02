@@ -523,6 +523,11 @@ const zhAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.emailTaken": {
+    message: "此邮箱已有账户。",
+    description:
+      "Error on the sign-up email field when the email already has an account; a Sign In link follows it",
+  },
   "auth.usernameUnderscores": {
     message: "用户名中每个下划线的前后都必须是字母或数字",
     description:

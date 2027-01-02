@@ -535,6 +535,11 @@ const skAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.emailTaken": {
+    message: "Účet s týmto e-mailom už existuje.",
+    description:
+      "Error on the sign-up email field when the email already has an account; a Sign In link follows it",
+  },
   "auth.usernameUnderscores": {
     message:
       "V používateľskom mene musí byť pred každým podčiarknutím aj za ním písmeno alebo číslica",
