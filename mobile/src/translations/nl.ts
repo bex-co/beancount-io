@@ -1030,7 +1030,9 @@ export const nl: Translations = {
   profileUsernameRequired: "Voer een gebruikersnaam in",
   profileNameTooLong: "Maximaal 100 tekens.",
   profileUsernameRule:
-    "Gebruik 1–20 tekens: kleine letters a–z, cijfers 0–9 of underscores.",
+    "Gebruik 1–20 tekens: kleine letters a–z en cijfers 0–9, met alleen daartussen losse underscores.",
+  profileUsernameReserved:
+    "Die gebruikersnaam is gereserveerd. Kies een andere.",
   profileUsernameTaken: "Die gebruikersnaam is al in gebruik",
   profileEmail: "E-mail",
   profileEmailReadOnly: "Je e-mailadres kan hier niet worden gewijzigd",

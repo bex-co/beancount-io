@@ -6,6 +6,7 @@ import {
   createGitHostAccount,
   findGitHostAccount,
   type GitHost,
+  isReservedByGitHost,
   renameGitHostAccount,
   setGitHostEmail,
 } from "../git-host-account";
@@ -229,5 +230,36 @@ describe("whose an account is", () => {
     await expect(findGitHostAccount(gitea, ROW)).rejects.toMatchObject({
       category: "SERVICE_UNAVAILABLE",
     });
+  });
+});
+
+describe("whether a name is reserved", () => {
+  beforeEach(addAlice);
+
+  it.each([
+    ["one that is", "user", true],
+    ["a free one", "bob", false],
+    ["a taken one", "alice", false],
+  ])("is answered for %s, and no account is made", async (_case, name, is) => {
+    await expect(isReservedByGitHost(gitea, name)).resolves.toBe(is);
+    expect(fake.accounts.map(({ login }) => login)).toEqual(["alice"]);
+    expect(fake.changes).toEqual([]);
+  });
+
+  it("is not known when the host does not answer", async () => {
+    fake.silent = true;
+    await expect(isReservedByGitHost(gitea, "user")).resolves.toBe(false);
+  });
+
+  it("is not asked without an address that is in use, which would make an account", async () => {
+    const adminCreateUser = jest.fn();
+    const without = {
+      getAdminApiClient: () => ({
+        user: { userGetCurrent: async () => ({ data: { login: "admin" } }) },
+        admin: { adminCreateUser },
+      }),
+    } as unknown as NonNullable<GitHost["gitea"]>;
+    await expect(isReservedByGitHost(without, "bob")).resolves.toBe(false);
+    expect(adminCreateUser).not.toHaveBeenCalled();
   });
 });

@@ -25,6 +25,7 @@ import { generateLedgerPassword } from "@/features/auth/utils/ledger-password";
 import {
   createGitHostAccount,
   type GitHostClients,
+  isReservedByGitHost,
 } from "@/features/auth/operations/git-host-account";
 import {
   forgetSignUpPassword,
@@ -824,6 +825,10 @@ export class AuthService implements IAuthService {
       );
       if (existingUser) {
         throw new UsernameUnavailableError(usernameToUse);
+      }
+      const gitea = this.unfinished?.gitea;
+      if (gitea && (await isReservedByGitHost(gitea, usernameToUse))) {
+        throw new UsernameUnavailableError(usernameToUse, "RESERVED");
       }
     }
 

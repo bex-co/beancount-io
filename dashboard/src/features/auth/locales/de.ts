@@ -539,6 +539,12 @@ const deAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message:
+      "Im Benutzernamen muss vor und nach jedem Unterstrich ein Buchstabe oder eine Zahl stehen",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.verifyEmail": {
     message: "E-Mail bestätigen",
     description: "Button text to verify email with OTP",

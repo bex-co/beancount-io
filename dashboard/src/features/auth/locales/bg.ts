@@ -535,6 +535,12 @@ const bgAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message:
+      "В потребителското име преди и след всяка долна черта трябва да има буква или цифра",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.verifyEmail": {
     message: "Потвърдете Имейл",
     description: "Button text to verify email with OTP",

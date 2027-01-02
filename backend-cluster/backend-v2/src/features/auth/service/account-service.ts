@@ -348,15 +348,16 @@ export class AccountService implements IAccountService {
       action: AUTHORIZATION_ACTIONS.USER_PROFILE_UPDATE,
       resource: userResource(userId),
     });
-    // Before the conflict check and the git-host rename: a name sign-up would
-    // refuse was otherwise stored, or failed upstream as a generic error.
-    assertValidUsername(username);
     const lockKey = LOCK_KEYS.USER.updateUsername(userId);
     await lock.acquire(lockKey, async () => {
       const user = await this.models.user.getById(this.db, userId);
       if (!user) {
         throw new NotFoundError("User", userId);
       }
+      // Before the conflict check and the git-host rename: a name sign-up would
+      // refuse was otherwise stored, or failed upstream as a generic error. The
+      // name the user has may be older than the rule, and is no change.
+      if (username !== user.ledger_username) assertValidUsername(username);
 
       const existingUser = await this.models.user.getUserByUsername(
         this.db,

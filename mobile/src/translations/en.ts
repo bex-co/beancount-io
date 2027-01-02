@@ -1011,7 +1011,8 @@ export const en = {
   profileUsernameRequired: "Enter a username",
   profileNameTooLong: "At most 100 characters.",
   profileUsernameRule:
-    "Use 1–20 characters: lowercase a–z, digits 0–9, or underscores.",
+    "Use 1–20 characters: lowercase a–z and digits 0–9, with single underscores only between them.",
+  profileUsernameReserved: "That username is reserved. Choose another one.",
   profileUsernameTaken: "That username is already taken",
   profileEmail: "Email",
   profileEmailReadOnly: "Email can't be changed here",

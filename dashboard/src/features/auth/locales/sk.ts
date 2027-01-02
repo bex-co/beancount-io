@@ -535,6 +535,12 @@ const skAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message:
+      "V používateľskom mene musí byť pred každým podčiarknutím aj za ním písmeno alebo číslica",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.verifyEmail": {
     message: "Overiť e-mail",
     description: "Button text to verify email with OTP",

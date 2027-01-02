@@ -541,6 +541,12 @@ const caAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message:
+      "Al nom d'usuari, abans i després de cada guió baix hi ha d'haver una lletra o un número",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.verifyEmail": {
     message: "Verificar correu electrònic",
     description: "Button text to verify email with OTP",

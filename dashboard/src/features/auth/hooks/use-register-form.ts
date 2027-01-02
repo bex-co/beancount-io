@@ -9,7 +9,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { generateDefaultUsername } from "@/common/lib/utils/nanoid-base58";
 import { track } from "@/common/analytics";
 import { useNewPasswordErrorMessage } from "@/features/auth/lib/password-rule";
-import { usernameRefusalKey } from "@/features/auth/lib/username-refusal";
+import { usernameRefusalKey } from "@/common/lib/auth/username-refusal";
 
 export type RegisterFormData = {
   firstName?: string;
@@ -48,7 +48,10 @@ export function useRegisterForm({
     SignUpDocument,
   );
 
-  const onSubmit = async (data: RegisterFormData) => {
+  /** Resolves to why the username was refused, for the form to say there. */
+  const onSubmit = async (
+    data: RegisterFormData,
+  ): Promise<string | undefined> => {
     setServerError("");
     setIsLoading(true);
     try {
@@ -76,7 +79,8 @@ export function useRegisterForm({
       }
     } catch (err: unknown) {
       const refusal = usernameRefusalKey(err);
-      setServerError(refusal ? t(refusal) : formatError(err));
+      if (refusal) return t(refusal);
+      setServerError(formatError(err));
     } finally {
       setIsLoading(false);
     }

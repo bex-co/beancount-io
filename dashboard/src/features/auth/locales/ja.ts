@@ -424,6 +424,11 @@ const jaAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message: "ユーザー名では、アンダースコアの前後に小文字または数字が必要です",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.usernamePublicHint": {
     message: "このユーザー名は公開され、他のユーザーに表示されます",
     description: "Hint text explaining that username is publicly visible",

@@ -1020,7 +1020,8 @@ export const bg: Translations = {
   profileUsernameRequired: "Въведете потребителско име",
   profileNameTooLong: "Най-много 100 знака.",
   profileUsernameRule:
-    "Използвайте 1–20 знака: малки букви a–z, цифри 0–9 или долни черти.",
+    "Използвайте 1–20 знака: малки букви a–z и цифри 0–9, с по една долна черта само между тях.",
+  profileUsernameReserved: "Това потребителско име е запазено. Изберете друго.",
   profileUsernameTaken: "Това потребителско име вече е заето",
   profileEmail: "Имейл",
   profileEmailReadOnly: "Имейлът не може да се променя тук",

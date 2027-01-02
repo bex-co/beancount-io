@@ -72,7 +72,17 @@ const signUpParams = (username?: string | null) => ({
 });
 
 describe("createSignUpSession username", () => {
-  it.each(["John.Doe", "UPPER", "has space", "a".repeat(21), "dash-ed"])(
+  it.each([
+    "John.Doe",
+    "UPPER",
+    "has space",
+    "a".repeat(21),
+    "dash-ed",
+    // Names that Gitea refuses (w31-routine/795).
+    "john_",
+    "_john",
+    "a__b",
+  ])(
     "refuses %j on the username field before sending a code",
     async (username) => {
       const { service, signupOtpSession, sendgrid } = createService();

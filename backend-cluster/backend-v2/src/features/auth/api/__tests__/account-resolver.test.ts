@@ -202,9 +202,14 @@ describe("AccountResolver", () => {
   // A rename outside sign-up's rule reached the git host and failed there as
   // a generic error, or was stored (w0/036). Through the real schema, the
   // real service and the server's error formatter, it is a field-level
-  // BAD_USER_INPUT naming the rule, before any account or git work.
+  // BAD_USER_INPUT naming the rule, before any change or git work.
   it("refuses a username outside sign-up's rule as a field-level BAD_USER_INPUT", async () => {
-    const models = { user: { getById: jest.fn(), updateUsername: jest.fn() } };
+    const models = {
+      user: {
+        getById: jest.fn().mockResolvedValue({ ledger_username: "jose" }),
+        updateUsername: jest.fn(),
+      },
+    };
     const fava = { getAdminClient: jest.fn() };
     const service = new AccountService(
       models as never,
@@ -231,7 +236,6 @@ describe("AccountResolver", () => {
       field: "username",
     });
     expect(formatted.message).toBe(USERNAME_RULE);
-    expect(models.user.getById).not.toHaveBeenCalled();
     expect(models.user.updateUsername).not.toHaveBeenCalled();
     expect(fava.getAdminClient).not.toHaveBeenCalled();
   });

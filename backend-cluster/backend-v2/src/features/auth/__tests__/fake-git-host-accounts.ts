@@ -24,6 +24,8 @@ export type Account = {
 export type Fate = "answered" | "lost" | "500" | "never" | "late" | "hangs";
 
 const RESERVED = ["api", "new", "user"];
+/** The host's own admin, as whom backend-v2 asks. Nobody else's name or address. */
+const ADMIN = { id: 0, login: "admin", email: "admin@git.example.com" };
 /** Gitea's `IsValidUsername`, asked before anything else about a name. */
 export const nameFits = (name: string) =>
   /^[a-z\d][-.\w]*$/i.test(name) && !/[-._]{2,}|[-._]$/.test(name);
@@ -132,7 +134,8 @@ export class FakeGitHost {
     if (path.startsWith("/api/v1")) {
       this.questions.push(`${login} ${path.slice("/api/v1".length)}`);
       if (this.silent) res.destroy();
-      else answer(this.ask(path.slice("/api/v1".length), login, password));
+      else
+        answer(this.ask(path.slice("/api/v1".length), login, password, body));
       return;
     }
     if (req.method === "GET") {
@@ -164,7 +167,18 @@ export class FakeGitHost {
   }
 
   /** Gitea's own API. */
-  private ask(path: string, login: string, password: string): Answer {
+  private ask(
+    path: string,
+    login: string,
+    password: string,
+    body: Record<string, string>,
+  ): Answer {
+    if (path === "/admin/users") {
+      const [status, message] = this.refusal(body) ?? [201, "made"];
+      if (status === 201) this.add(body.username!, body.password!, body.email!);
+      return json(status, { message });
+    }
+    if (path === "/user" && login === ADMIN.login) return json(200, ADMIN);
     const view = ({ id, login, emails }: Account) => ({
       id,
       login,
@@ -197,20 +211,29 @@ export class FakeGitHost {
     );
   }
 
+  /** Why a new account cannot be made, in the order that Gitea looks. */
+  private refusal({
+    username = "",
+    email = "",
+  }: Record<string, string>): [status: number, error: string] | null {
+    if (!nameFits(username)) return [422, "[Username]: invalid username"];
+    if (RESERVED.includes(username))
+      return [422, `name is reserved [name: ${username}]`];
+    if (this.called(username))
+      return [409, `user already exists [name: ${username}]`];
+    if (email === ADMIN.email || this.withEmail(email))
+      return [422, `e-mail already in use [email: ${email}]`];
+    return null;
+  }
+
   private change(
     method: string,
     path: string,
     body: Record<string, string>,
   ): Answer {
     if (path === "/admin/users") {
-      if (!nameFits(body.username!))
-        return refuse(422, "[Username]: invalid username");
-      if (this.called(body.username!))
-        return refuse(409, `user already exists [name: ${body.username}]`);
-      if (RESERVED.includes(body.username!))
-        return refuse(422, `name is reserved [name: ${body.username}]`);
-      if (this.withEmail(body.email!))
-        return refuse(422, `e-mail already in use [email: ${body.email}]`);
+      const refusal = this.refusal(body);
+      if (refusal) return refuse(...refusal);
       const made = this.add(body.username!, body.password!, body.email!);
       return ok({ id: made.id, login: made.login });
     }
@@ -231,6 +254,7 @@ export class FakeGitHost {
     if (verb !== "rename") throw new Error(`no such change: ${path}`);
     const next = body.new_username!;
     if (next === account.login) return ok();
+    if (!nameFits(next)) return refuse(422, `name is invalid [${next}]`);
     const holder = this.called(next);
     if (holder && holder !== account)
       return refuse(409, `user already exists [name: ${next}]`);

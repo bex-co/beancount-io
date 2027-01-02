@@ -1047,7 +1047,9 @@ export const de: Translations = {
   profileUsernameRequired: "Geben Sie einen Benutzernamen ein",
   profileNameTooLong: "Höchstens 100 Zeichen.",
   profileUsernameRule:
-    "Verwenden Sie 1–20 Zeichen: Kleinbuchstaben a–z, Ziffern 0–9 oder Unterstriche.",
+    "Verwenden Sie 1–20 Zeichen: Kleinbuchstaben a–z und Ziffern 0–9, dazwischen auch einzelne Unterstriche.",
+  profileUsernameReserved:
+    "Dieser Benutzername ist reserviert. Wählen Sie einen anderen.",
   profileUsernameTaken: "Dieser Benutzername ist bereits vergeben",
   profileEmail: "E-Mail",
   profileEmailReadOnly: "Die E-Mail-Adresse kann hier nicht geändert werden",

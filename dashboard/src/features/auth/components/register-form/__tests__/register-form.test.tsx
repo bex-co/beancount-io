@@ -153,6 +153,83 @@ describe("RegisterForm username validation focus", () => {
   });
 });
 
+// The Git host refuses these names, and did so only after the code from the
+// mail had been typed (w31-routine/795).
+describe("RegisterForm username the Git host refuses", () => {
+  const submitWith = async (
+    username: string,
+    props: Partial<Parameters<typeof RegisterForm>[0]> = {},
+  ) => {
+    const user = userEvent.setup();
+    const onSubmit = vi.fn().mockResolvedValue(undefined);
+    render(
+      <RegisterForm
+        onSubmit={onSubmit}
+        isLoading={false}
+        serverError=""
+        defaultUsername={props.hideUsername ? username : ""}
+        showSignInLink={false}
+        {...props}
+      />,
+    );
+    await user.type(screen.getByLabelText("Email address"), "ada@example.test");
+    if (!props.hideUsername)
+      await user.type(screen.getByLabelText("Username"), username);
+    await user.type(screen.getByLabelText("Password"), "secret123");
+    await user.type(screen.getByLabelText("Confirm Password"), "secret123");
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    return { user, onSubmit };
+  };
+  const reserved = "This username is reserved. Choose another one.";
+
+  it.each(["john_", "_john", "a__b", "_"])(
+    "says what is wrong with %s on the field, and sends nothing",
+    async (username) => {
+      const { onSubmit } = await submitWith(username);
+      expect(await screen.findByRole("alert")).toHaveTextContent(
+        "Each underscore in a username must have a letter or number on both sides",
+      );
+      expect(screen.getByLabelText("Username")).toHaveFocus();
+      expect(onSubmit).not.toHaveBeenCalled();
+    },
+  );
+
+  it("sends a name with single underscores inside", async () => {
+    const { onSubmit } = await submitWith("a_b_9");
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(1));
+    expect(screen.queryByRole("alert")).toBeNull();
+  });
+
+  it("shows the server's refusal on the field, and takes another name", async () => {
+    const onSubmit = vi
+      .fn()
+      .mockResolvedValueOnce(reserved)
+      .mockResolvedValueOnce(undefined);
+    const { user } = await submitWith("user", { onSubmit });
+    const username = screen.getByLabelText("Username");
+    expect(await screen.findByRole("alert")).toHaveTextContent(reserved);
+    expect(username).toHaveFocus();
+    expect(username).toHaveAttribute("aria-invalid", "true");
+    expect(username).toHaveAccessibleDescription(
+      expect.stringContaining(reserved),
+    );
+
+    await user.type(username, "2");
+    await waitFor(() => expect(screen.queryByRole("alert")).toBeNull());
+    await user.click(screen.getByRole("button", { name: "Create account" }));
+    await waitFor(() => expect(onSubmit).toHaveBeenCalledTimes(2));
+    expect(onSubmit.mock.lastCall?.[0]).toMatchObject({ username: "user2" });
+  });
+
+  it("shows the refusal of a name that has no field above the button", async () => {
+    await submitWith("un_generated1", {
+      onSubmit: vi.fn().mockResolvedValue(reserved),
+      hideUsername: true,
+    });
+    expect(await screen.findByRole("alert")).toHaveTextContent(reserved);
+  });
+});
+
 describe("RegisterForm password rule", () => {
   function renderForm() {
     const onSubmit = vi.fn().mockResolvedValue(undefined);

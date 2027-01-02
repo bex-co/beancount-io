@@ -197,7 +197,7 @@ describe("UserProfileSection pending saves", () => {
       extensions: { code: "BAD_USER_INPUT", field: "username" },
     });
     expect(await within(dialog).findByRole("alert")).toHaveTextContent(
-      /lowercase/i,
+      /underscore/i,
     );
     expect(input).toHaveValue("grace");
     expect(input).toHaveFocus();

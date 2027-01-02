@@ -17,11 +17,13 @@ import type { RegisterFormData } from "@/features/auth/hooks/use-register-form";
 import {
   USERNAME_CHARACTERS,
   USERNAME_MAX_LENGTH,
+  USERNAME_UNDERSCORES,
 } from "@/common/lib/auth/username-rule";
 import { newPasswordSchema } from "@/features/auth/lib/password-rule";
 
 export type RegisterFormProps = {
-  onSubmit: (data: RegisterFormData) => Promise<void>;
+  /** Resolves to why the server refused the username, if it did. */
+  onSubmit: (data: RegisterFormData) => Promise<string | undefined>;
   isLoading: boolean;
   serverError: string;
   defaultUsername?: string;
@@ -73,10 +75,8 @@ export function RegisterForm({
             .string()
             .min(1, t("auth.usernameRequired"))
             .max(USERNAME_MAX_LENGTH, t("auth.usernameMaxLength"))
-            .regex(
-              USERNAME_CHARACTERS,
-              t("auth.usernameLowercaseAlphanumeric"),
-            ),
+            .regex(USERNAME_CHARACTERS, t("auth.usernameLowercaseAlphanumeric"))
+            .regex(USERNAME_UNDERSCORES, t("auth.usernameUnderscores")),
           password: newPasswordSchema(t),
           confirmPassword: z.string().min(1, t("auth.confirmPasswordRequired")),
         })
@@ -91,6 +91,7 @@ export function RegisterForm({
     register,
     handleSubmit,
     setValue,
+    setError,
     formState: { errors, isSubmitting },
   } = useForm<RegisterFormData>({
     resolver: zodResolver(registerSchema),
@@ -135,6 +136,14 @@ export function RegisterForm({
     void usernameField.onChange(e);
   };
 
+  const submit = async (data: RegisterFormData) => {
+    const refusal = await onSubmit(data);
+    if (!refusal) return;
+    if (hideUsername) setError("root", { message: refusal });
+    else setError("username", { message: refusal }, { shouldFocus: true });
+  };
+  const formError = serverError || errors.root?.message;
+
   const usernameDescribedBy = [
     "username-hint",
     errors.username ? "username-error" : null,
@@ -152,7 +161,7 @@ export function RegisterForm({
     <form
       className="space-y-6"
       method="post"
-      onSubmit={handleSubmit(onSubmit)}
+      onSubmit={handleSubmit(submit)}
       noValidate
     >
       <div className="grid grid-cols-2 gap-4">
@@ -311,9 +320,9 @@ export function RegisterForm({
         )}
       </div>
 
-      {serverError && (
+      {formError && (
         <Alert variant="destructive">
-          <AlertDescription>{serverError}</AlertDescription>
+          <AlertDescription>{formError}</AlertDescription>
         </Alert>
       )}
 

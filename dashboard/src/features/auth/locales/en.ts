@@ -425,6 +425,12 @@ const enAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message:
+      "Each underscore in a username must have a letter or number on both sides",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.usernamePublicHint": {
     message: "This username is public and visible to others",
     description: "Hint text explaining that username is publicly visible",

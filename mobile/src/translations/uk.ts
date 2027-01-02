@@ -1037,7 +1037,8 @@ export const uk: Translations = {
   profileUsernameRequired: "Введіть ім’я користувача",
   profileNameTooLong: "Не більше 100 символів.",
   profileUsernameRule:
-    "Використовуйте від 1 до 20 символів: малі літери a–z, цифри 0–9 або підкреслення.",
+    "Використовуйте від 1 до 20 символів: малі літери a–z і цифри 0–9, між ними можна ставити по одному підкресленню.",
+  profileUsernameReserved: "Це ім’я користувача зарезервоване. Виберіть інше.",
   profileUsernameTaken: "Це ім’я користувача вже зайняте",
   profileEmail: "Ел. пошта",
   profileEmailReadOnly: "Адресу ел. пошти тут змінити не можна",

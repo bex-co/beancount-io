@@ -1042,7 +1042,8 @@ export const es: Translations = {
   profileUsernameRequired: "Introduce un nombre de usuario",
   profileNameTooLong: "Máximo 100 caracteres.",
   profileUsernameRule:
-    "Usa de 1 a 20 caracteres: minúsculas a–z, dígitos 0–9 o guiones bajos.",
+    "Usa de 1 a 20 caracteres: minúsculas a–z y dígitos 0–9, con guiones bajos solo entre ellos y de uno en uno.",
+  profileUsernameReserved: "Ese nombre de usuario está reservado. Elige otro.",
   profileUsernameTaken: "Ese nombre de usuario ya está en uso",
   profileEmail: "Correo electrónico",
   profileEmailReadOnly: "El correo electrónico no se puede cambiar aquí",

@@ -57,8 +57,8 @@ describe("a Pinyin word not chosen yet", () => {
   });
 });
 
-const apiError = (code: string, message = "refused") => ({
-  graphQLErrors: [{ message, extensions: { code } }],
+const apiError = (code: string, message = "refused", reasonCode?: string) => ({
+  graphQLErrors: [{ message, extensions: { code, reasonCode } }],
 });
 
 describe("usernameErrorKey", () => {
@@ -66,6 +66,15 @@ describe("usernameErrorKey", () => {
     expect(
       usernameErrorKey(apiError("CONFLICT", "Username conflict: lovelace")),
     ).toBe("profileUsernameTaken");
+    expect(
+      usernameErrorKey(apiError("CONFLICT", "refused", "USERNAME_TAKEN")),
+    ).toBe("profileUsernameTaken");
+  });
+
+  it("does not call a reserved username taken", () => {
+    expect(
+      usernameErrorKey(apiError("CONFLICT", "refused", "USERNAME_RESERVED")),
+    ).toBe("profileUsernameReserved");
   });
 
   it("reads BAD_USER_INPUT as a name outside the rule, on the field", () => {
@@ -89,9 +98,10 @@ describe("usernameErrorKey", () => {
 });
 
 describe("usernameAllowed", () => {
-  // Sign-up's rule: 1–20 of a–z, 0–9 and underscore (w0/036).
+  // Sign-up's rule: 1–20 of a–z and 0–9, with single underscores between them
+  // (w0/036, w31-routine/795).
   it("accepts a new name inside the rule", () => {
-    for (const name of ["lovelace", "ada_1815", "a", "a".repeat(20)]) {
+    for (const name of ["lovelace", "ada_1815", "a_b_9", "a", "a".repeat(20)]) {
       expect(usernameAllowed("ada", name)).toBe(true);
     }
   });
@@ -104,6 +114,10 @@ describe("usernameAllowed", () => {
       "ada-lovelace",
       "ada lovelace",
       "a".repeat(21),
+      "john_",
+      "_john",
+      "a__b",
+      "_",
     ]) {
       expect(usernameAllowed("ada", name)).toBe(false);
     }
@@ -117,5 +131,13 @@ describe("usernameAllowed", () => {
     expect(usernameAllowed("john.doe", "john.doe")).toBe(true);
     expect(usernameAllowed("john.doe", " john.doe ")).toBe(true);
     expect(usernameAllowed("john.doe", "john.doe2")).toBe(false);
+    expect(usernameAllowed("john_", "john_")).toBe(true);
+    expect(usernameAllowed("john_", "john__")).toBe(false);
+    expect(
+      profileChanges(
+        { ...saved, username: "john_" },
+        { firstName: "John", lastName: "", username: "john_" },
+      ),
+    ).toEqual({ name: { firstName: "John", lastName: "" } });
   });
 });

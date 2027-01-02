@@ -1,7 +1,6 @@
 import { useRef, useState } from "react";
 import { useMutation } from "@apollo/client/react";
 import { isDraftSessionError } from "@/common/apollo/links/auth-error-link";
-import { CombinedGraphQLErrors } from "@apollo/client/errors";
 import { User } from "lucide-react";
 import {
   Card,
@@ -36,22 +35,11 @@ import {
 import { toast } from "sonner";
 import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
+import { usernameRefusalKey } from "@/common/lib/auth/username-refusal";
 import { usernameRuleError } from "@/common/lib/auth/username-rule";
 import { isCompositionKey } from "@/common/lib/keyboard/is-composition-key";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { useDiscardDraftGuard } from "@/common/components/discard-draft-guard";
-
-/** The server refused the name as outside the username rule (w0/036). */
-function isUsernameRuleRefusal(error: unknown): boolean {
-  return (
-    CombinedGraphQLErrors.is(error) &&
-    error.errors.some(
-      ({ extensions }) =>
-        extensions?.code === "BAD_USER_INPUT" &&
-        extensions.field === "username",
-    )
-  );
-}
 
 /**
  * `true` once a write landed. A failed mutation rejects (the default error
@@ -87,7 +75,8 @@ export function UserProfileSection({ userData }: UserProfileSectionProps) {
   const [newUsername, setNewUsername] = useState("");
   // The rule error shows once the name is edited or submitted, not on open.
   const [usernameEdited, setUsernameEdited] = useState(false);
-  const [usernameRefused, setUsernameRefused] = useState(false);
+  const [usernameRefusal, setUsernameRefusal] =
+    useState<ReturnType<typeof usernameRefusalKey>>(null);
   const [newFirstName, setNewFirstName] = useState("");
   const [newLastName, setNewLastName] = useState("");
   // One save per dialog at a time. While it is pending the dialog keeps the
@@ -119,9 +108,10 @@ export function UserProfileSection({ userData }: UserProfileSectionProps) {
     },
     onError: (err) => {
       if (isDraftSessionError(err)) return;
-      // A rule refusal belongs on the field, in the reader's language; the
-      // server's own text is never shown.
-      if (isUsernameRuleRefusal(err)) setUsernameRefused(true);
+      // What is wrong with the name belongs on its field, in the reader's
+      // language; the server's own text is never shown.
+      const refusal = usernameRefusalKey(err);
+      if (refusal) setUsernameRefusal(refusal);
       else toast.error(formatError(err));
     },
     refetchQueries: [
@@ -151,12 +141,16 @@ export function UserProfileSection({ userData }: UserProfileSectionProps) {
   });
 
   const trimmedUsername = newUsername.trim();
-  const usernameErrorKey = usernameRuleError(trimmedUsername);
-  const usernameError = usernameRefused
-    ? t(usernameErrorKey ?? "auth.usernameLowercaseAlphanumeric")
-    : usernameEdited && usernameErrorKey
-      ? t(usernameErrorKey)
-      : null;
+  // The name the account has may be older than the rule, and is no change.
+  const usernameRuleKey = usernameRuleError(trimmedUsername);
+  const usernameErrorKey =
+    trimmedUsername && trimmedUsername === openingUsername
+      ? null
+      : usernameRuleKey;
+  const shownUsernameKey = usernameRefusal
+    ? (usernameRuleKey ?? usernameRefusal)
+    : usernameEdited && usernameErrorKey;
+  const usernameError = shownUsernameKey ? t(shownUsernameKey) : null;
 
   const handleUpdateUsername = () => {
     if (usernameErrorKey) {
@@ -200,7 +194,7 @@ export function UserProfileSection({ userData }: UserProfileSectionProps) {
       setOpeningUsername(username);
       setNewUsername(username);
       setUsernameEdited(false);
-      setUsernameRefused(false);
+      setUsernameRefusal(null);
       setIsUsernameDialogOpen(true);
     } else if (!usernameSave.pending) {
       usernameDraft.requestLeave(
@@ -349,7 +343,7 @@ export function UserProfileSection({ userData }: UserProfileSectionProps) {
                   onChange={(e) => {
                     setNewUsername(e.target.value);
                     setUsernameEdited(true);
-                    setUsernameRefused(false);
+                    setUsernameRefusal(null);
                   }}
                   placeholder={t("userSettings.enterNewUsernamePlaceholder")}
                   aria-label={t("auth.username")}
@@ -371,6 +365,7 @@ export function UserProfileSection({ userData }: UserProfileSectionProps) {
                   className="space-y-0.5 text-sm text-muted-foreground"
                 >
                   <p>{t("auth.usernameLowercaseAlphanumeric")}</p>
+                  <p>{t("auth.usernameUnderscores")}</p>
                   <p>{t("auth.usernameMaxLength")}</p>
                 </div>
                 {usernameError ? (

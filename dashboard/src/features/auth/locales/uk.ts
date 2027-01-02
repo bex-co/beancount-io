@@ -536,6 +536,12 @@ const ukAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message:
+      "В імені користувача до і після кожного підкреслення має стояти літера або цифра",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.verifyEmail": {
     message: "Підтвердити електронну пошту",
     description: "Button text to verify email with OTP",

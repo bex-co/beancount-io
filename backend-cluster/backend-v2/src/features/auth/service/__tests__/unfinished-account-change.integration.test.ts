@@ -1,4 +1,8 @@
 import "reflect-metadata";
+import {
+  fakeRedisAdmission as mockFakeRedisAdmission,
+  fakeRedisAdmissionState,
+} from "@/foundation/redis/__tests__/fake-redis-counter";
 import { join } from "node:path";
 import {
   PostgreSqlContainer,
@@ -42,6 +46,11 @@ jest.mock("@/shared/logger", () => {
   };
   return { logger: log };
 });
+
+jest.mock("@/foundation/redis/redis-admission", () => mockFakeRedisAdmission);
+jest.mock("@/features/auth/operations/is-pwned-password", () => ({
+  isPwnedPassword: async () => false,
+}));
 
 const MIGRATIONS = join(process.cwd(), "src/drizzle/migrations");
 const host = new FakeGitHost();
@@ -88,6 +97,7 @@ afterAll(async () => {
 let services: ReturnType<typeof buildServiceLayer>;
 let cache: ReturnType<typeof createCache>;
 
+const sendMail = jest.fn(async (_mail: { subject: string }) => undefined);
 /** A server; another one is what is there after a restart. */
 const build = () => {
   const models = new PostgresRedisImpl(db, cache, config);
@@ -97,7 +107,7 @@ const build = () => {
       favaClientFactory: new FavaClientFactory(models, db, config),
       giteaClientFactory: new GiteaClientFactory(models, db, config),
       plaidClient: {},
-      sendgrid: { sendMail: async () => undefined },
+      sendgrid: { sendMail },
       cacheHelper: createCacheHelper(cache),
     } as unknown as ClientFactoryLayer,
     config,
@@ -110,6 +120,7 @@ beforeEach(async () => {
   jest.clearAllMocks();
   await db.execute(sql`truncate ${users} cascade`);
   host.reset();
+  fakeRedisAdmissionState.reset();
   dies = false;
   cache = createCache();
   services = build();
@@ -385,6 +396,32 @@ describe("a change of username", () => {
   it("asks the Git host nothing for the profile of an account that is whole", async () => {
     await profile(ALICE);
     expect(host.questions).toEqual([]);
+  });
+});
+
+// A name from before the rule, or from before Gitea had it (1.19).
+describe("an account whose name the Git host would refuse today", () => {
+  beforeEach(() => join_(ALICE, "alice_"));
+
+  it("works, and keeps its name when a save repeats it", async () => {
+    await expectTogether(ALICE, "alice_");
+    await rename(ALICE, "alice_");
+    await services.account.updateProfile(identity(ALICE), {
+      firstName: "Alice",
+      lastName: "Example",
+    });
+    await expectTogether(ALICE, "alice_");
+    expect(await row(ALICE)).toMatchObject({ firstName: "Alice" });
+  });
+
+  it("can take a name in the rule, and no other like its own", async () => {
+    await expect(rename(ALICE, "alice__")).rejects.toMatchObject({
+      category: "BAD_USER_INPUT",
+      metadata: { field: "username" },
+    });
+    await expectTogether(ALICE, "alice_");
+    await rename(ALICE, "alice");
+    await expectTogether(ALICE, "alice");
   });
 });
 
@@ -775,6 +812,61 @@ describe("the name of a sign-up", () => {
       expect(await account("carol@example.com")).toBeUndefined();
     },
   );
+});
+
+/** What the form says before a code is mailed (w31-routine/795). */
+describe("a username that was chosen", () => {
+  const EMAIL = "carol@example.com";
+  const ask = (username: string) =>
+    services.auth.createSignUpSession({
+      email: EMAIL,
+      password: "correct horse battery",
+      firstName: "Carol",
+      lastName: "Example",
+      username,
+      ip: "unknown",
+    });
+  /** A welcome mail can still come from the test before. */
+  const codesMailed = () =>
+    sendMail.mock.calls.filter(([mail]) => /^Verify/.test(mail.subject)).length;
+  const finish = async (sessionId: string) => {
+    const session = await services.auth.getSignupOtpSession(sessionId);
+    return services.auth.verifySignUpOtp({ sessionId, otp: session!.otp });
+  };
+
+  it("and is reserved is refused before the mail, and another can be sent at once", async () => {
+    await expect(ask("user")).rejects.toMatchObject({
+      category: "CONFLICT",
+      metadata: { reasonCode: "USERNAME_RESERVED" },
+    });
+    expect(codesMailed()).toBe(0);
+    expect(host.accounts).toEqual([]);
+
+    const sessionId = await ask("carol");
+    expect(codesMailed()).toBe(1);
+    expect(host.accounts).toEqual([]);
+    await finish(sessionId);
+    expect(host.called("carol")?.emails).toEqual([EMAIL]);
+  });
+
+  it("is refused after the code when the Git host did not answer before", async () => {
+    host.silent = true;
+    const sessionId = await ask("user");
+    expect(codesMailed()).toBe(1);
+    host.silent = false;
+    await expect(finish(sessionId)).rejects.toMatchObject({
+      metadata: { reasonCode: "USERNAME_RESERVED" },
+    });
+  });
+
+  it("is not called taken when an earlier sign-up for the address left it", async () => {
+    dies = true;
+    await expect(finish(await ask("carol"))).rejects.toThrow("ended");
+    const { id } = host.called("carol")!;
+    fakeRedisAdmissionState.reset();
+    await finish(await ask("carol"));
+    expect(host.accounts.map((account) => account.id)).toEqual([id]);
+  });
 });
 
 const keysOf = async (store: { iterator?: unknown }) => {

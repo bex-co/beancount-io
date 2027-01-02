@@ -523,6 +523,11 @@ const zhAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message: "用户名中每个下划线的前后都必须是字母或数字",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.verifyEmail": {
     message: "验证邮箱",
     description: "Button text to verify email with OTP",

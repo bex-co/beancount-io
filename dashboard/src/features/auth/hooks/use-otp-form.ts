@@ -9,7 +9,7 @@ import { useTranslations } from "@/common/hooks/use-translations";
 import { useErrorMessage } from "@/common/lib/errors/error-message";
 import { isUnauthenticatedError } from "@/common/apollo/links/auth-error-link";
 import { track } from "@/common/analytics";
-import { usernameRefusalKey } from "@/features/auth/lib/username-refusal";
+import { usernameRefusalKey } from "@/common/lib/auth/username-refusal";
 import type { Token } from "@/common/types/token";
 
 type UseOtpFormOptions = {

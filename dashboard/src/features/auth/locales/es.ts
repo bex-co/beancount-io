@@ -541,6 +541,12 @@ const esAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message:
+      "En el nombre de usuario, antes y después de cada guion bajo debe haber una letra o un número",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.verifyEmail": {
     message: "Verificar correo electrónico",
     description: "Button text to verify email with OTP",

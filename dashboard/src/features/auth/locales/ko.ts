@@ -422,6 +422,11 @@ const koAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message: "사용자 이름에서 밑줄의 앞뒤에는 소문자나 숫자가 있어야 합니다",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.usernamePublicHint": {
     message: "이 사용자 이름은 공개되어 다른 사람들에게 표시됩니다",
     description: "Hint text explaining that username is publicly visible",

@@ -1257,8 +1257,14 @@ describe("AccountService", () => {
       ["a space", "john doe"],
       ["21 characters", "a".repeat(21)],
       ["an empty name", ""],
-    ])("refuses %s before touching the account", async (_case, username) => {
-      mockModels.user.getById = jest.fn();
+      ["an underscore at the end", "john_"],
+      ["an underscore at the start", "_john"],
+      ["two underscores in a row", "a__b"],
+    ])("refuses %s and changes nothing", async (_case, username) => {
+      mockModels.user.getById = jest.fn().mockResolvedValue({
+        id: "user-123",
+        ledger_username: "oldusername",
+      });
       mockModels.user.updateUsername = jest.fn();
       (lock.acquire as jest.Mock) = jest.fn(
         async (_key, callback) => await callback(),
@@ -1274,8 +1280,7 @@ describe("AccountService", () => {
         category: ErrorCategory.BAD_USER_INPUT,
         metadata: { field: "username" },
       });
-      expect(lock.acquire).not.toHaveBeenCalled();
-      expect(mockModels.user.getById).not.toHaveBeenCalled();
+      expect(mockModels.user.getUserByUsername).not.toHaveBeenCalled();
       expect(mockModels.user.updateUsername).not.toHaveBeenCalled();
     });
 

@@ -1,5 +1,8 @@
 import { cleanFreeText } from "../../common/clean-free-text";
-import { graphQLErrorCodes } from "../../common/graphql-error-codes";
+import {
+  graphQLErrorCodes,
+  graphQLErrorExtensions,
+} from "../../common/graphql-error-codes";
 
 export type ProfileValues = {
   firstName: string;
@@ -59,9 +62,10 @@ export function profileChanges(
 
 /**
  * Sign-up's username rule, which the API also enforces on a rename: 1–20
- * lowercase letters a–z, digits and underscores (w0/036).
+ * lowercase letters a–z and digits, with single underscores between them
+ * (w0/036, w31-routine/795).
  */
-const USERNAME_PATTERN = /^[a-z0-9_]{1,20}$/;
+const USERNAME_PATTERN = /^(?=.{1,20}$)[a-z0-9]+(?:_[a-z0-9]+)*$/;
 
 /**
  * Whether the edited username may be saved. An unchanged name always may, so
@@ -74,12 +78,21 @@ export function usernameAllowed(saved: string, edited: string): boolean {
 }
 
 /** The field message for a refused rename, or null for a non-field failure:
- * `CONFLICT` is a taken name, `BAD_USER_INPUT` one outside the rule. Only the
- * typed code decides, never message text. */
+ * `CONFLICT` is a taken name, or one the service keeps for itself when its
+ * reason says so, and `BAD_USER_INPUT` one outside the rule. Only the typed
+ * codes decide, never message text. */
 export function usernameErrorKey(
   error: unknown,
-): "profileUsernameTaken" | "profileUsernameRule" | null {
+):
+  | "profileUsernameReserved"
+  | "profileUsernameTaken"
+  | "profileUsernameRule"
+  | null {
   const codes = graphQLErrorCodes(error);
+  const reserved = graphQLErrorExtensions(error).some(
+    ({ reasonCode }) => reasonCode === "USERNAME_RESERVED",
+  );
+  if (reserved) return "profileUsernameReserved";
   if (codes.includes("CONFLICT")) return "profileUsernameTaken";
   if (codes.includes("BAD_USER_INPUT")) return "profileUsernameRule";
   return null;

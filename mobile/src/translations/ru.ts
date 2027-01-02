@@ -1038,7 +1038,9 @@ export const ru: Translations = {
   profileUsernameRequired: "Введите имя пользователя",
   profileNameTooLong: "Не более 100 символов.",
   profileUsernameRule:
-    "Используйте от 1 до 20 символов: строчные буквы a–z, цифры 0–9 или подчёркивания.",
+    "Используйте от 1 до 20 символов: строчные буквы a–z и цифры 0–9, между ними можно ставить по одному подчёркиванию.",
+  profileUsernameReserved:
+    "Это имя пользователя зарезервировано. Выберите другое.",
   profileUsernameTaken: "Это имя пользователя уже занято",
   profileEmail: "Эл. почта",
   profileEmailReadOnly: "Адрес эл. почты нельзя изменить здесь",

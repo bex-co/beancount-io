@@ -921,7 +921,9 @@ export const zh: Translations = {
     "你的账本网址以用户名开头，修改用户名会同时改变这些网址。",
   profileUsernameRequired: "请输入用户名",
   profileNameTooLong: "最多 100 个字符。",
-  profileUsernameRule: "请使用 1–20 个字符：小写字母 a–z、数字 0–9 或下划线。",
+  profileUsernameRule:
+    "请使用 1–20 个字符：小写字母 a–z 和数字 0–9，中间可用单个下划线隔开。",
+  profileUsernameReserved: "该用户名为系统保留，请换一个。",
   profileUsernameTaken: "该用户名已被占用",
   profileEmail: "邮箱",
   profileEmailReadOnly: "此处无法修改邮箱",

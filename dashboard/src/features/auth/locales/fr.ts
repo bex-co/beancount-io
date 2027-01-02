@@ -541,6 +541,12 @@ const frAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message:
+      "Dans le nom d'utilisateur, chaque trait de soulignement doit être précédé et suivi d'une lettre ou d'un chiffre",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.verifyEmail": {
     message: "Vérifier l'e-mail",
     description: "Button text to verify email with OTP",

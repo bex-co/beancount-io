@@ -534,6 +534,11 @@ const faAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message: "در نام کاربری، پیش و پس از هر خط زیرین باید یک حرف یا عدد باشد",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.verifyEmail": {
     message: "تأیید ایمیل",
     description: "Button text to verify email with OTP",

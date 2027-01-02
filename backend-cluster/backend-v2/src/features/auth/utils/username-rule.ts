@@ -2,14 +2,20 @@ import { BadUserInputError, ConflictError } from "@/shared/errors";
 
 /**
  * The username rule sign-up publishes (the dashboard registration form): 1–20
- * lowercase letters, digits and underscores. A username is the owner segment
- * of every ledger URL, so a rename is held to it too. Existing names that
- * predate the rule keep working; only a change is checked (w0/036).
+ * lowercase letters and digits, with single underscores between them. A
+ * username is the owner segment of every ledger URL, so a rename is held to it
+ * too. Existing names that predate the rule keep working; only a change is
+ * checked (w0/036).
+ *
+ * The underscores are the Git host's rule. Gitea refuses a `_` at either end
+ * and two in a row since 1.19 (`IsValidUsername` in its
+ * `modules/validation/helpers.go`), so such a name failed only after the code
+ * from the mail (w31-routine/795).
  */
-const USERNAME_PATTERN = /^[a-z0-9_]{1,20}$/;
+const USERNAME_PATTERN = /^(?=.{1,20}$)[a-z0-9]+(?:_[a-z0-9]+)*$/;
 
 export const USERNAME_RULE =
-  "Usernames use 1–20 lowercase letters, numbers, or underscores.";
+  "Usernames use 1–20 lowercase letters or numbers, with single underscores between them.";
 
 /** Refuses a username outside the rule as a field-level `BAD_USER_INPUT`. */
 export function assertValidUsername(username: string): void {

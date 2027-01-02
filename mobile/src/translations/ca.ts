@@ -1048,7 +1048,9 @@ export const ca: Translations = {
   profileUsernameRequired: "Introduïu un nom d'usuari",
   profileNameTooLong: "Com a màxim 100 caràcters.",
   profileUsernameRule:
-    "Feu servir d'1 a 20 caràcters: minúscules a–z, xifres 0–9 o guions baixos.",
+    "Feu servir d'1 a 20 caràcters: minúscules a–z i xifres 0–9, amb guions baixos només entremig i d'un en un.",
+  profileUsernameReserved:
+    "Aquest nom d'usuari està reservat. Trieu-ne un altre.",
   profileUsernameTaken: "Aquest nom d'usuari ja està agafat",
   profileEmail: "Correu electrònic",
   profileEmailReadOnly: "El correu electrònic no es pot canviar aquí",

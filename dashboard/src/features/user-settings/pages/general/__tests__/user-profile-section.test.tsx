@@ -69,6 +69,10 @@ vi.mock("@/common/hooks/use-translations", () => ({
         "auth.usernameLowercaseAlphanumeric":
           "Username can only contain lowercase letters, numbers, and underscores",
         "auth.usernameMaxLength": "Username must be at most 20 characters",
+        "auth.usernameUnderscores":
+          "Each underscore in a username must have a letter or number on both sides",
+        "auth.usernameReserved": "This username is reserved",
+        "auth.usernameTaken": "This username is taken",
         "common.edit": "Edit",
         "common.cancel": "Cancel",
         "common.save": "Save",
@@ -531,9 +535,15 @@ describe("UserProfileSection", () => {
   // Settings holds a rename to sign-up's rule before submitting, and shows a
   // server rule refusal on the field rather than as a generic toast (w0/047).
   describe("Username rule", () => {
-    const openUsernameDialog = async () => {
+    const openUsernameDialog = async (username = "johndoe") => {
       const user = userEvent.setup();
-      render(<UserProfileSection userData={mockUserData} />);
+      render(
+        <UserProfileSection
+          userData={{
+            userProfile: { ...mockUserData.userProfile!, username },
+          }}
+        />,
+      );
       await user.click(screen.getAllByRole("button", { name: "Edit" })[1]);
       const input = await screen.findByPlaceholderText("Enter new username");
       return { user, input };
@@ -549,6 +559,11 @@ describe("UserProfileSection", () => {
       expect(
         screen.getByText("Username must be at most 20 characters"),
       ).toBeInTheDocument();
+      expect(
+        screen.getByText(
+          "Each underscore in a username must have a letter or number on both sides",
+        ),
+      ).toBeInTheDocument();
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
@@ -559,6 +574,14 @@ describe("UserProfileSection", () => {
       ],
       ["a".repeat(21), "Username must be at most 20 characters"],
       ["   ", "Username is required"],
+      [
+        "john_",
+        "Each underscore in a username must have a letter or number on both sides",
+      ],
+      [
+        "a__b",
+        "Each underscore in a username must have a letter or number on both sides",
+      ],
     ])("refuses %j on the field without submitting", async (name, message) => {
       const { user, input } = await openUsernameDialog();
       await user.clear(input);
@@ -582,31 +605,62 @@ describe("UserProfileSection", () => {
       expect(screen.queryByRole("alert")).not.toBeInTheDocument();
     });
 
-    it("shows the server's rule refusal on the field", async () => {
-      const { user, input } = await openUsernameDialog();
-      await user.clear(input);
-      await user.type(input, "new_name");
-      await user.click(screen.getByRole("button", { name: "Save" }));
-      act(() => {
-        mockUsernameOptions?.onError?.(
-          new CombinedGraphQLErrors({
-            errors: [
-              {
-                message:
-                  "Usernames use 1–20 lowercase letters, numbers, or underscores.",
-                extensions: { code: "BAD_USER_INPUT", field: "username" },
-              },
-            ],
-          }),
-        );
-      });
+    it.each([
+      [
+        "its rule",
+        { code: "BAD_USER_INPUT", field: "username" },
+        "Each underscore in a username must have a letter or number on both sides",
+      ],
+      [
+        "a reserved name",
+        { code: "CONFLICT", reasonCode: "USERNAME_RESERVED" },
+        "This username is reserved",
+      ],
+      [
+        "a taken name",
+        { code: "CONFLICT", reasonCode: "USERNAME_TAKEN" },
+        "This username is taken",
+      ],
+    ])(
+      "shows the server's refusal for %s on the field until it is edited",
+      async (_why, extensions, message) => {
+        const { user, input } = await openUsernameDialog();
+        await user.clear(input);
+        await user.type(input, "new_name");
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        act(() => {
+          mockUsernameOptions?.onError?.(
+            new CombinedGraphQLErrors({
+              errors: [{ message: "refused", extensions }],
+            }),
+          );
+        });
 
-      expect(screen.getByRole("alert")).toHaveTextContent(
-        "Username can only contain lowercase letters, numbers, and underscores",
-      );
-      expect(toast.error).not.toHaveBeenCalled();
-      expect(input).toBeInTheDocument();
-    });
+        expect(screen.getByRole("alert")).toHaveTextContent(message);
+        expect(input).toHaveAttribute("aria-invalid", "true");
+        expect(toast.error).not.toHaveBeenCalled();
+        await user.type(input, "2");
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+      },
+    );
+
+    it.each(["john_", "John.Doe"])(
+      "saves %s unchanged for the account that has it, and no other like it",
+      async (name) => {
+        const { user, input } = await openUsernameDialog(name);
+        await user.type(input, "_");
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        expect(screen.getByRole("alert")).toBeInTheDocument();
+        expect(mockUpdateUsername).not.toHaveBeenCalled();
+
+        await user.type(input, "{Backspace}");
+        expect(screen.queryByRole("alert")).not.toBeInTheDocument();
+        await user.click(screen.getByRole("button", { name: "Save" }));
+        expect(mockUpdateUsername).toHaveBeenCalledWith({
+          variables: { username: name },
+        });
+      },
+    );
   });
 
   describe("Email Field", () => {

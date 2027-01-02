@@ -535,6 +535,12 @@ const nlAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message:
+      "In de gebruikersnaam moet voor en na elke underscore een letter of cijfer staan",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.verifyEmail": {
     message: "E-mail verifiëren",
     description: "Button text to verify email with OTP",

@@ -1004,7 +1004,9 @@ export const fa: Translations = {
   profileUsernameRequired: "یک نام کاربری وارد کنید",
   profileNameTooLong: "حداکثر ۱۰۰ نویسه.",
   profileUsernameRule:
-    "از ۱ تا ۲۰ نویسه استفاده کنید: حروف کوچک a–z، ارقام 0–9 یا زیرخط.",
+    "از ۱ تا ۲۰ نویسه استفاده کنید: حروف کوچک a–z و ارقام 0–9، و زیرخط فقط به‌صورت تکی و میان آن‌ها.",
+  profileUsernameReserved:
+    "این نام کاربری رزرو شده است. نام دیگری انتخاب کنید.",
   profileUsernameTaken: "این نام کاربری قبلاً گرفته شده است",
   profileEmail: "ایمیل",
   profileEmailReadOnly: "ایمیل را اینجا نمی‌توان تغییر داد",

@@ -537,6 +537,12 @@ const ptAuth: Record<string, TranslationEntry> = {
     description:
       "Error when the username someone chose belongs to someone else",
   },
+  "auth.usernameUnderscores": {
+    message:
+      "No nome de usuário, antes e depois de cada sublinhado deve haver uma letra ou um número",
+    description:
+      "Validation error when an underscore starts or ends a username, or follows another one",
+  },
   "auth.verifyEmail": {
     message: "Verificar e-mail",
     description: "Button text to verify email with OTP",

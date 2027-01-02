@@ -5,6 +5,7 @@ import {
   favaApiErrorToDomainError,
   type FavaApiClient,
 } from "@/foundation/fava";
+import { generateLedgerPassword } from "@/features/auth/utils/ledger-password";
 import { UsernameUnavailableError } from "@/features/auth/utils/username-rule";
 import {
   InternalServerError,
@@ -173,6 +174,36 @@ const unconfirmed = () =>
 const NAME_TAKEN = /^user already exists\b/i;
 const NAME_RESERVED = /^name (?:is reserved|pattern is not allowed)\b/i;
 const ADDRESS_TAKEN = /^e-mail already in use\b/i;
+
+/**
+ * Whether the host keeps `username` for itself, for a sign-up to know before
+ * it mails a code. The host has no such question, so it is asked for a second
+ * account at its own admin's address: it judges a name before it looks for the
+ * address, and gives an address only one account, so none is made.
+ *
+ * False also when it gives no answer, and for a name that is taken there: that
+ * account can be the one an earlier sign-up for the address left, which
+ * `createGitHostAccount` takes up. Creating the account tells in both cases.
+ */
+export async function isReservedByGitHost(
+  gitea: GitHostClients,
+  username: string,
+): Promise<boolean> {
+  const { user, admin } = gitea.getAdminApiClient();
+  const params = askParams();
+  try {
+    const { email } = (await user.userGetCurrent(params)).data;
+    if (!email) return false;
+    const password = generateLedgerPassword();
+    await admin.adminCreateUser({ username, email, password }, params);
+    return false;
+  } catch (error) {
+    const said = (error as { error?: { message?: unknown } } | null)?.error;
+    return (
+      typeof said?.message === "string" && NAME_RESERVED.test(said.message)
+    );
+  }
+}
 
 /** What a failure says to a client; of a refused `username`, in our words. */
 function forClient(error: unknown, operation: string, username?: string) {

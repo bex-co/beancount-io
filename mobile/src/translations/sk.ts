@@ -1046,7 +1046,8 @@ export const sk: Translations = {
   profileUsernameRequired: "Zadajte používateľské meno",
   profileNameTooLong: "Najviac 100 znakov.",
   profileUsernameRule:
-    "Použite 1 až 20 znakov: malé písmená a–z, číslice 0–9 alebo podčiarkovníky.",
+    "Použite 1 až 20 znakov: malé písmená a–z a číslice 0–9, medzi nimi môžu byť jednotlivé podčiarkovníky.",
+  profileUsernameReserved: "Toto používateľské meno je vyhradené. Zvoľte iné.",
   profileUsernameTaken: "Toto používateľské meno je už obsadené",
   profileEmail: "E-mail",
   profileEmailReadOnly: "E-mail tu nemožno zmeniť",
