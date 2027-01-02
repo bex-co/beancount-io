@@ -152,3 +152,15 @@ it("refuses an edit that leaves the gain of a sale to no posting", async () => {
   });
   expect(commitMock).not.toHaveBeenCalled();
 });
+
+// w31-routine/801: the lot stays where it is, and a short opens at the other.
+it("refuses an edit that sells a lot from an account that does not hold it", async () => {
+  const elsewhere = SALE.replace("Assets:Broker", "Assets:Other");
+  await expect(edit(SALE, elsewhere)).rejects.toMatchObject({
+    constructor: NewLedgerErrorsError,
+    message: expect.stringContaining(
+      "`Assets:Broker -5 ACME {100 USD, 2026-08-03} @ 120 USD`",
+    ),
+  });
+  expect(commitMock).not.toHaveBeenCalled();
+});

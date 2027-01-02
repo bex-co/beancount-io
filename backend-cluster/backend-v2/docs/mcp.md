@@ -3897,6 +3897,22 @@ takes or may have in its amount, a price that is the cost or rounded from it,
 units that go on at their cost, and an option assigned with its premium in the
 cost of the shares.
 
+A lot is given up by the account that holds it. Where an account holds none of
+the commodity at cost, Beancount opens a short at whatever cost and date the
+posting names. So the sale above, sent from another broker, would leave the lot
+whole in `Assets:Broker` and book the gain, and `capital-gains` would not list
+it, while bean-check calls that valid. The entry writes refuse it too, with the
+code `UNHELD_LOT` (w31-routine/801), where the posting reads as one that gives up
+a lot: the cost is dated before the entry, the price is not the cost and an
+income account takes the difference, or the units only move, as in a transfer
+the wrong way round. The message names the accounts that hold the commodity,
+with the lot, and spells out the postings to send. For a mistyped commodity it
+says that no account holds it, and gives the one the account has at that cost.
+To open a short, send its price as its cost, with no date and no income account.
+Left alone are such a short, more of a short and its cover, a lot that an entry
+of the same call or day brings in, an entry that posts to equity, an account
+that is no asset, and an account booked `NONE`.
+
 Beancount books one day's entries in the order of their lines, so a purchase
 goes above its sale. Below it, the sale is a short that the purchase covers:
 bean-check calls both valid, and `capital-gains` has no sale. Brokers list the

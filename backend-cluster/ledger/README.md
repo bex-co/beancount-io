@@ -1459,6 +1459,18 @@ on it, it is written here with no remark. Accounts are told apart by the words o
 their names (`trade-accounts.ts`) and by what earlier trades settled with them.
 `scripts/untaken-gains.ts` sends the postings back to the engine.
 
+And it finds a lot given up by an account that does not hold it
+(`unheld-lots.ts`, w31-routine/801), with the code `UNHELD_LOT`. Stock opens a
+short where an account holds none of the commodity, whatever lot the cost names.
+What tells such a posting from a short opened on purpose follows `bea`'s
+`unheld_lots.py` in a shorter form: a lot dated before the entry, a gain booked
+beside it, or units that only move. A posting at another price than its cost is
+refused here also where no posting takes the gain, if another account holds a lot
+at that very cost; `bea` writes that one. A later "No matching lot" in the
+account names the entry that left it short. `unheld-lot-corrections.ts` finds the
+account that has the lot and words the message, and `scripts/unheld-lots.ts`
+sends its postings back to the engine.
+
 ## Writing: the order of a day's trades
 
 Stock books one day's entries in the order of their lines, so a sale above its

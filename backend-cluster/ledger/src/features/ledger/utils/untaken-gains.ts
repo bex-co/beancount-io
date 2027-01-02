@@ -2,11 +2,14 @@ import BigNumber from "bignumber.js";
 import type { ReportAccounts } from "@/foundation/rustledger";
 import { writtenScale } from "@/foundation/rustledger/decimal-context";
 import {
+  leftBy,
   legsOf,
   listed,
   rootOf,
   sumOf,
   textOf,
+  worthOf,
+  type Amount,
   type Leg,
   type Transaction,
 } from "./lot-legs";
@@ -70,11 +73,6 @@ interface UntakenGain {
   message: (isFirst: boolean) => string;
 }
 
-interface Amount {
-  number: BigNumber;
-  currency: string;
-}
-
 /** A posting at a price that closes a lot, without what goes on at its cost. */
 interface Sale extends Costed {
   /** The units sold, and those that only move. */
@@ -132,23 +130,6 @@ const isSale = ({ leg, lot, closes }: Costed): boolean =>
   closes &&
   Boolean(leg.posting.price?.number) &&
   leg.posting.price!.currency === lot.currency;
-
-/** What a posting is worth at its price, and with none what its units are. */
-function worthOf({ posting, units, currency }: Leg): Amount {
-  const { price } = posting;
-  return price?.number && price.currency
-    ? { number: units.times(price.number), currency: price.currency }
-    : { number: units, currency };
-}
-
-/** What postings that weigh `weights` leave for one more, in each currency. */
-const leftBy = (weights: readonly Amount[]): Amount[] =>
-  [...Map.groupBy(weights, ({ currency }) => currency)].map(
-    ([currency, alike]) => ({
-      number: sumOf(alike.map(({ number }) => number)).negated(),
-      currency,
-    }),
-  );
 
 /**
  * The posting to `account` with the amounts `due`, to the cent, or finer where
@@ -290,13 +271,24 @@ function salesOf({ date }: Transaction, costed: readonly Costed[]) {
   };
 }
 
+/**
+ * Whether the price per unit of a posting is the cost of its `lot`, or one is
+ * rounded to the other.
+ */
+export function isCostItsPrice(
+  leg: Leg,
+  lot: Pick<Costed["lot"], "perUnit" | "scale">,
+): boolean {
+  const price = leg.posting.price!.number!;
+  const places = Math.max(Math.min(writtenScale(price), lot.scale), 2);
+  return lot.perUnit.minus(price).abs().lt(new BigNumber(1).shiftedBy(-places));
+}
+
 /** Whether the price of a sale is its cost, or one is rounded to the other. */
 function isAtCost({ leg, lot, isTotal, total, cost }: Sale): boolean {
   if (isTotal === undefined) return false;
   if (isTotal) return cost.minus(total).abs().lte(centOf(lot.currency));
-  const price = leg.posting.price!.number!;
-  const places = Math.max(Math.min(writtenScale(price), lot.scale), 2);
-  return lot.perUnit.minus(price).abs().lt(new BigNumber(1).shiftedBy(-places));
+  return isCostItsPrice(leg, lot);
 }
 
 /** How far the digits of its price and its units can put a sale off. */

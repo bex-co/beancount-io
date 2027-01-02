@@ -15,6 +15,11 @@ export interface Leg {
   price: string | undefined;
 }
 
+export interface Amount {
+  number: BigNumber;
+  currency: string;
+}
+
 export const sumOf = (numbers: readonly BigNumber[]): BigNumber =>
   numbers.reduce((sum, number) => sum.plus(number), new BigNumber(0));
 
@@ -35,6 +40,23 @@ export const legsOf = (entry: Transaction): Leg[] =>
           : undefined,
     };
   });
+
+/** What a posting is worth at its price, and with none what its units are. */
+export function worthOf({ posting, units, currency }: Leg): Amount {
+  const { price } = posting;
+  return price?.number && price.currency
+    ? { number: units.times(price.number), currency: price.currency }
+    : { number: units, currency };
+}
+
+/** What postings that weigh `weights` leave for one more, in each currency. */
+export const leftBy = (weights: readonly Amount[]): Amount[] =>
+  [...Map.groupBy(weights, ({ currency }) => currency)].map(
+    ([currency, alike]) => ({
+      number: sumOf(alike.map(({ number }) => number)).negated(),
+      currency,
+    }),
+  );
 
 /** A posting as Beancount text, in one line. */
 export const textOf = (

@@ -6,6 +6,7 @@ import {
   rootOf,
   sumOf,
   textOf,
+  worthOf as weightOf,
   type Leg,
   type Transaction,
 } from "./lot-legs";
@@ -253,14 +254,6 @@ function readMove(
   if (clear?.fits || clear?.even) return clear;
   if (undated.length < arrivals.length) return undefined;
   return nearest(ways.filter(({ over }) => !over.isPositive()));
-}
-
-/** What a posting with no cost weighs, and in which currency. */
-function weightOf({ posting, units, currency }: Leg) {
-  const { price } = posting;
-  return price?.number && price.currency
-    ? { number: units.times(price.number), currency: price.currency }
-    : { number: units, currency };
 }
 
 /** Whether `lots`, which a posting gives up, are an expense at their cost. */
