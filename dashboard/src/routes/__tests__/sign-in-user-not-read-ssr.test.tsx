@@ -23,6 +23,7 @@ import { routeTree } from "@/routeTree.gen";
 import { createLedgerServer, type LedgerServer } from "@/test/ledger-server";
 
 const cookies = vi.hoisted(() => new Map<string, string>());
+const headers = vi.hoisted(() => new Map<string, string>());
 
 vi.unmock("@/common/hooks/use-translations");
 vi.unmock("react-i18next");
@@ -37,6 +38,7 @@ vi.mock("@tanstack/react-start", async (importOriginal) => ({
 vi.mock("@tanstack/react-start/server", async (importOriginal) => ({
   ...(await importOriginal<object>()),
   getCookie: (name: string) => cookies.get(name),
+  getRequestHeader: (name: string) => headers.get(name),
 }));
 vi.mock("@/common/root-route/shell-component", async () => {
   const { HeadContent } = await import("@tanstack/react-router");
@@ -59,8 +61,13 @@ vi.mock("@/i18n/detect-language", () => ({ detectLanguage: () => "en" }));
 
 async function serve(
   path: string,
-  { cookie = true, ...state }: Partial<LedgerServer> & { cookie?: boolean },
+  {
+    cookie = true,
+    framed = false,
+    ...state
+  }: Partial<LedgerServer> & { cookie?: boolean; framed?: boolean },
 ) {
+  headers.set("sec-fetch-dest", framed ? "iframe" : "document");
   cookies.clear();
   if (cookie) cookies.set(AUTH_SESSION_COOKIE, "session-token");
   const { server, link } = createLedgerServer();
@@ -170,5 +177,11 @@ describe("the home page", () => {
     expect({ status, to }).toEqual({ status: 307, to: "/auth/login" });
     // A check that follows the redirect.
     expect(await serve(to!, check)).toMatchObject({ status: 200, to: null });
+  });
+
+  it("has no user in a frame, whatever cookie the request carries", async () => {
+    expect(
+      await serve("/", { framed: true, session: null, down: true }),
+    ).toMatchObject({ status: 307, to: "/auth/login" });
   });
 });

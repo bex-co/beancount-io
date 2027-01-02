@@ -31,6 +31,7 @@ import { useLedgerPermission } from "@/common/hooks/use-ledger-permission";
 import { useAuthStatus } from "@/common/hooks/use-auth-status";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
 import { track } from "@/common/analytics";
+import { sessionCredentials } from "@/common/lib/http/framed";
 import { config } from "@/config/config";
 import { AgentChatInput } from "./agent-chat-input";
 import { AgentMessageList, type AgentUIMessage } from "./agent-message-list";
@@ -138,7 +139,7 @@ export function AgentPageImpl() {
     () =>
       new DefaultChatTransport({
         api: `${config.apiUrl}agent`,
-        credentials: "include",
+        credentials: sessionCredentials(),
         headers: () => ({ "Accept-Language": i18nRef.current.language }),
         // The browser's zone, read per request, so the agent knows today's date
         // where the user is (w21/856).

@@ -1,6 +1,7 @@
 import handler, { createServerEntry } from "@tanstack/react-start/server-entry";
 import { applyCacheHeaders } from "@/common/lib/http/cache-headers";
 import { applyContentSecurityPolicy } from "@/common/lib/http/content-security-policy";
+import { applyFramingPolicy } from "@/common/lib/http/frame-headers";
 import { withRequestNonce } from "@/common/lib/http/request-nonce.server";
 import { withHeaders } from "@/common/lib/http/response-headers";
 // Before any render: every page's English, including what the browser loads
@@ -21,7 +22,10 @@ export default createServerEntry({
     return withRequestNonce(async (nonce) => {
       const response = await handler.fetch(request, ...rest);
       return withHeaders(
-        applyContentSecurityPolicy(applyCacheHeaders(request, response), nonce),
+        applyContentSecurityPolicy(
+          applyFramingPolicy(request, applyCacheHeaders(request, response)),
+          nonce,
+        ),
         { "X-Content-Type-Options": "nosniff" },
       );
     });

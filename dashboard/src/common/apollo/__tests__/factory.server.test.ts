@@ -66,6 +66,29 @@ describe("createApolloSsrClient", () => {
     expect(headers.get("authorization")).toBe("Bearer session-token");
   });
 
+  it.each(["iframe", "frame", "embed", "object"])(
+    "sends no session for a page that is shown in another page's %s",
+    async (destination) => {
+      requestHeaders.set("sec-fetch-dest", destination);
+      requestHeaders.set("x-forwarded-for", "203.0.113.7");
+      cookies.set(AUTH_SESSION_COOKIE, "session-token");
+
+      const headers = await headersSentToBackend();
+
+      expect(headers.get("authorization")).toBeNull();
+      expect(headers.get("x-forwarded-for")).toBe("203.0.113.7");
+    },
+  );
+
+  it("forwards the session for a page that is opened on its own", async () => {
+    requestHeaders.set("sec-fetch-dest", "document");
+    cookies.set(AUTH_SESSION_COOKIE, "session-token");
+
+    const headers = await headersSentToBackend();
+
+    expect(headers.get("authorization")).toBe("Bearer session-token");
+  });
+
   it("sends no address when the request carries none", async () => {
     const headers = await headersSentToBackend();
 

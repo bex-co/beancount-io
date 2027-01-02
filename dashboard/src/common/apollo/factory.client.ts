@@ -17,6 +17,7 @@ import {
   noteSessionElsewhere,
   onUserElsewhere,
 } from "@/common/apollo/signed-in-user";
+import { sessionCredentials } from "@/common/lib/http/framed";
 
 let clientInstance: ReturnType<typeof createApolloCsrClientImpl> | null = null;
 
@@ -37,7 +38,7 @@ function createApolloCsrClientImpl() {
       new HttpLink({
         uri: config.apiUrl,
         fetch,
-        credentials: "include",
+        credentials: sessionCredentials(),
       }),
     ]),
     cache: new InMemoryCache(),

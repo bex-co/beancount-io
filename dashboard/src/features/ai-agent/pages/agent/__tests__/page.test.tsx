@@ -1,12 +1,13 @@
 import { fireEvent, render, screen } from "@testing-library/react";
 import { describe, expect, it, vi, beforeEach, afterEach } from "vitest";
-import type { UIMessage } from "ai";
+import type { ChatTransport, UIMessage } from "ai";
 import { AgentPageImpl } from "../page";
 
 const sendMessage = vi.fn();
 const uploadFile = vi.fn();
 const useSearchMock = vi.fn();
 const chatMessages = vi.fn<() => UIMessage[]>();
+let chatTransport: ChatTransport<UIMessage>;
 
 vi.mock("@tanstack/react-router", () => ({
   // The page guards unsaved input with a router blocker (w3-routine/675).
@@ -18,15 +19,18 @@ vi.mock("@tanstack/react-router", () => ({
 }));
 
 vi.mock("@ai-sdk/react", () => ({
-  useChat: () => ({
-    messages: chatMessages(),
-    sendMessage,
-    status: "ready",
-    stop: vi.fn(),
-    error: null,
-    regenerate: vi.fn(),
-    addToolApprovalResponse: vi.fn(),
-  }),
+  useChat: ({ transport }: { transport: ChatTransport<UIMessage> }) => {
+    chatTransport = transport;
+    return {
+      messages: chatMessages(),
+      sendMessage,
+      status: "ready",
+      stop: vi.fn(),
+      error: null,
+      regenerate: vi.fn(),
+      addToolApprovalResponse: vi.fn(),
+    };
+  },
 }));
 
 vi.mock("@/common/hooks/use-translations", () => ({
@@ -223,5 +227,35 @@ it.each([
 
     expect(scrollTo).toHaveBeenCalledExactlyOnceWith({ top: 700, behavior });
     expect(sendMessage).not.toHaveBeenCalled();
+  },
+);
+
+it.each([
+  { framed: false, credentials: "include" },
+  { framed: true, credentials: "omit" },
+])(
+  "asks the agent with credentials=$credentials on a page with framed=$framed",
+  async ({ framed, credentials }) => {
+    const fetchMock = vi.fn<typeof fetch>().mockResolvedValue(new Response(""));
+    vi.stubGlobal("fetch", fetchMock);
+    const frame = document.createElement("iframe");
+    document.body.append(frame);
+    // This page is the frame when another window is the top one.
+    vi.stubGlobal("top", framed ? frame.contentWindow : window);
+    try {
+      expect(window.self !== window.top).toBe(framed);
+      render(<AgentPageImpl />);
+      await chatTransport.sendMessages({
+        trigger: "submit-message",
+        chatId: "chat-1",
+        messageId: undefined,
+        messages: [],
+        abortSignal: undefined,
+      });
+      expect(fetchMock).toHaveBeenCalledOnce();
+      expect(fetchMock.mock.calls[0][1]).toMatchObject({ credentials });
+    } finally {
+      frame.remove();
+    }
   },
 );

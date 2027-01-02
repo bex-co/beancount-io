@@ -1,6 +1,5 @@
 import { createIsomorphicFn } from "@tanstack/react-start";
-import { getCookie } from "@tanstack/react-start/server";
-import { AUTH_SESSION_COOKIE } from "./session-cookie";
+import { getRequestSession } from "./request-session.server";
 
 /**
  * Whether the page is being rendered for a request that carries no session, so
@@ -9,4 +8,4 @@ import { AUTH_SESSION_COOKIE } from "./session-cookie";
  */
 export const isRequestWithoutSession = createIsomorphicFn()
   .client(() => false)
-  .server(() => !getCookie(AUTH_SESSION_COOKIE));
+  .server(() => !getRequestSession());
