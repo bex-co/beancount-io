@@ -115,6 +115,23 @@ uses [MIT No Attribution (MIT-0)](./skills/LICENSE), and included upstream work
 retains its own license; see [ACKNOWLEDGEMENTS.md](./ACKNOWLEDGEMENTS.md). By
 contributing, you agree to the applicable license for the component you change.
 
+## Contributor License Agreement
+
+Before we can merge your first pull request, you sign the
+[Contributor License Agreement](https://github.com/bex-co/bex/blob/main/CLA.md) once;
+the same signature covers [bex](https://github.com/bex-co/bex) and
+[Bex Security](https://github.com/bex-co/bex-security). The CLA Assistant bot
+comments on the pull request with a link; sign in with GitHub there, and the
+`license/cla` check turns green. You keep the copyright to your work. You license
+it to Stargately, Inc., the company behind Beancount.io, which may also distribute
+it under terms other than the licenses above.
+
+- **Every commit author signs.** If the bot cannot match a commit to a GitHub
+  account, [add the commit's email to your account](https://docs.github.com/en/account-and-profile/setting-up-and-managing-your-personal-account-on-github/managing-email-preferences/adding-an-email-address-to-your-github-account),
+  then ask the bot to check again.
+- **Contributing for an employer?** If your employer owns what you write and wants
+  an agreement of its own, write to dev@stargately.com.
+
 ## Pull requests
 
 - Use [Conventional Commits](https://www.conventionalcommits.org/) for commit
