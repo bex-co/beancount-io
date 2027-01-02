@@ -10211,7 +10211,7 @@
               }
             ],
             "title": "Checklots",
-            "description": "Count a posting that names no lot, or no cost for a purchase, while its account holds the commodity at cost as a new error (`UNNAMED_LOT`), which bean-check does not report. Left out by a caller whose rows cannot state a cost, such as a bank import."
+            "description": "Count a posting that names no lot, or no cost for a purchase, while its account holds the commodity at cost as a new error (`UNNAMED_LOT`), and one that takes in a lot its entry moves and states no date (`UNDATED_LOT`), neither of which bean-check reports. Left out by a caller whose rows cannot state a cost, such as a bank import."
           }
         },
         "type": "object",
@@ -15533,7 +15533,7 @@
               }
             ],
             "title": "Written",
-            "description": "Where the entries that the files add start. A posting of theirs that names no lot, or no cost for a purchase, while its account holds the commodity at cost is an error too (`UNNAMED_LOT`), which bean-check does not report. Left out, as for a file write, no entry is judged."
+            "description": "Where the entries that the files add start. A posting of theirs that names no lot, or no cost for a purchase, while its account holds the commodity at cost is an error too (`UNNAMED_LOT`), and so is one that takes in a lot its entry moves and states no date (`UNDATED_LOT`), neither of which bean-check reports. Left out, as for a file write, no entry is judged."
           }
         },
         "type": "object",

@@ -117,7 +117,7 @@ import {
   type ProjectedLedgerErrors,
 } from "@/features/ledger/utils/new-ledger-errors";
 import { orphanedBudgets } from "@/features/ledger/utils/orphaned-budgets";
-import { withUnnamedLots } from "@/features/ledger/utils/unnamed-lots";
+import { withLotErrors } from "@/features/ledger/utils/unnamed-lots";
 import type { CacheHelper } from "@/shared/cache";
 import { logger } from "@/shared/logger";
 import {
@@ -1168,8 +1168,8 @@ export class LedgerJournalService {
    * relies on read as clean (w31-routine/170, {@link orphanedBudgets}).
    *
    * So is a posting an edit leaves with no lot named, where its account holds
-   * any, unless the entry had it already (w31-routine/797,
-   * {@link withUnnamedLots}).
+   * any, or with no date for a lot that the entry moves, unless the entry had
+   * it already (w31-routine/797, w31-routine/799, {@link withLotErrors}).
    */
   private async projectWriteErrors(
     loaded: LoadedLedgerWithManagedPrices,
@@ -1207,7 +1207,7 @@ export class LedgerJournalService {
     const checked = await projectNewLedgerErrors(
       replaced.length === 0
         ? after
-        : await withUnnamedLots(
+        : await withLotErrors(
             after,
             { files: projected, entryPoint, repoPaths },
             linesOf(({ lines }) => lines),

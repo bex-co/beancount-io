@@ -1,7 +1,7 @@
 import type { DirectiveJson, PostingJson } from "@rustledger/wasm";
 import {
-  locateDirective,
   markUnbookedDirective,
+  restoreDirectiveSourceLocations,
 } from "@/foundation/rustledger/plugins/provenance";
 
 const HEADER = /^(\d{4}-\d{2}-\d{2}) \* "(.*)"$/;
@@ -11,17 +11,21 @@ const POSTING =
 
 /**
  * `text` as the engine's parse hands it over, for tests that cannot boot the
- * engine: each posting on one line with its amount, each cost that is booked
- * with its lot's date. An entry narrated `refused` is one that booking refused.
+ * engine: each posting on one line with its amount, each cost that takes a lot
+ * with that lot's date. One with no date opens a lot, and is dated as booking
+ * does. An entry narrated `refused` is one that booking refused.
  */
 export function bookedLedger(text: string): { directives: DirectiveJson[] } {
   const directives: DirectiveJson[] = [];
+  const places: { filename: string; lineno: number; postingLines: number[] }[] =
+    [];
   let postings: PostingJson[] = [];
   text.split("\n").forEach((line, index) => {
     const posting = POSTING.exec(line);
     if (posting) {
       const [, account, number, currency] = posting;
-      const [cost, costIn, date, price, priceIn] = posting.slice(4);
+      const [cost, costIn, stated, price, priceIn] = posting.slice(4);
+      const date = stated ?? directives.at(-1)?.date;
       postings.push({
         account: account!,
         units: { number: number!, currency: currency! },
@@ -34,6 +38,7 @@ export function bookedLedger(text: string): { directives: DirectiveJson[] } {
         }),
         ...(price && { price: { number: price, currency: priceIn! } }),
       } as PostingJson);
+      places.at(-1)?.postingLines.push(index + 1);
       return;
     }
     const open = OPEN.exec(line);
@@ -62,8 +67,9 @@ export function bookedLedger(text: string): { directives: DirectiveJson[] } {
       } as unknown as DirectiveJson;
       if (narration === "refused") markUnbookedDirective(directive);
     } else return;
-    locateDirective(directive, "main.bean", index + 1);
     directives.push(directive);
+    places.push({ filename: "main.bean", lineno: index + 1, postingLines: [] });
   });
+  restoreDirectiveSourceLocations(directives, places);
   return { directives };
 }

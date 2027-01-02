@@ -74,7 +74,7 @@ import {
   inTradingOrder,
   type AddedEntry,
 } from "@/features/ledger/utils/trading-order";
-import { withUnnamedLots } from "@/features/ledger/utils/unnamed-lots";
+import { withLotErrors } from "@/features/ledger/utils/unnamed-lots";
 import { decodeProjectedText } from "@/features/gitea/utils/gitea-file-content";
 import {
   toAttributesPublic,
@@ -429,9 +429,10 @@ export class LedgerDataService {
 
   /**
    * The errors of the ledger `overlays` would leave. Given where the entries
-   * a write adds land (`written`), a posting of theirs that names no lot is
-   * one too ({@link withUnnamedLots}); a file write, which gives none, is not
-   * judged by it.
+   * a write adds land (`written`), a posting of theirs that names no lot, or
+   * that takes in a lot they move and states no date, is one too
+   * ({@link withLotErrors}); a file write, which gives none, is not judged by
+   * it.
    */
   async checkProjectedErrors(
     params: AtCommitParams & {
@@ -464,7 +465,7 @@ export class LedgerDataService {
       withManagedPriceCauses(snapshot.errors, managedPrices),
     );
     return params.written
-      ? withUnnamedLots(
+      ? withLotErrors(
           errors,
           { files: projected, entryPoint, repoPaths },
           params.written,

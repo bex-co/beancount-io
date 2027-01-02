@@ -3871,6 +3871,20 @@ posting that an edit keeps as it was. File writes, bank and receipt imports and
 the older GraphQL `addEntries` are not checked. Where "No matching lot" refuses
 an entry because of such a position, the message names the entry that made it.
 
+Shares that move keep the day they were bought, so the new lot states it. In a
+2:1 split of 10 shares bought at 100 USD on 2024-03-01, the posting of `-10` at
+`{ "number": "100", "currency": "USD" }` goes beside one of `20` at
+`{ "number": "50", "currency": "USD", "date": "2024-03-01" }`; a transfer and a
+return of capital are written the same way. Beancount dates a lot with no date
+on the day of its entry, and `capital-gains` counts the time held from there.
+The entry writes above refuse that too, with the code `UNDATED_LOT`
+(w31-routine/799): a new posting that takes units in at a cost with no date,
+where the entry gives up lots of the commodity with no price. The message spells
+out the postings to send, one for each lot moved, and a cost that states the
+day of the entry opens a new lot on purpose. Left alone are units sold and
+bought back (a price, or an income account that takes the gain), a purchase
+beside the move, a swap into another commodity, and accounts booked `NONE`.
+
 Beancount books one day's entries in the order of their lines, so a purchase
 goes above its sale. Below it, the sale is a short that the purchase covers:
 bean-check calls both valid, and `capital-gains` has no sale. Brokers list the

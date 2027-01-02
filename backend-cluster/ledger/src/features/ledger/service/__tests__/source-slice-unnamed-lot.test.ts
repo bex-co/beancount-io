@@ -44,6 +44,11 @@ const NO_LOT = [
   "  Assets:Broker -1 ACME @ 120 USD",
   "  Assets:Cash 120 USD",
 ].join("\n");
+const MOVE = [
+  '2026-08-22 * "transfer"',
+  "  Assets:Broker -3 ACME {100 USD, 2026-08-03}",
+  "  Assets:Other 3 ACME {100 USD, 2026-08-03}",
+].join("\n");
 const MAIN = `2026-08-03 * "buy"
   Assets:Broker 10 ACME {100 USD, 2026-08-03}
   Assets:Cash -1000 USD
@@ -51,6 +56,8 @@ const MAIN = `2026-08-03 * "buy"
 ${SALE}
 
 ${NO_LOT}
+
+${MOVE}
 `;
 
 beforeEach(() => {
@@ -103,7 +110,7 @@ describe("an edit that takes the lot off a sale", () => {
     await expect(edit(SALE, withoutLot)).rejects.toMatchObject({
       constructor: NewLedgerErrorsError,
       message: expect.stringMatching(
-        new RegExp(`this edit would .*${UNNAMED}.*\\(main\\.bean:5\\)$`),
+        new RegExp(`this edit would .*${UNNAMED}.*\\(main\\.bean:6\\)$`),
       ),
     });
     expect(commitMock).not.toHaveBeenCalled();
@@ -122,4 +129,16 @@ describe("an edit that takes the lot off a sale", () => {
     await edit(NO_LOT, NO_LOT.replace('"old"', '"sold at last"'));
     expect(commitMock).toHaveBeenCalledTimes(1);
   });
+});
+
+// w31-routine/799: a transfer keeps the day its units were bought.
+it("refuses an edit that takes the date off a lot the entry moves", async () => {
+  const undated = MOVE.replace(/(Other .*), 2026-08-03/, "$1");
+  await expect(edit(MOVE, undated)).rejects.toMatchObject({
+    constructor: NewLedgerErrorsError,
+    message: expect.stringContaining(
+      "`Assets:Other 3 ACME {100 USD, 2026-08-03}`",
+    ),
+  });
+  expect(commitMock).not.toHaveBeenCalled();
 });

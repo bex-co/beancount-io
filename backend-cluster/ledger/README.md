@@ -1438,6 +1438,17 @@ entry had the posting already. Without those, as for a file write or a bank
 import, nothing is judged. `yarn verify:rustledger` (`scripts/unnamed-lots.ts`)
 sends the postings each message spells out back to the engine.
 
+The same walk finds a lot that an entry moves without its date
+(`undated-moves.ts`, w31-routine/799), with the code `UNDATED_LOT`. Stock dates
+an augmentation whose cost names no date on the day of its entry, so a transfer,
+a split or a return of capital restarts the holding period. The booked parse has
+that day filled in, so the cost is read from its line. Which posting takes in
+which lot, and which one was bought beside the move, follows `bea`'s
+`lot_moves.py` in a shorter form: a posting that costs what a lot did is that
+lot, then as many units as left are, then the nearest by cost. Where an income
+or expense account takes the difference, the units were sold and bought back.
+`scripts/undated-moves.ts` sends the postings back to the engine.
+
 ## Writing: the order of a day's trades
 
 Stock books one day's entries in the order of their lines, so a sale above its

@@ -134,6 +134,7 @@ import { verifyMetaKeyOrder } from "./meta-key-order";
 import { verifyOrphanedBudget } from "./orphaned-budget";
 import { verifyTradingOrder } from "./trading-order";
 import { verifyUnnamedLots } from "./unnamed-lots";
+import { verifyUndatedMoves } from "./undated-moves";
 import { verifyStockDates } from "./stock-dates";
 import { verifyNoneLotDates } from "./none-lot-dates";
 import { verifyNoneImplicitPrices } from "./none-implicit-prices";
@@ -9688,6 +9689,7 @@ const CHECKS: Check[] = [
   verifyOrphanedBudget,
   verifyTradingOrder,
   verifyUnnamedLots,
+  verifyUndatedMoves,
   verifyStockDates,
   verifyNoneLotDates,
   verifyNoneImplicitPrices,

@@ -1,5 +1,5 @@
 import { parseLedgerFiles } from "@/foundation/rustledger";
-import { withUnnamedLots } from "../unnamed-lots";
+import { withLotErrors } from "../unnamed-lots";
 import { bookedLedger } from "./booked-ledger";
 
 // w31-routine/797: a posting with no cost beside the lots its account holds
@@ -33,7 +33,7 @@ const ledgerOf = (text: string) => ({
 /** The errors of `written` added to `held`, whose lines alone are judged. */
 async function errorsOf(written: string, held = HELD, errors: string[] = []) {
   const text = `${held}\n${written}`;
-  const found = await withUnnamedLots(
+  const found = await withLotErrors(
     errors.map((message) => ({ message })),
     ledgerOf(text),
     [
@@ -57,14 +57,14 @@ describe("a posting that names no lot its account holds", () => {
   it("says what Beancount makes of a sale, and the posting to send", async () => {
     const text = `${HELD}\n${sale("Assets:Broker -5 ACME @ 120 USD", "Assets:Cash 600 USD")}`;
     expect(
-      await withUnnamedLots([], ledgerOf(text), [
+      await withLotErrors([], ledgerOf(text), [
         { file: "main.bean", startLine: 4, lineCount: 1 },
       ]),
     ).toEqual([
       {
         code: "UNNAMED_LOT",
         severity: "error",
-        source: { filename: "main.bean", lineno: 5 },
+        source: { filename: "main.bean", lineno: 6 },
         message:
           "Assets:Broker -5 ACME @ 120 USD names no lot, and Assets:Broker holds ACME at cost. Beancount would book a short of 5 ACME beside its lots, which stay whole, and no gain. Give the posting the `cost` of the lot it takes and a price in USD, and book the gain to an income account, such as Income:Gains, as the one posting with no amount: `Assets:Broker -5 ACME {100 USD, 2026-08-03} @ 120 USD`",
       },
@@ -266,7 +266,7 @@ describe("a posting that names no lot its account holds", () => {
     const before = `${HELD}\n${sale("Assets:Broker -5 ACME @ 120 USD", "Assets:Cash 600 USD")}`;
     const lines = [{ file: "main.bean", startLine: 4, lineCount: 3 }];
     const edited = (from: string, to: string) =>
-      withUnnamedLots([], ledgerOf(before.replace(from, to)), lines, {
+      withLotErrors([], ledgerOf(before.replace(from, to)), lines, {
         ledger: ledgerOf(before),
         lines,
       });
