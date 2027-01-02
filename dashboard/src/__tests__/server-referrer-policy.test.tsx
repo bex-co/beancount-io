@@ -59,15 +59,19 @@ describe("the referrer policy of a served page", () => {
     "/auth/callback?oneTimeToken=once&next=%2Fpricing",
     "/Auth/Callback?oneTimeToken=once",
     "/auth/reset-password?token=once",
+    `/auth/login?recovery=rcv_${"a".repeat(64)}`,
   ])("%s never sends its address on", async (path) => {
     const { response } = await serve(path);
     expect(response.status).toBe(200);
     expect(response.headers.get("Referrer-Policy")).toBe("no-referrer");
   });
 
-  it("stays the browser's default elsewhere", async () => {
-    const { response } = await serve("/auth/forgot-password");
-    expect(response.status).toBe(200);
-    expect(response.headers.get("Referrer-Policy")).toBeNull();
-  });
+  it.each(["/auth/forgot-password", "/auth/login"])(
+    "%s keeps the browser's default",
+    async (path) => {
+      const { response } = await serve(path);
+      expect(response.status).toBe(200);
+      expect(response.headers.get("Referrer-Policy")).toBeNull();
+    },
+  );
 });
