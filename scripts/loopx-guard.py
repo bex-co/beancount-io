@@ -1522,7 +1522,7 @@ def private_exposure(workstream: str) -> str | None:
     if tracked:
         return f"git tracks {tracked.splitlines()[0]}"
     path = pathlib.PurePosixPath(workstream)
-    link = next((p for p in (*reversed(path.parents[:-1]), path) if (project_dir() / p).is_symlink()), None)
+    link = next((p for p in (*reversed(tuple(path.parents)[:-1]), path) if (project_dir() / p).is_symlink()), None)
     if git("check-ignore", "-q", "--", str(link or path / "README.md")).returncode != 0:
         return ".internal is not gitignored"
     if link is None:
