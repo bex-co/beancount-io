@@ -103,7 +103,8 @@ def sync_detailed(
     """Suggest a ledger account per bank account
 
      Which ledger account each of this bank's accounts most likely corresponds to, as an AI guess. Counts
-    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
+    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Send
+    `x-api-key` or `Authorization: Bearer`: the browser's sign-in cookie is refused with 403.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -142,7 +143,8 @@ def sync(
     """Suggest a ledger account per bank account
 
      Which ledger account each of this bank's accounts most likely corresponds to, as an AI guess. Counts
-    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
+    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Send
+    `x-api-key` or `Authorization: Bearer`: the browser's sign-in cookie is refused with 403.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -176,7 +178,8 @@ async def asyncio_detailed(
     """Suggest a ledger account per bank account
 
      Which ledger account each of this bank's accounts most likely corresponds to, as an AI guess. Counts
-    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
+    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Send
+    `x-api-key` or `Authorization: Bearer`: the browser's sign-in cookie is refused with 403.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -213,7 +216,8 @@ async def asyncio(
     """Suggest a ledger account per bank account
 
      Which ledger account each of this bank's accounts most likely corresponds to, as an AI guess. Counts
-    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
+    against the plan's AI allowance: a spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Send
+    `x-api-key` or `Authorization: Bearer`: the browser's sign-in cookie is refused with 403.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

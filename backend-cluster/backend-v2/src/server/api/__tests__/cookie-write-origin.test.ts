@@ -1,8 +1,9 @@
 /**
- * Which pages may write to REST with the sign-in cookie. Driven over HTTP
- * through the real composition root (`assembleApi`), so the cookie is resolved
- * and every route is mounted as in production; only Redis, the language model
- * and the layers below the routes are stand-ins.
+ * Which pages may write to REST with the sign-in cookie, and which reads do not
+ * take it at all. Driven over HTTP through the real composition root
+ * (`assembleApi`), so the cookie is resolved and every route is mounted as in
+ * production; only Redis, the language model and the layers below the routes
+ * are stand-ins.
  */
 import "reflect-metadata";
 
@@ -340,6 +341,65 @@ it("GraphQL refuses a form signed in by the cookie, from any page", async () => 
     expect(answer.status).toBe(400);
   }
   expect(reached).toEqual([]);
+});
+
+describe.each([
+  [
+    "/api-gateway/v1/ledgers/alice/main/bank-transactions/suggested-categories",
+    "services.plaidItem.suggestCategories",
+  ],
+  [
+    "/api-gateway/v1/ledgers/alice/main/banks/pitm_1/suggested-mapping",
+    "services.plaidItem.suggestAccountMapping",
+  ],
+])("the AI suggestions at %s", (path, serviceCall) => {
+  // Browsers send no `Origin` with any of these.
+  const browserReads: [string, Record<string, string>][] = [
+    [
+      "a navigation from another site",
+      { "sec-fetch-site": "cross-site", "sec-fetch-mode": "navigate" },
+    ],
+    ["a page on a sibling host", { "sec-fetch-site": "same-site" }],
+    [
+      "an image on the same origin",
+      { "sec-fetch-site": "same-origin", "sec-fetch-dest": "image" },
+    ],
+    ["a client that says nothing about itself", {}],
+  ];
+
+  it.each(browserReads)(
+    "refuse the cookie alone from %s, before the service",
+    async (_name, page) => {
+      const headers = { ...cookie, ...page };
+
+      expect(await send("GET", path, headers)).toEqual(REFUSED);
+      // The router answers HEAD from the GET route; it has no body to read.
+      expect((await send("HEAD", path, headers)).status).toBe(403);
+      expect(reached).toEqual([]);
+    },
+  );
+
+  it("refuse the cookie before they check the request", async () => {
+    expect(await send("GET", `${path}?unknown=1`, cookie)).toEqual(REFUSED);
+  });
+
+  it("ask a cookie whose session ended for a credential", async () => {
+    liveSessions.clear();
+
+    expect((await send("GET", path, cookie)).status).toBe(401);
+    expect(reached).toEqual([]);
+  });
+
+  it.each([
+    ["a bearer token", { authorization: `Bearer ${SESSION}` }],
+    ["an x-api-key", { "x-api-key": SESSION }],
+  ])("answer %s, also beside the cookie", async (_name, credential) => {
+    expect((await send("GET", path, credential)).status).toBe(200);
+    expect((await send("GET", path, { ...cookie, ...credential })).status).toBe(
+      200,
+    );
+    expect(reached).toEqual([serviceCall, serviceCall]);
+  });
 });
 
 describe("an OAuth approval signed in by the cookie", () => {

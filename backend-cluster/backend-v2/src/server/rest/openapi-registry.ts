@@ -269,7 +269,8 @@ shape: \`{ "ok": false, "error": { "code", "message" } }\`.
 For scripts and integrations, create a personal access token at
 https://beancount.io/settings/api-keys and send it in the \`x-api-key\` header. The
 plaintext is shown only once. OAuth 2.1 access tokens may instead be sent as bearer
-tokens, and signed-in browsers use their session cookie. Each protected operation maps
+tokens, and signed-in browsers use their session cookie, except on the few operations
+whose description says it is refused. Each protected operation maps
 to a business permission. A token's \`ledger.read\`, \`ledger.write\`, or \`ledger.admin\`
 scope is a credential ceiling; the token's ledger pin and the caller's current ledger
 relationship must also authorize the action. A scope alone never grants access.

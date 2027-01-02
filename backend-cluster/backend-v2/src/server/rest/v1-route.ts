@@ -71,6 +71,12 @@ interface V1Input<P, Q, B> {
 
 export interface V1Route<P = unknown, Q = unknown, B = unknown> {
   readonly authentication?: "required";
+  /**
+   * Take only a credential the caller sends itself, never the sign-in cookie;
+   * the published description says so. For a GET that spends the caller's AI
+   * allowance, since `requireOwnPage` covers writes only.
+   */
+  readonly refusesCookie?: true;
   readonly method: V1Method;
   /** Declared path including the `/api-gateway/v1` prefix, in `{param}` form. */
   readonly path: V1Path;
@@ -257,6 +263,20 @@ export function requireOwnPage(config: AppConfig): Router.Middleware {
   };
 }
 
+/** Added to the published description of a route with `refusesCookie`. */
+const NO_COOKIE_NOTE =
+  "Send `x-api-key` or `Authorization: Bearer`: the browser's sign-in cookie is refused with 403.";
+
+/** Refuse a caller signed in by the cookie, whichever page sent the request. */
+const refuseCookie: Router.Middleware = async (ctx, next) => {
+  if (identityFromState(ctx) && isCookieCredential(ctx)) {
+    throw new ForbiddenError(
+      "This endpoint does not accept the sign-in cookie. Send `x-api-key: <personal-access-token>` or `Authorization: Bearer <token>`.",
+    );
+  }
+  await next();
+};
+
 /** The schemas a route's request is validated against. */
 export function v1RequestSchemas(
   route: Pick<
@@ -280,6 +300,7 @@ function registerV1Route<P, Q, B>(
   const middlewares: Router.Middleware[] = [
     // The router answers HEAD from a GET route, so GET stands for both.
     ...(route.method === "get" ? [] : [requireOwnPage(deps.config)]),
+    ...(route.refusesCookie ? [refuseCookie] : []),
     // A declared body is JSON. Sent as a form or text it was parsed anyway
     // and refused as a missing field, never naming the content type (w1/222).
     ...(route.body ? [requireJsonBody] : []),
@@ -337,7 +358,9 @@ function registerV1Route<P, Q, B>(
     ...(route.operationId ? { operationId: route.operationId } : {}),
     ...(route.deprecated ? { deprecated: true } : {}),
     summary: route.summary,
-    description: route.description,
+    description: route.refusesCookie
+      ? `${route.description} ${NO_COOKIE_NOTE}`
+      : route.description,
     tags: [V1_TAG],
     security:
       route.authentication === "optional"

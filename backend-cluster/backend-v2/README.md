@@ -203,7 +203,11 @@ includes `beancount.io` pages), or, under `NODE_ENV=production`, a local one
 other than `DASHBOARD_URL`.
 A page opened at the address it calls also may, even when that is not
 `DASHBOARD_URL`. A v1 REST write or an Ask request that carries the cookie from
-any other page gets `403`. Other trusted origins still read responses but
+any other page gets `403`. The two AI suggestion reads,
+`GET …/bank-transactions/suggested-categories` and
+`GET …/banks/{itemId}/suggested-mapping`, refuse the cookie with `403` from
+every page, since each call spends the caller's AI allowance: send `x-api-key`
+or `Authorization: Bearer`. Other trusted origins still read responses but
 authenticate with a token; see [Failure codes](docs/mcp.md#failure-codes).
 
 4. Apply the database migrations before starting the server:

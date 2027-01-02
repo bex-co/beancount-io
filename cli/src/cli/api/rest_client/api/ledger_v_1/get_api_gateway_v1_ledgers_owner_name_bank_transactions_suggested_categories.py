@@ -123,7 +123,8 @@ def sync_detailed(
      An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts
     — what an importer should propose before asking. Each suggestion names its row's `transactionId`.
     The model reads at most 500 rows per call, and each call counts against the plan's AI allowance: a
-    spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
+    spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Send `x-api-key` or `Authorization:
+    Bearer`: the browser's sign-in cookie is refused with 403.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -164,7 +165,8 @@ def sync(
      An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts
     — what an importer should propose before asking. Each suggestion names its row's `transactionId`.
     The model reads at most 500 rows per call, and each call counts against the plan's AI allowance: a
-    spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
+    spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Send `x-api-key` or `Authorization:
+    Bearer`: the browser's sign-in cookie is refused with 403.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -200,7 +202,8 @@ async def asyncio_detailed(
      An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts
     — what an importer should propose before asking. Each suggestion names its row's `transactionId`.
     The model reads at most 500 rows per call, and each call counts against the plan's AI allowance: a
-    spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
+    spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Send `x-api-key` or `Authorization:
+    Bearer`: the browser's sign-in cookie is refused with 403.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -239,7 +242,8 @@ async def asyncio(
      An AI guess at a ledger account for each staged transaction, chosen from the ledger's open accounts
     — what an importer should propose before asking. Each suggestion names its row's `transactionId`.
     The model reads at most 500 rows per call, and each call counts against the plan's AI allowance: a
-    spent allowance is refused with `RESOURCE_LIMIT_REACHED`.
+    spent allowance is refused with `RESOURCE_LIMIT_REACHED`. Send `x-api-key` or `Authorization:
+    Bearer`: the browser's sign-in cookie is refused with 403.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

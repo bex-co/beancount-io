@@ -1152,6 +1152,16 @@ automatic mapping skips it, leaving the accounts for the user to map.
 `bank-suggested-categories-parity.test.ts` compares the suggestions and both
 refusals (checked and reserved) across the three surfaces.
 
+Credential exception (owner decision 2027-01-01): because each call spends the
+caller's AI allowance, the two REST reads,
+`GET …/bank-transactions/suggested-categories` and
+`GET …/banks/{itemId}/suggested-mapping`, take only `x-api-key` or
+`Authorization: Bearer`. A call signed in by the browser's cookie alone is
+refused with 403 `FORBIDDEN` before its parameters are checked. The routes
+declare it with `refusesCookie` (`src/server/rest/v1-route.ts`), and every other
+v1 GET still takes the cookie. GraphQL is unchanged, so the dashboard is not
+affected, and MCP never took the cookie. `cookie-write-origin.test.ts` pins it.
+
 ## A bank that needs its user to sign in again (w2/m3/012)
 
 REST `POST …/banks/{itemId}/sync`, GraphQL `syncPlaidTransactions` and MCP

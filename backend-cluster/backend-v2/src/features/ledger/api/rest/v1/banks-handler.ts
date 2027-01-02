@@ -256,6 +256,7 @@ export const BANK_ROUTES = [
   }),
   v1Route({
     method: "get",
+    refusesCookie: true,
     path: `${V1}/bank-transactions/suggested-categories`,
     summary: "Suggest a ledger account per unsynced transaction",
     description:
@@ -274,6 +275,7 @@ export const BANK_ROUTES = [
   }),
   v1Route({
     method: "get",
+    refusesCookie: true,
     path: `${V1}/banks/{itemId}/suggested-mapping`,
     summary: "Suggest a ledger account per bank account",
     description:
