@@ -3,9 +3,13 @@
 
 from __future__ import annotations
 
+import contextlib
 import importlib.util
+import io
+import json
 import os
 import subprocess
+import sys
 import tempfile
 import unittest
 from pathlib import Path
@@ -321,6 +325,67 @@ class PlanTest(unittest.TestCase):
             self.assertIsNone(changed.plan("cli", "0" * 40)[0])
         with mock.patch.dict(os.environ, {"TEST_SELECTION": "full"}):
             self.assertEqual(changed.plan("cli", "HEAD"), (None, "TEST_SELECTION=full"))
+
+
+class NodeNoteTest(unittest.TestCase):
+    def outcome(self, package: str, version: str, code: int) -> tuple[int, str]:
+        """What a full run of PACKAGE returns and prints last, on Node VERSION, when its tests exit CODE."""
+        real = subprocess.run
+
+        def run(command, **options):
+            if command[0] == "node":
+                return subprocess.CompletedProcess(command, 0, f"{version}\n", "")
+            if command[0] == "yarn":
+                return subprocess.CompletedProcess(command, code)
+            return real(command, **options)
+
+        printed = io.StringIO()
+        with (
+            mock.patch.object(subprocess, "run", run),
+            mock.patch.dict(os.environ, {"CI": "1"}),
+            mock.patch.object(sys, "argv", ["test-changed.py", package, "--full"]),
+            contextlib.redirect_stdout(printed),
+        ):
+            returned = changed.main()
+        return returned, printed.getvalue().splitlines()[-1]
+
+    def test_a_failure_on_a_node_outside_engines_ends_with_the_reason(self) -> None:
+        for package, version, wanted in (
+            ("backend-v2", "v22.17.1", "^22.23.4"),
+            ("ledger", "v22.17.1", "^22.23.4"),
+            ("mobile", "v20.19.3", ">=20.19.4"),
+        ):
+            with self.subTest(package):
+                code, last = self.outcome(package, version, 1)
+                self.assertEqual(code, 1)
+                self.assertIn(f"runs Node {version}", last)
+                self.assertIn(wanted, last)
+
+    def test_a_pass_a_supported_node_and_a_package_without_engines_say_nothing(self) -> None:
+        for package, version, code in (
+            ("backend-v2", "v22.17.1", 0),
+            ("backend-v2", "v22.24.0", 1),
+            ("mobile", "v22.17.1", 1),
+            ("dashboard", "v22.17.1", 1),
+        ):
+            with self.subTest((package, version, code)):
+                returned, last = self.outcome(package, version, code)
+                self.assertEqual(returned, code)
+                self.assertNotIn("runs Node", last)
+
+    def test_the_edges_of_a_range(self) -> None:
+        wanted = "^22.23.4 || ^24.22.1 || >=26.12.1"
+        for version in ("v22.23.4", "v22.24.0", "v24.22.1", "v26.12.1", "v27.0.0"):
+            self.assertTrue(changed.satisfies(version, wanted), version)
+        for version in ("v20.19.4", "v22.17.1", "v22.23.3", "v23.9.0", "v24.22.0", "v25.9.0", "v26.12.0"):
+            self.assertFalse(changed.satisfies(version, wanted), version)
+
+    def test_every_package_writes_a_range_this_reads(self) -> None:
+        for home in changed.PACKAGES.values():
+            manifest = changed.ROOT / home / "package.json"
+            wanted = json.loads(manifest.read_text()).get("engines", {}).get("node") if manifest.exists() else None
+            if wanted:
+                self.assertFalse(changed.satisfies("v1.0.0", wanted), f"{home}: {wanted}")
 
 
 class MakefileTest(unittest.TestCase):

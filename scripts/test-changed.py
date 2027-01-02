@@ -347,6 +347,39 @@ def command(package: str, files: list[str] | None, workers: int) -> list[str]:
     return ["yarn", "test", limit, "--passWithNoTests", "--findRelatedTests", *inside]
 
 
+def satisfies(version: str, wanted: str) -> bool:
+    """Whether Node VERSION is in WANTED, an `engines` range made of `^a.b.c` and `>=a.b.c`."""
+    have = tuple(int(part) for part in re.findall(r"\d+", version)[:3])
+    for part in wanted.split("||"):
+        found = re.fullmatch(r"(\^|>=)(\d+)\.(\d+)\.(\d+)", part.strip())
+        if not found:
+            return True  # a form this does not read: claim nothing
+        least = tuple(int(number) for number in found.groups()[1:])
+        if have >= least and (found[1] == ">=" or have[0] == least[0]):
+            return True
+    return False
+
+
+def node_note(package: str) -> str | None:
+    """What to say when PACKAGE's tests failed on a Node that its `engines` leaves out.
+
+    Not a reason to stop beforehand: most tests pass on a slightly older Node. Those that
+    need a newer API fail with an error that does not name Node.
+    """
+    manifest = ROOT / PACKAGES[package] / "package.json"
+    wanted = json.loads(manifest.read_text()).get("engines", {}).get("node") if manifest.exists() else None
+    if not wanted:
+        return None
+    version = subprocess.run(["node", "--version"], capture_output=True, text=True, check=False).stdout.strip()
+    if satisfies(version, wanted):
+        return None
+    return (
+        f"test-changed: this machine runs Node {version}, but {package} needs {wanted} "
+        f"(`engines` in {PACKAGES[package]}/package.json). Failures above may come from that alone: "
+        "install a Node in that range and run again."
+    )
+
+
 @contextlib.contextmanager
 def machine_lock() -> Iterator[None]:
     if fcntl is None or os.environ.get("CI"):
@@ -462,6 +495,8 @@ def main() -> int:
         for package, files in jobs:
             done = subprocess.run(command(package, files, workers), cwd=ROOT / PACKAGES[package], env=env, check=False)
             if done.returncode != 0:
+                if note := node_note(package):
+                    print(note, flush=True)
                 return done.returncode
     return 0
 

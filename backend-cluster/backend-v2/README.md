@@ -134,7 +134,7 @@ This guide assumes a Unix-like environment. If you are on Windows, see [Run on W
 
 ### Prerequisites
 
-- Node.js 20+
+- Node.js, in the range `engines` in [`package.json`](package.json) names
 - PostgreSQL
 - Redis
 - Git
