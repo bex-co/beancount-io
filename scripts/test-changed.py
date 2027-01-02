@@ -481,7 +481,7 @@ def main() -> int:
         inside = " ".join(str((ROOT / file).relative_to(backend)) for file in documents)
         print(
             "test-changed: backend-v2 is not installed here, so its tests are left to CI. To run them:\n"
-            f"  cd {PACKAGES['backend-v2']} && yarn install --frozen-lockfile && yarn test {inside}",
+            f"  cd {PACKAGES['backend-v2']} && yarn install --frozen-lockfile && yarn test --runTestsByPath {inside}",
             flush=True,
         )
         jobs.pop(0)

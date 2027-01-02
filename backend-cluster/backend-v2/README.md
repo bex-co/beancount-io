@@ -81,7 +81,7 @@ tells the apps and the dashboard beforehand that the plan keeps billing. The
 verification tests use a test chain generated at run time. To check a real
 sandbox transaction too, point `APP_STORE_SANDBOX_TRANSACTION` at its JWS file
 (kept outside the repository) and run
-`yarn test src/features/store-billing/client`.
+`yarn test --testPathPatterns src/features/store-billing/client`.
 
 For Google Play, `confirmStorePurchase` takes the purchase token from Play
 Billing and reads the subscription with the Play Developer API's
@@ -104,7 +104,7 @@ Play purchases and notifications are refused as unavailable. The tests use
 purchases shaped as Google documents them; to check a real license tester's
 purchase too, point `GOOGLE_PLAY_TEST_PURCHASE` at a saved
 `subscriptionsv2.get` response (kept outside the repository) and run
-`yarn test src/features/store-billing/client`.
+`yarn test --testPathPatterns src/features/store-billing/client`.
 
 The retired `beancount-web-dev` tenant and `STRIPE_DEV_*` variables are ignored;
 no fake-paid script replaces them. Keep isolated Stripe testing outside live
