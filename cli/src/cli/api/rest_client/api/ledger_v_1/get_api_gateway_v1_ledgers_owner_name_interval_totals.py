@@ -144,9 +144,10 @@ def sync_detailed(
 
      Balances grouped by period — the series behind a spending-over-time view, without the view.
     `shape=summary` (the default) states one currency and drops zero accounts; `shape=fava` returns the
-    raw per-currency balances. Summary amounts are JSON numbers, exact to 15 significant digits; a
-    longer amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and
-    BQL give the exact decimal strings.
+    raw per-currency balances. An account that the ledger does not have totals 0, as one without
+    postings does; a summary's `warnings` then says so and names the closest accounts. Summary amounts
+    are JSON numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token,
+    reads as the nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -184,7 +185,8 @@ def sync_detailed(
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
         account_name (str | Unset): The account whose totals are returned: only the postings to it
-            and to the accounts under it count. Omitted or empty, all accounts are added together.
+            and to the accounts under it count. Write its full name in the ledger's letter case: any
+            other name totals 0. Omitted or empty, all accounts are added together.
         shape (GetApiGatewayV1LedgersOwnerNameIntervalTotalsShape | Unset): summary returns totals
             and non-zero accounts in one currency, as JSON numbers exact to 15 significant digits;
             fava returns the full chart payload, with exact decimal strings. Default:
@@ -235,9 +237,10 @@ def sync(
 
      Balances grouped by period — the series behind a spending-over-time view, without the view.
     `shape=summary` (the default) states one currency and drops zero accounts; `shape=fava` returns the
-    raw per-currency balances. Summary amounts are JSON numbers, exact to 15 significant digits; a
-    longer amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and
-    BQL give the exact decimal strings.
+    raw per-currency balances. An account that the ledger does not have totals 0, as one without
+    postings does; a summary's `warnings` then says so and names the closest accounts. Summary amounts
+    are JSON numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token,
+    reads as the nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -275,7 +278,8 @@ def sync(
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
         account_name (str | Unset): The account whose totals are returned: only the postings to it
-            and to the accounts under it count. Omitted or empty, all accounts are added together.
+            and to the accounts under it count. Write its full name in the ledger's letter case: any
+            other name totals 0. Omitted or empty, all accounts are added together.
         shape (GetApiGatewayV1LedgersOwnerNameIntervalTotalsShape | Unset): summary returns totals
             and non-zero accounts in one currency, as JSON numbers exact to 15 significant digits;
             fava returns the full chart payload, with exact decimal strings. Default:
@@ -321,9 +325,10 @@ async def asyncio_detailed(
 
      Balances grouped by period — the series behind a spending-over-time view, without the view.
     `shape=summary` (the default) states one currency and drops zero accounts; `shape=fava` returns the
-    raw per-currency balances. Summary amounts are JSON numbers, exact to 15 significant digits; a
-    longer amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and
-    BQL give the exact decimal strings.
+    raw per-currency balances. An account that the ledger does not have totals 0, as one without
+    postings does; a summary's `warnings` then says so and names the closest accounts. Summary amounts
+    are JSON numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token,
+    reads as the nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -361,7 +366,8 @@ async def asyncio_detailed(
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
         account_name (str | Unset): The account whose totals are returned: only the postings to it
-            and to the accounts under it count. Omitted or empty, all accounts are added together.
+            and to the accounts under it count. Write its full name in the ledger's letter case: any
+            other name totals 0. Omitted or empty, all accounts are added together.
         shape (GetApiGatewayV1LedgersOwnerNameIntervalTotalsShape | Unset): summary returns totals
             and non-zero accounts in one currency, as JSON numbers exact to 15 significant digits;
             fava returns the full chart payload, with exact decimal strings. Default:
@@ -410,9 +416,10 @@ async def asyncio(
 
      Balances grouped by period — the series behind a spending-over-time view, without the view.
     `shape=summary` (the default) states one currency and drops zero accounts; `shape=fava` returns the
-    raw per-currency balances. Summary amounts are JSON numbers, exact to 15 significant digits; a
-    longer amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and
-    BQL give the exact decimal strings.
+    raw per-currency balances. An account that the ledger does not have totals 0, as one without
+    postings does; a summary's `warnings` then says so and names the closest accounts. Summary amounts
+    are JSON numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token,
+    reads as the nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -450,7 +457,8 @@ async def asyncio(
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
         account_name (str | Unset): The account whose totals are returned: only the postings to it
-            and to the accounts under it count. Omitted or empty, all accounts are added together.
+            and to the accounts under it count. Write its full name in the ledger's letter case: any
+            other name totals 0. Omitted or empty, all accounts are added together.
         shape (GetApiGatewayV1LedgersOwnerNameIntervalTotalsShape | Unset): summary returns totals
             and non-zero accounts in one currency, as JSON numbers exact to 15 significant digits;
             fava returns the full chart payload, with exact decimal strings. Default:

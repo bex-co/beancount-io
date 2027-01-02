@@ -139,9 +139,10 @@ def sync_detailed(
     charts. Each point of `series` is valued at its own date's prices. What a point cannot value, such
     as shares before their first price, is left out of its `netWorth` and named in its
     `otherCurrencies`, so a rise from that point to the next can be a price or an exchange arriving
-    rather than a gain. Summary amounts are JSON numbers, exact to 15 significant digits; a longer
-    amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL
-    give the exact decimal strings.
+    rather than a gain. An account that the ledger does not have totals 0, as one without postings does;
+    a summary's `warnings` then says so and names the closest accounts. Summary amounts are JSON
+    numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token, reads as the
+    nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -218,9 +219,10 @@ def sync(
     charts. Each point of `series` is valued at its own date's prices. What a point cannot value, such
     as shares before their first price, is left out of its `netWorth` and named in its
     `otherCurrencies`, so a rise from that point to the next can be a price or an exchange arriving
-    rather than a gain. Summary amounts are JSON numbers, exact to 15 significant digits; a longer
-    amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL
-    give the exact decimal strings.
+    rather than a gain. An account that the ledger does not have totals 0, as one without postings does;
+    a summary's `warnings` then says so and names the closest accounts. Summary amounts are JSON
+    numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token, reads as the
+    nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -292,9 +294,10 @@ async def asyncio_detailed(
     charts. Each point of `series` is valued at its own date's prices. What a point cannot value, such
     as shares before their first price, is left out of its `netWorth` and named in its
     `otherCurrencies`, so a rise from that point to the next can be a price or an exchange arriving
-    rather than a gain. Summary amounts are JSON numbers, exact to 15 significant digits; a longer
-    amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL
-    give the exact decimal strings.
+    rather than a gain. An account that the ledger does not have totals 0, as one without postings does;
+    a summary's `warnings` then says so and names the closest accounts. Summary amounts are JSON
+    numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token, reads as the
+    nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -369,9 +372,10 @@ async def asyncio(
     charts. Each point of `series` is valued at its own date's prices. What a point cannot value, such
     as shares before their first price, is left out of its `netWorth` and named in its
     `otherCurrencies`, so a rise from that point to the next can be a price or an exchange arriving
-    rather than a gain. Summary amounts are JSON numbers, exact to 15 significant digits; a longer
-    amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL
-    give the exact decimal strings.
+    rather than a gain. An account that the ledger does not have totals 0, as one without postings does;
+    a summary's `warnings` then says so and names the closest accounts. Summary amounts are JSON
+    numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token, reads as the
+    nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

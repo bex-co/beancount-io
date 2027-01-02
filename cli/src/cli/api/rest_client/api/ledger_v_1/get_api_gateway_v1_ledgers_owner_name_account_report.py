@@ -129,7 +129,9 @@ def sync_detailed(
 ) -> Response[Any | V1Error]:
     """Get one account's report
 
-     Balances and changes for a single account over the selected period.
+     Balances and changes for a single account over the selected period. An account that the ledger does
+    not have answers with empty balances, as one without postings does; `warnings`, otherwise empty,
+    then says so and names the closest accounts.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -164,7 +166,8 @@ def sync_detailed(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        account_name (str): The account to report on Example: Expenses:Groceries.
+        account_name (str): The account to report on, by its full name in the ledger's letter case
+            Example: Expenses:Groceries.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -206,7 +209,9 @@ def sync(
 ) -> Any | V1Error | None:
     """Get one account's report
 
-     Balances and changes for a single account over the selected period.
+     Balances and changes for a single account over the selected period. An account that the ledger does
+    not have answers with empty balances, as one without postings does; `warnings`, otherwise empty,
+    then says so and names the closest accounts.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -241,7 +246,8 @@ def sync(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        account_name (str): The account to report on Example: Expenses:Groceries.
+        account_name (str): The account to report on, by its full name in the ledger's letter case
+            Example: Expenses:Groceries.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -278,7 +284,9 @@ async def asyncio_detailed(
 ) -> Response[Any | V1Error]:
     """Get one account's report
 
-     Balances and changes for a single account over the selected period.
+     Balances and changes for a single account over the selected period. An account that the ledger does
+    not have answers with empty balances, as one without postings does; `warnings`, otherwise empty,
+    then says so and names the closest accounts.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -313,7 +321,8 @@ async def asyncio_detailed(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        account_name (str): The account to report on Example: Expenses:Groceries.
+        account_name (str): The account to report on, by its full name in the ledger's letter case
+            Example: Expenses:Groceries.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.
@@ -353,7 +362,9 @@ async def asyncio(
 ) -> Any | V1Error | None:
     """Get one account's report
 
-     Balances and changes for a single account over the selected period.
+     Balances and changes for a single account over the selected period. An account that the ledger does
+    not have answers with empty balances, as one without postings does; `warnings`, otherwise empty,
+    then says so and names the closest accounts.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -388,7 +399,8 @@ async def asyncio(
             `at_cost` (booked cost); `at_value` (market price, else cost); or `units_by_cost`
             (unconverted units keyed by cost currency, e.g. `VTI {EUR}`, with `EUR {}` for units held
             without a cost). Default: the ledger's operating currency. Example: USD.
-        account_name (str): The account to report on Example: Expenses:Groceries.
+        account_name (str): The account to report on, by its full name in the ledger's letter case
+            Example: Expenses:Groceries.
 
     Raises:
         errors.UnexpectedStatus: If the server returns an undocumented status code and Client.raise_on_unexpected_status is True.

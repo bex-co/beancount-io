@@ -1114,6 +1114,22 @@ resolves the page in one batch over one file map. `journal-parity.test.ts`
 covers the forwarding, the absent flag and the conflict on all three
 surfaces.
 
+## Reports on an account the ledger does not have (w31-routine/812)
+
+A report asked for an account that is not in the ledger answers with zeros, as it
+does for an account without postings, and says so in `warnings`. Where there is no
+place for the line, the caller is told where to ask:
+
+| Report | REST and MCP | GraphQL |
+| --- | --- | --- |
+| Account report | `warnings`, empty when there is nothing to say | `getLedgerAccountReport.warnings`, the same list |
+| Statements, overview, interval totals, `shape=summary` | `warnings`, absent when there is nothing to say | Not served: GraphQL has the chart payloads alone |
+| The same with `shape=fava` | The chart payload, without the line | The same payload. `getLedgerIntervalTotals` is a bare list, and its description names `getLedgerAccountReport.warnings` |
+
+`unknownAccountWarnings` decides in the service, so the surfaces cannot differ. It
+reads the ledger's accounts only for an answer that holds no amount.
+`unknown-account-parity.test.ts` runs the real adapters.
+
 ## Directory listing fields (w21/200, w31-routine/395)
 
 REST `GET …/files`, MCP `listLedgerFiles` and GraphQL `getLedgerDirContent`

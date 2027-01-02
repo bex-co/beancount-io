@@ -1,6 +1,9 @@
 import { JOURNAL_READS } from "./journal-reads";
 import { z } from "@/shared/zod-openapi-setup";
-import { ACCOUNT_TOTALS_DESCRIPTION } from "@/features/ledger/utils/account-filter-description";
+import {
+  ACCOUNT_TOTALS_DESCRIPTION,
+  SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION,
+} from "@/features/ledger/utils/account-filter-description";
 import { RELATIVE_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { accountQuery, ledgerIdOf, ledgerPathSchema } from "./schemas";
 import { json } from "@/server/rest/v1-schemas";
@@ -11,6 +14,7 @@ import {
   SUMMARY_PRECISION_DESCRIPTION,
   summarizeBalanceSheet,
   summarizeIncomeStatement,
+  withWarnings,
 } from "@/features/ledger/utils/report-summaries";
 import {
   BALANCE_CONVERSION_DESCRIPTION,
@@ -105,18 +109,24 @@ export async function fetchStatement(
     if (shape === "fava") return services.ledgerFinance.getBalanceSheet(args);
     // The headline currency defers to the ledger's operating currency,
     // read under the same authorization (w1/216).
-    const { data, operatingCurrencies } =
+    const { data, operatingCurrencies, warnings } =
       await services.ledgerFinance.getBalanceSheetForSummary(args);
-    return summarizeBalanceSheet(data, rest.conversion, operatingCurrencies);
+    return withWarnings(
+      summarizeBalanceSheet(data, rest.conversion, operatingCurrencies),
+      warnings,
+    );
   }
   if (shape === "fava") return services.ledgerFinance.getIncomeStatement(args);
-  const { data, operatingCurrencies } =
+  const { data, operatingCurrencies, warnings } =
     await services.ledgerFinance.getIncomeStatementForSummary(args);
-  return summarizeIncomeStatement(
-    data,
-    rest.conversion,
-    rest.time,
-    operatingCurrencies,
+  return withWarnings(
+    summarizeIncomeStatement(
+      data,
+      rest.conversion,
+      rest.time,
+      operatingCurrencies,
+    ),
+    warnings,
   );
 }
 
@@ -179,7 +189,7 @@ export const REPORT_ROUTES = [
     summary: "Get a financial statement",
     description:
       "Renders the balance sheet or the income statement for the period, with optional currency conversion and interval bucketing. `shape=summary` (the default) returns totals and non-zero accounts. `shape=fava` returns the full chart payload. Posted accounts outside the entry file's roots are omitted from the totals and listed in `unrootedAccounts` for summaries or `unrooted_accounts` for the full payload. Balance-sheet equity and its series include current earnings under the configured account names without writing closing transactions. " +
-      SUMMARY_PRECISION_DESCRIPTION,
+      `${SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION} ${SUMMARY_PRECISION_DESCRIPTION}`,
     params: statementParamsSchema,
     query: statementReadQuery,
     responses: {

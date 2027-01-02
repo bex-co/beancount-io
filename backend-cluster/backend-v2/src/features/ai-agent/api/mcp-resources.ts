@@ -7,7 +7,10 @@ import { ASSET_VIEW_DESCRIPTION } from "@/features/s3/asset-view-description";
 import { resolveObjectKey } from "@/features/ledger/utils/object-key-alias";
 import { SUMMARY_PRECISION_DESCRIPTION } from "@/features/ledger/utils/report-summaries";
 import { REPORT_INTERVAL_DESCRIPTION } from "@/features/ledger/utils/report-conversion";
-import { ACCOUNT_TOTALS_DESCRIPTION } from "@/features/ledger/utils/account-filter-description";
+import {
+  ACCOUNT_TOTALS_DESCRIPTION,
+  SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION,
+} from "@/features/ledger/utils/account-filter-description";
 import { RELATIVE_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { WITH_CHILDREN_DESCRIPTION } from "@/features/ledger/utils/with-children-description";
 import {
@@ -878,7 +881,7 @@ const RESOURCE_DESCRIPTORS: readonly McpResourceDescriptor[] = [
         statement === "balance-sheet"
           ? "Balance sheet with report-only current earnings in equity and its interval series under the configured account names. Accepts account, filter, time, conversion, interval, and shape; returns the same structured data as REST."
           : "Financial statement with account, filter, time, conversion, interval, and shape parameters. Returns the same structured data as REST."
-      } ${SUMMARY_PRECISION_DESCRIPTION} ${ACCOUNT_HINT} ${INTERVAL_HINT}`,
+      } ${SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION} ${SUMMARY_PRECISION_DESCRIPTION} ${ACCOUNT_HINT} ${INTERVAL_HINT}`,
       mimeType: "application/json",
       uriTemplate: `${RESOURCE_SCHEME}://{owner}/{name}/statements/${statement}`,
       listSegment: `statements/${statement}`,

@@ -1970,6 +1970,27 @@ What is then counted depends on the read (w31-routine/673):
   under a filter the balance is not the balance on that date.
 - An event names no account, so `events` with any `account` is an empty list.
 
+An account that the ledger does not have answers 0, as one without postings does,
+and is not refused: a budget, or the expenses root of a new ledger, is asked for
+before any account is there. So that the 0 is not read as "nothing spent", the
+statements, `overview` and `interval-totals` (with `shape=summary`) and
+`account-report` carry `warnings`, with one line for `account` and one for
+`accountName` when it finds no account: ``No account matches
+Expenses:Food:Grocery, so these totals are 0. Closest: Expenses:Food:Groceries.``
+It offers up to three accounts: the same name in another letter case first, then
+the same last part under another parent, then a last part that is a slip away.
+Without one that is close, that sentence is left out. An account counts as known
+when the ledger opens it, posts to it, or has one under it, and the five roots
+always do. A name that only a budget or a note gives is not known. `accountName`
+is the full name in the ledger's letter case, while `account` also takes a part
+of a name (`groceries`) or a pattern, and finds the account there. A summary with
+nothing to warn of has no `warnings`; on `account-report` the list is then empty.
+`bea report` says `No accounts match` in the same place (w31-routine/812).
+With `shape=fava` the reports answer as the charts read them, without the line.
+GraphQL serves that shape alone, and its `getLedgerIntervalTotals` is a bare list
+with no place for one: there, `warnings` of `getLedgerAccountReport` tells an
+unknown account from an idle one.
+
 Capital gains take `time` and `fromDate`/`toDate` together and report the
 sales both allow. Bounds that share no day with `time`'s period, such as
 `time=2026-11` with `fromDate=2026-12-01`, are refused with `BAD_USER_INPUT`
@@ -2140,6 +2161,10 @@ the prices recorded by its last day (w1/193). `netWorth` is always
 statement's `period` gives `to`, the statement's last day, and `time`, the
 selection as requested. `from` is `null` because chart buckets carry only
 their end dates.
+
+A summary's `warnings`, when it has any, come first: one line each on what to
+know before quoting the figures, such as an account that the ledger does not
+have (above). A summary without the key has nothing to warn of.
 
 Summary amounts are JSON numbers, so a client can compare and add them without
 parsing: `assets`, `liabilities`, `equity`, `netWorth`, `income`, `expenses`,

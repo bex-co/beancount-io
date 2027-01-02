@@ -523,6 +523,7 @@ describe("LedgerDataQueryResolver", () => {
         account_balance_data: [
           { date: "2024-01-01", balance: { USD: "1000" } },
         ],
+        warnings: ["No account matches Assets:Bank"],
       });
 
       const result = await resolver.getLedgerAccountReport(
@@ -540,6 +541,7 @@ describe("LedgerDataQueryResolver", () => {
       );
       expect(result.linechartData).toHaveLength(1);
       expect(result.intervalTotalsData[0].date).toBe("2024-01");
+      expect(result.warnings).toEqual(["No account matches Assets:Bank"]);
     });
   });
 

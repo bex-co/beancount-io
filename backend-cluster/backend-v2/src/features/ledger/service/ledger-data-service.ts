@@ -29,6 +29,8 @@ import type {
 } from "@/foundation/fava";
 import { AUTHORIZATION_ACTIONS } from "@/server/api/authorization/authorization-contract";
 import { ERROR_PAGE_MAX } from "@/features/ledger/utils/error-page";
+import type { SummarySource } from "@/features/ledger/utils/report-summaries";
+import { unknownAccountWarnings } from "@/features/ledger/utils/unknown-account";
 
 type BaseParams = { ledgerId: string; identity: Identity | undefined };
 type FilterParams = { account?: string; filter?: string; time?: string };
@@ -151,19 +153,21 @@ export interface ILedgerDataService {
     params: BaseParams & FilterParams,
   ): Promise<PostingsPerAccountPublic[]>;
 
+  /**
+   * One account's balances and changes. `warnings` has a line when the ledger
+   * has no such account, whose report is otherwise that of an idle one
+   * (w31-routine/812).
+   */
   getAccountReport(
     params: BaseParams & AccountReportParams,
-  ): Promise<AccountReportPublic>;
+  ): Promise<AccountReportPublic & { warnings: string[] }>;
 
   getIntervalTotals(
     params: BaseParams & AccountReportParams,
   ): Promise<DateAndBalanceWithAccountBalancePublic[]>;
   getIntervalTotalsForSummary(
     params: BaseParams & AccountReportParams,
-  ): Promise<{
-    data: DateAndBalanceWithAccountBalancePublic[];
-    operatingCurrencies: string[];
-  }>;
+  ): Promise<SummarySource<DateAndBalanceWithAccountBalancePublic[]>>;
 }
 
 export class LedgerDataService
@@ -571,7 +575,7 @@ export class LedgerDataService
 
   async getAccountReport(
     params: BaseParams & AccountReportParams,
-  ): Promise<AccountReportPublic> {
+  ): Promise<AccountReportPublic & { warnings: string[] }> {
     const { ledgerId, identity, accountName, ...rest } = params;
     // Empty or whitespace-only accountName strings pass REST/MCP string schemas
     // and GraphQL's non-null String, so guard here for all three surfaces before
@@ -583,7 +587,7 @@ export class LedgerDataService
       ledgerId,
       identity,
     );
-    return unwrapFavaResponse(
+    const report = await unwrapFavaResponse(
       favaApiClient.reports.getLedgerAccountReport(
         ledgerOwner,
         ledgerName,
@@ -593,6 +597,14 @@ export class LedgerDataService
       ),
       "get ledger account report",
     );
+    const warnings = await unknownAccountWarnings(
+      favaApiClient,
+      ledgerOwner,
+      ledgerName,
+      { account: rest.account, accountName },
+      report.account_balance_data,
+    );
+    return { ...report, warnings };
   }
 
   async getIntervalTotals(
@@ -612,16 +624,10 @@ export class LedgerDataService
     );
   }
 
-  /**
-   * Interval totals and the operating currencies their summary's headline
-   * defers to, under one authorization (w1/216).
-   */
+  /** Interval totals and what their summary adds, under one authorization. */
   async getIntervalTotalsForSummary(
     params: BaseParams & AccountReportParams,
-  ): Promise<{
-    data: DateAndBalanceWithAccountBalancePublic[];
-    operatingCurrencies: string[];
-  }> {
+  ): Promise<SummarySource<DateAndBalanceWithAccountBalancePublic[]>> {
     const { ledgerId, identity, ...rest } = params;
     this.assertNotBlankIntervalAccountName(rest.accountName);
     const { favaApiClient, ledgerOwner, ledgerName } = await this.getClient(
@@ -635,7 +641,17 @@ export class LedgerDataService
         "get ledger options",
       ),
     ]);
-    return { data, operatingCurrencies: options?.operating_currency ?? [] };
+    return {
+      data,
+      operatingCurrencies: options?.operating_currency ?? [],
+      warnings: await unknownAccountWarnings(
+        favaApiClient,
+        ledgerOwner,
+        ledgerName,
+        { account: rest.account, accountName: rest.accountName },
+        data,
+      ),
+    };
   }
 
   private assertNotBlankIntervalAccountName(accountName: string): void {

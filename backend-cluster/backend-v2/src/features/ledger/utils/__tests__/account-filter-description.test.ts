@@ -19,6 +19,9 @@ import {
   LAST_ENTRIES_ACCOUNT_DESCRIPTION,
   LAST_ENTRIES_FILTER_DESCRIPTION,
   POSTINGS_COUNT_ACCOUNT_DESCRIPTION,
+  REPORT_ACCOUNT_NAME_DESCRIPTION,
+  REPORT_UNKNOWN_ACCOUNT_DESCRIPTION,
+  SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION,
 } from "../account-filter-description";
 
 /**
@@ -78,21 +81,33 @@ interface Parameter {
   in: string;
   description?: string;
 }
+interface Operation {
+  description?: string;
+  parameters?: Parameter[];
+}
 
-/** Every v1 ledger read's query parameters, by the path under the ledger. */
-function publishedReads(): Map<string, Parameter[]> {
+/** Every v1 ledger read, by the path under the ledger. */
+function publishedOperations(): Map<string, Operation> {
   const { paths } = JSON.parse(
     readFileSync(join(DOCS, "openapi/v1.json"), "utf8"),
-  ) as { paths: Record<string, { get?: { parameters?: Parameter[] } }> };
+  ) as { paths: Record<string, { get?: Operation }> };
   return new Map(
-    Object.entries(paths)
-      .filter(([path, { get }]) => path.startsWith(V1_LEDGER) && get)
-      .map(([path, { get }]) => [
-        path.slice(V1_LEDGER.length),
-        (get?.parameters ?? []).filter((parameter) => parameter.in === "query"),
-      ]),
+    Object.entries(paths).flatMap(([path, { get }]) =>
+      path.startsWith(V1_LEDGER) && get
+        ? [[path.slice(V1_LEDGER.length), get] as const]
+        : [],
+    ),
   );
 }
+
+/** Their query parameters. */
+const publishedReads = () =>
+  new Map(
+    [...publishedOperations()].map(([read, { parameters = [] }]) => [
+      read,
+      parameters.filter((parameter) => parameter.in === "query"),
+    ]),
+  );
 
 async function resourceTemplates() {
   const server = assembleMcpRegistry(
@@ -249,12 +264,44 @@ describe("each read says what its account argument counts (w31-routine/673)", ()
     }
   });
 
+  it("says on each surface what an account that the ledger does not have answers (w31-routine/812)", async () => {
+    const said: Record<string, string> = {
+      "statements/balance-sheet": SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION,
+      "statements/income-statement": SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION,
+      overview: SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION,
+      "interval-totals": SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION,
+      "account-report": REPORT_UNKNOWN_ACCOUNT_DESCRIPTION,
+    };
+    const published = publishedOperations();
+    const templates = await resourceTemplates();
+    for (const [read, text] of Object.entries(said)) {
+      expect(text).toContain("`warnings`");
+      const path = read.replace(/^statements\/.+/, "statements/{statement}");
+      expect(published.get(path)?.description).toContain(text);
+      expect(
+        templates.find(({ uriTemplate }) =>
+          uriTemplate.startsWith(`beancount://{owner}/{name}/${read}`),
+        )?.description,
+      ).toContain(text);
+    }
+    const queries = (await buildGraphqlSchema()).getQueryType()!.getFields();
+    expect(queries.getLedgerIntervalTotals?.description).toContain(
+      "`warnings` of getLedgerAccountReport tells them apart",
+    );
+    expect(
+      queries.getLedgerAccountReport?.args.find(
+        ({ name }) => name === "accountName",
+      )?.description,
+    ).toBe(REPORT_ACCOUNT_NAME_DESCRIPTION);
+  });
+
   it("is in docs/mcp.md, beside how the value is matched", () => {
     const doc = readFileSync(join(DOCS, "mcp.md"), "utf8").replace(/\s+/g, " ");
     for (const claim of [
       "keep the entries that touch the account, as Fava's Account filter does, and total every posting of those entries, the other accounts' too",
       "`accountName` picks the account whose totals `interval-totals` returns, with the accounts under it. Without it, all accounts are added together.",
       "`account`, `filter` and `time` change `balance` alone; `date` and `entry_hash` stay those of the account's last entry in the whole ledger",
+      "No account matches Expenses:Food:Grocery, so these totals are 0. Closest: Expenses:Food:Groceries.",
     ]) {
       expect(doc).toContain(claim);
     }

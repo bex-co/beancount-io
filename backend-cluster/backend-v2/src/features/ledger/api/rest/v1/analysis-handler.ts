@@ -3,6 +3,7 @@ import {
   SUMMARY_PRECISION_DESCRIPTION,
   summarizeIntervalTotals,
   summarizeOverview,
+  withWarnings,
 } from "@/features/ledger/utils/report-summaries";
 import { z } from "@/shared/zod-openapi-setup";
 import { resolveEntryHash } from "@/features/ledger/utils/entry-hash-alias";
@@ -17,6 +18,9 @@ import {
   LAST_ENTRIES_ACCOUNT_DESCRIPTION,
   LAST_ENTRIES_FILTER_DESCRIPTION,
   POSTINGS_COUNT_ACCOUNT_DESCRIPTION,
+  REPORT_ACCOUNT_NAME_DESCRIPTION,
+  REPORT_UNKNOWN_ACCOUNT_DESCRIPTION,
+  SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION,
 } from "@/features/ledger/utils/account-filter-description";
 import {
   accountQuery,
@@ -140,7 +144,7 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     summary: "Get the ledger overview",
     description:
       "Net worth now and over time. `shape=summary` (the default) returns the net-worth series in one currency; `shape=fava` returns the account hierarchies and income/expense series the dashboard charts. Each point of `series` is valued at its own date's prices. What a point cannot value, such as shares before their first price, is left out of its `netWorth` and named in its `otherCurrencies`, so a rise from that point to the next can be a price or an exchange arriving rather than a gain. " +
-      SUMMARY_PRECISION_DESCRIPTION,
+      `${SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION} ${SUMMARY_PRECISION_DESCRIPTION}`,
     mcpArguments: { account: ACCOUNT_TOTALS_DESCRIPTION },
     query: statementQuerySchema.extend(shapeQuery.shape),
     uriPath: "",
@@ -150,13 +154,16 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
         return s.ledgerFinance.getOverview({ ledgerId, identity, ...rest });
       }
       // The headline currency defers to the operating one (w1/216).
-      const { data, operatingCurrencies } =
+      const { data, operatingCurrencies, warnings } =
         await s.ledgerFinance.getOverviewForSummary({
           ledgerId,
           identity,
           ...rest,
         });
-      return summarizeOverview(data, rest.conversion, operatingCurrencies);
+      return withWarnings(
+        summarizeOverview(data, rest.conversion, operatingCurrencies),
+        warnings,
+      );
     },
   },
   {
@@ -286,7 +293,7 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
     summary: "Get totals per interval",
     description:
       "Balances grouped by period — the series behind a spending-over-time view, without the view. `shape=summary` (the default) states one currency and drops zero accounts; `shape=fava` returns the raw per-currency balances. " +
-      SUMMARY_PRECISION_DESCRIPTION,
+      `${SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION} ${SUMMARY_PRECISION_DESCRIPTION}`,
     mcpArguments: {
       account: ACCOUNT_TOTALS_DESCRIPTION,
       accountName: INTERVAL_ACCOUNT_NAME_DESCRIPTION,
@@ -311,25 +318,23 @@ export const ANALYSIS_READS: readonly AnalysisRead[] = [
       };
       if (shape === "fava") return s.ledgerData.getIntervalTotals(params);
       // The headline currency defers to the operating one (w1/216).
-      const { data, operatingCurrencies } =
+      const { data, operatingCurrencies, warnings } =
         await s.ledgerData.getIntervalTotalsForSummary(params);
-      return summarizeIntervalTotals(
-        data,
-        rest.conversion,
-        operatingCurrencies,
+      return withWarnings(
+        summarizeIntervalTotals(data, rest.conversion, operatingCurrencies),
+        warnings,
       );
     },
   },
   {
     segment: "account-report",
     summary: "Get one account's report",
-    description:
-      "Balances and changes for a single account over the selected period.",
+    description: `Balances and changes for a single account over the selected period. ${REPORT_UNKNOWN_ACCOUNT_DESCRIPTION}`,
     mcpArguments: { account: ACCOUNT_REPORT_FILTER_DESCRIPTION },
     query: conversionQuery.extend({
       account: accountQuery(ACCOUNT_REPORT_FILTER_DESCRIPTION),
       accountName: z.string().openapi({
-        description: "The account to report on",
+        description: REPORT_ACCOUNT_NAME_DESCRIPTION,
         example: "Expenses:Groceries",
       }),
     }),

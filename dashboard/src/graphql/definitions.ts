@@ -123,6 +123,8 @@ export type AccountReport = {
   accountBalanceData: Array<DateAndBalance>;
   intervalTotalsData: Array<DateAndBalance>;
   linechartData: Array<DateAndBalance>;
+  /** One line when the ledger has no account accountName, or none that account matches: it says so and names the closest. Otherwise empty. An account without postings has the same empty balances. */
+  warnings: Array<Scalars['String']['output']>;
 };
 
 export type AddCollaboratorResponse = {
@@ -2750,7 +2752,7 @@ export type Query = {
   getLedgerHoldings: HoldingsData;
   /** Get the income statement of a specific ledger */
   getLedgerIncomeStatement: IncomeStatementData;
-  /** Get interval totals for a specific account */
+  /** Get interval totals for a specific account. The list has no place for a warning: an account that the ledger does not have answers as one without postings does, and `warnings` of getLedgerAccountReport tells them apart. */
   getLedgerIntervalTotals: Array<IntervalTotalItem>;
   /** Get journal entries for a specific ledger */
   getLedgerJournal: JournalResponse;

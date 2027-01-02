@@ -1162,6 +1162,9 @@ describe("a flow dated before its currency's first price", () => {
     };
     Object.assign(f.reports, {
       getLedgerIntervalTotals: jest.fn().mockResolvedValue(envelope([quiet])),
+      getLedgerPostingsPerAccount: jest
+        .fn()
+        .mockResolvedValue(envelope([{ account: travel, count: 1 }])),
     });
     try {
       expect(await both(f, paths.intervals)).toEqual({

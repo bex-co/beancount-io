@@ -1,4 +1,5 @@
 import { Script } from "node:vm";
+import type { BeancountOptionsPublic } from "@/foundation/fava";
 import { BadUserInputError, echoValue } from "@/shared/errors";
 import { MAX_PATTERN_LENGTH, patternRefusal } from "./pattern-complexity";
 import {
@@ -210,6 +211,26 @@ export function isLedgerAccountName(value: string): boolean {
  */
 export function loadsAsAccount(value: string): boolean {
   return lexesAsAccount(value) && ACCOUNT_PREFIX_RE.test(value);
+}
+
+/** The five account roots, under the names the ledger's options give them. */
+export function rootsOf(
+  options: Pick<
+    BeancountOptionsPublic,
+    | "name_assets"
+    | "name_liabilities"
+    | "name_equity"
+    | "name_income"
+    | "name_expenses"
+  >,
+): string[] {
+  return [
+    options.name_assets,
+    options.name_liabilities,
+    options.name_equity,
+    options.name_income,
+    options.name_expenses,
+  ].filter((root): root is string => typeof root === "string");
 }
 
 /**

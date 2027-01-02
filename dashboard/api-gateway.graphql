@@ -376,12 +376,14 @@ type Query {
     """
     interval: String! = "monthly"
 
-    """The account to report on"""
+    """The account to report on, by its full name in the ledger's letter case"""
     accountName: String!
     ledgerId: String!
   ): AccountReport!
 
-  """Get interval totals for a specific account"""
+  """
+  Get interval totals for a specific account. The list has no place for a warning: an account that the ledger does not have answers as one without postings does, and `warnings` of getLedgerAccountReport tells them apart.
+  """
   getLedgerIntervalTotals(
     """
     Keeps the entries that touch this account or one under it. Totals count every posting of those entries, the other accounts' too, so they are not this account's balance. For one account's own figures read its register, its holdings (lots only), its account report, or the interval totals with `accountName`.
@@ -405,7 +407,7 @@ type Query {
     interval: String! = "monthly"
 
     """
-    The account whose totals are returned: only the postings to it and to the accounts under it count. Omitted or empty, all accounts are added together.
+    The account whose totals are returned: only the postings to it and to the accounts under it count. Write its full name in the ledger's letter case: any other name totals 0. Omitted or empty, all accounts are added together.
     """
     accountName: String!
     ledgerId: String!
@@ -1470,6 +1472,11 @@ type AccountReport {
   linechartData: [DateAndBalance!]!
   intervalTotalsData: [DateAndBalance!]!
   accountBalanceData: [DateAndBalance!]!
+
+  """
+  One line when the ledger has no account accountName, or none that account matches: it says so and names the closest. Otherwise empty. An account without postings has the same empty balances.
+  """
+  warnings: [String!]!
 }
 
 type IntervalTotalItem {

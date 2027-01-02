@@ -18,6 +18,7 @@ import {
   LAST_ENTRIES_ACCOUNT_DESCRIPTION,
   LAST_ENTRIES_FILTER_DESCRIPTION,
   POSTINGS_COUNT_ACCOUNT_DESCRIPTION,
+  REPORT_ACCOUNT_NAME_DESCRIPTION,
 } from "@/features/ledger/utils/account-filter-description";
 import { FAVA_TIME_DESCRIPTION } from "@/features/ledger/utils/relative-time-description";
 import { AllowAnonymous } from "@/server/graphql/authenticated";
@@ -357,6 +358,12 @@ class AccountReport {
 
   @Field(() => [DateAndBalance])
   accountBalanceData: DateAndBalance[];
+
+  @Field(() => [String], {
+    description:
+      "One line when the ledger has no account accountName, or none that account matches: it says so and names the closest. Otherwise empty. An account without postings has the same empty balances.",
+  })
+  warnings: string[];
 }
 
 /** An interval of interval totals; resolves as `DateAndBalance` does. */
@@ -416,7 +423,7 @@ class AccountReportArgs extends ConversionArgs {
   })
   account?: string;
 
-  @Field(() => String, { description: "The account to report on" })
+  @Field(() => String, { description: REPORT_ACCOUNT_NAME_DESCRIPTION })
   accountName: string;
 }
 
@@ -858,12 +865,14 @@ export class LedgerDataQueryResolver {
       linechartData: data.linechart_data.map(dateAndBalance),
       intervalTotalsData: data.interval_totals_data.map(dateAndBalance),
       accountBalanceData: data.account_balance_data.map(dateAndBalance),
+      warnings: data.warnings,
     };
   }
 
   @AllowAnonymous()
   @Query(() => [IntervalTotalItem], {
-    description: "Get interval totals for a specific account",
+    description:
+      "Get interval totals for a specific account. The list has no place for a warning: an account that the ledger does not have answers as one without postings does, and `warnings` of getLedgerAccountReport tells them apart.",
   })
   async getLedgerIntervalTotals(
     @Arg("ledgerId", () => String) ledgerId: string,

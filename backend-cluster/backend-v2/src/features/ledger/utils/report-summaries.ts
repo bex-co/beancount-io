@@ -50,6 +50,28 @@ import type {
 export const SUMMARY_PRECISION_DESCRIPTION =
   "Summary amounts are JSON numbers, exact to 15 significant digits; a longer amount, such as an 18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL give the exact decimal strings.";
 
+/** A report read for its summary, and what the summary adds to it. */
+export interface SummarySource<T> {
+  readonly data: T;
+  /** The ledger's declared `operating_currency`, in order (w1/216). */
+  readonly operatingCurrencies: string[];
+  /** See {@link withWarnings}. */
+  readonly warnings: string[];
+}
+
+/**
+ * The summary with `warnings`: what a reader has to know before they quote
+ * its figures, one line each, such as an account that the ledger does not
+ * have (w31-routine/812). They come first, before figures that can run to
+ * thousands of lines, and are absent when there is nothing to say.
+ */
+export function withWarnings<T extends object>(
+  summary: T,
+  warnings: readonly string[],
+): T & { readonly warnings?: readonly string[] } {
+  return warnings.length > 0 ? { warnings, ...summary } : summary;
+}
+
 /**
  * Per currency other than the summary's, the amount its headline number
  * leaves out — net worth, net profit, an interval's total, or the net worth

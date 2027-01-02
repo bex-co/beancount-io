@@ -21,7 +21,23 @@ export const ACCOUNT_REPORT_FILTER_DESCRIPTION = `${KEEPS_ENTRIES}. The report s
 
 /** `accountName` on the interval totals, which reads much like `account`. */
 export const INTERVAL_ACCOUNT_NAME_DESCRIPTION =
-  "The account whose totals are returned: only the postings to it and to the accounts under it count. Omitted or empty, all accounts are added together.";
+  "The account whose totals are returned: only the postings to it and to the accounts under it count. " +
+  "Write its full name in the ledger's letter case: any other name totals 0. Omitted or empty, all accounts are added together.";
+
+/** `accountName` on the account report, which matches the same way. */
+export const REPORT_ACCOUNT_NAME_DESCRIPTION =
+  "The account to report on, by its full name in the ledger's letter case";
+
+/**
+ * What the statements, the overview and the interval totals answer on REST
+ * and MCP for an account that is not in the ledger (w31-routine/812).
+ */
+export const SUMMARY_UNKNOWN_ACCOUNT_DESCRIPTION =
+  "An account that the ledger does not have totals 0, as one without postings does; a summary's `warnings` then says so and names the closest accounts.";
+
+/** The same on the account report, on every surface. */
+export const REPORT_UNKNOWN_ACCOUNT_DESCRIPTION =
+  "An account that the ledger does not have answers with empty balances, as one without postings does; `warnings`, otherwise empty, then says so and names the closest accounts.";
 
 /** The entry counts per directive type. */
 export const ENTRIES_COUNT_ACCOUNT_DESCRIPTION =

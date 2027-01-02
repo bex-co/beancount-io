@@ -35,7 +35,7 @@ const fakeServices = () => ({
     // The summary path reads the operating currency beside them (w1/216).
     getIntervalTotalsForSummary: jest
       .fn()
-      .mockResolvedValue({ data: [], operatingCurrencies: [] }),
+      .mockResolvedValue({ data: [], operatingCurrencies: [], warnings: [] }),
     getAccountReport: jest.fn().mockResolvedValue(["accountReport"]),
     getAccountLastEntries: jest.fn().mockResolvedValue(["accountLastEntries"]),
     getEntriesCountPerType: jest.fn().mockResolvedValue(["entriesCount"]),
@@ -57,6 +57,7 @@ const fakeServices = () => ({
     getOverviewForSummary: jest.fn().mockResolvedValue({
       data: { net_worth_data: [] },
       operatingCurrencies: [],
+      warnings: [],
     }),
   },
   ledgerJournal: { getContext: jest.fn().mockResolvedValue(["entryContext"]) },

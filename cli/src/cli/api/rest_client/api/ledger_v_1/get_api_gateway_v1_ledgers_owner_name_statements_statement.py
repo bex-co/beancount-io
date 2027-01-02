@@ -149,9 +149,11 @@ def sync_detailed(
     `shape=fava` returns the full chart payload. Posted accounts outside the entry file's roots are
     omitted from the totals and listed in `unrootedAccounts` for summaries or `unrooted_accounts` for
     the full payload. Balance-sheet equity and its series include current earnings under the configured
-    account names without writing closing transactions. Summary amounts are JSON numbers, exact to 15
-    significant digits; a longer amount, such as an 18-decimal token, reads as the nearest double.
-    `shape=fava`, holdings, and BQL give the exact decimal strings.
+    account names without writing closing transactions. An account that the ledger does not have totals
+    0, as one without postings does; a summary's `warnings` then says so and names the closest accounts.
+    Summary amounts are JSON numbers, exact to 15 significant digits; a longer amount, such as an
+    18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL give the exact
+    decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -233,9 +235,11 @@ def sync(
     `shape=fava` returns the full chart payload. Posted accounts outside the entry file's roots are
     omitted from the totals and listed in `unrootedAccounts` for summaries or `unrooted_accounts` for
     the full payload. Balance-sheet equity and its series include current earnings under the configured
-    account names without writing closing transactions. Summary amounts are JSON numbers, exact to 15
-    significant digits; a longer amount, such as an 18-decimal token, reads as the nearest double.
-    `shape=fava`, holdings, and BQL give the exact decimal strings.
+    account names without writing closing transactions. An account that the ledger does not have totals
+    0, as one without postings does; a summary's `warnings` then says so and names the closest accounts.
+    Summary amounts are JSON numbers, exact to 15 significant digits; a longer amount, such as an
+    18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL give the exact
+    decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -312,9 +316,11 @@ async def asyncio_detailed(
     `shape=fava` returns the full chart payload. Posted accounts outside the entry file's roots are
     omitted from the totals and listed in `unrootedAccounts` for summaries or `unrooted_accounts` for
     the full payload. Balance-sheet equity and its series include current earnings under the configured
-    account names without writing closing transactions. Summary amounts are JSON numbers, exact to 15
-    significant digits; a longer amount, such as an 18-decimal token, reads as the nearest double.
-    `shape=fava`, holdings, and BQL give the exact decimal strings.
+    account names without writing closing transactions. An account that the ledger does not have totals
+    0, as one without postings does; a summary's `warnings` then says so and names the closest accounts.
+    Summary amounts are JSON numbers, exact to 15 significant digits; a longer amount, such as an
+    18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL give the exact
+    decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.
@@ -394,9 +400,11 @@ async def asyncio(
     `shape=fava` returns the full chart payload. Posted accounts outside the entry file's roots are
     omitted from the totals and listed in `unrootedAccounts` for summaries or `unrooted_accounts` for
     the full payload. Balance-sheet equity and its series include current earnings under the configured
-    account names without writing closing transactions. Summary amounts are JSON numbers, exact to 15
-    significant digits; a longer amount, such as an 18-decimal token, reads as the nearest double.
-    `shape=fava`, holdings, and BQL give the exact decimal strings.
+    account names without writing closing transactions. An account that the ledger does not have totals
+    0, as one without postings does; a summary's `warnings` then says so and names the closest accounts.
+    Summary amounts are JSON numbers, exact to 15 significant digits; a longer amount, such as an
+    18-decimal token, reads as the nearest double. `shape=fava`, holdings, and BQL give the exact
+    decimal strings.
 
     Args:
         owner (str): Ledger owner's username Example: alice.

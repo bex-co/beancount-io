@@ -38,12 +38,16 @@ import type { GainsResult } from "@/features/ledger/utils/gains";
 import {
   accountPredicate,
   assertValidAccountPattern,
+  rootsOf,
 } from "@/features/ledger/utils/account-matcher";
+import type { SummarySource } from "@/features/ledger/utils/report-summaries";
+import { unknownAccountWarnings } from "@/features/ledger/utils/unknown-account";
 import { BadUserInputError, echoValue } from "@/shared/errors";
 import type {
   OverviewPublic,
   IncomeStatementDataPublic,
   BalanceSheetDataPublic,
+  DateAndBalancePublic,
   TrialBalanceDataPublic,
 } from "@/foundation/fava";
 import {
@@ -169,28 +173,21 @@ export interface ILedgerFinanceService {
   getCapitalGains(params: GainsParams): Promise<GainsResult>;
 
   /**
-   * The same reports with the ledger's operating currencies, read under the
-   * one authorization: an agent summary's headline currency defers to them
-   * (w1/216).
+   * The same reports with what an agent summary adds to them, read under the
+   * one authorization.
    */
   getOverviewForSummary(
     params: BaseParams & ConversionParams,
-  ): Promise<WithOperatingCurrencies<OverviewPublic>>;
+  ): Promise<SummarySource<OverviewPublic>>;
 
   getIncomeStatementForSummary(
     params: BaseParams & ConversionParams,
-  ): Promise<WithOperatingCurrencies<IncomeStatementDataPublic>>;
+  ): Promise<SummarySource<IncomeStatementDataPublic>>;
 
   getBalanceSheetForSummary(
     params: BaseParams & ConversionParams,
-  ): Promise<WithOperatingCurrencies<BalanceSheetDataPublic>>;
+  ): Promise<SummarySource<BalanceSheetDataPublic>>;
 }
-
-/** A report and the ledger's declared `operating_currency`, in order. */
-export type WithOperatingCurrencies<T> = {
-  data: T;
-  operatingCurrencies: string[];
-};
 
 export type HoldingsParams = BaseParams & {
   account?: string;
@@ -378,7 +375,7 @@ export class LedgerFinanceService
       operatingCurrencies: operating,
       groupBy: groupBy ?? "account",
       account,
-      roots: this.rootsOf(options),
+      roots: rootsOf(options),
       positionRoots: [
         options?.name_assets ?? "Assets",
         options?.name_liabilities ?? "Liabilities",
@@ -498,16 +495,6 @@ export class LedgerFinanceService
     );
   }
 
-  private rootsOf(options: BeancountOptionsPublic): string[] {
-    return [
-      options.name_assets,
-      options.name_liabilities,
-      options.name_equity,
-      options.name_income,
-      options.name_expenses,
-    ].filter((root): root is string => typeof root === "string");
-  }
-
   async getRegister(params: RegisterParams): Promise<RegisterResult> {
     const { ledgerId, identity, account, time, conversion } = params;
     if (account === undefined || account.trim() === "") {
@@ -534,7 +521,7 @@ export class LedgerFinanceService
       this.entryAccounts(favaApiClient, ledgerOwner, ledgerName, time),
     ]);
     const operating = options?.operating_currency ?? [];
-    const roots = this.rootsOf(options);
+    const roots = rootsOf(options);
     const root = selectRegisterRoot(
       account,
       postings.map((row) => row.account),
@@ -574,47 +561,61 @@ export class LedgerFinanceService
 
   getOverviewForSummary(
     params: BaseParams & ConversionParams,
-  ): Promise<WithOperatingCurrencies<OverviewPublic>> {
-    return this.withOperatingCurrencies(params, (client, owner, name, rest) =>
-      unwrapFavaResponse(
-        client.reports.getLedgerOverview(owner, name, filterNullish(rest)),
-        "get ledger overview",
-      ),
+  ): Promise<SummarySource<OverviewPublic>> {
+    return this.summarySource(
+      params,
+      (client, owner, name, rest) =>
+        unwrapFavaResponse(
+          client.reports.getLedgerOverview(owner, name, filterNullish(rest)),
+          "get ledger overview",
+        ),
+      (data) => data.net_worth_data,
     );
   }
 
   getIncomeStatementForSummary(
     params: BaseParams & ConversionParams,
-  ): Promise<WithOperatingCurrencies<IncomeStatementDataPublic>> {
-    return this.withOperatingCurrencies(params, (client, owner, name, rest) =>
-      unwrapFavaResponse(
-        client.reports.getLedgerIncomeStatement(
-          owner,
-          name,
-          filterNullish(rest),
+  ): Promise<SummarySource<IncomeStatementDataPublic>> {
+    return this.summarySource(
+      params,
+      (client, owner, name, rest) =>
+        unwrapFavaResponse(
+          client.reports.getLedgerIncomeStatement(
+            owner,
+            name,
+            filterNullish(rest),
+          ),
+          "get ledger income statement",
         ),
-        "get ledger income statement",
-      ),
+      (data) => data.net_profit_data,
     );
   }
 
   getBalanceSheetForSummary(
     params: BaseParams & ConversionParams,
-  ): Promise<WithOperatingCurrencies<BalanceSheetDataPublic>> {
-    return this.withOperatingCurrencies(params, (client, owner, name, rest) =>
-      unwrapFavaResponse(
-        client.reports.getLedgerBalanceSheet(owner, name, filterNullish(rest)),
-        "get ledger balance sheet",
-      ),
+  ): Promise<SummarySource<BalanceSheetDataPublic>> {
+    return this.summarySource(
+      params,
+      (client, owner, name, rest) =>
+        unwrapFavaResponse(
+          client.reports.getLedgerBalanceSheet(
+            owner,
+            name,
+            filterNullish(rest),
+          ),
+          "get ledger balance sheet",
+        ),
+      (data) => data.net_worth_data,
     );
   }
 
   /**
    * A report read beside the options read, under one authorization and one
    * client (w1/216): a month whose balances all named USD, IRAUSD and VACHR
-   * reported in IRAUSD, the first key, on a USD ledger.
+   * reported in IRAUSD, the first key, on a USD ledger. `totalsOf` is the
+   * series that holds no amount when `account` matched nothing.
    */
-  private async withOperatingCurrencies<T>(
+  private async summarySource<T>(
     params: BaseParams & ConversionParams,
     read: (
       client: FavaApiClient,
@@ -622,7 +623,8 @@ export class LedgerFinanceService
       ledgerName: string,
       rest: Omit<BaseParams & ConversionParams, "ledgerId" | "identity">,
     ) => Promise<T>,
-  ): Promise<WithOperatingCurrencies<T>> {
+    totalsOf: (data: T) => readonly DateAndBalancePublic[],
+  ): Promise<SummarySource<T>> {
     const { ledgerId, identity, ...rest } = params;
     const { favaApiClient, ledgerOwner, ledgerName } = await this.getClient(
       ledgerId,
@@ -632,7 +634,17 @@ export class LedgerFinanceService
       read(favaApiClient, ledgerOwner, ledgerName, rest),
       this.reportOptions(favaApiClient, ledgerOwner, ledgerName),
     ]);
-    return { data, operatingCurrencies: options?.operating_currency ?? [] };
+    return {
+      data,
+      operatingCurrencies: options?.operating_currency ?? [],
+      warnings: await unknownAccountWarnings(
+        favaApiClient,
+        ledgerOwner,
+        ledgerName,
+        { account: rest.account },
+        totalsOf(data),
+      ),
+    };
   }
 
   /** One options read: roots for the account matcher, operating currency. */
@@ -733,7 +745,7 @@ export class LedgerFinanceService
     if (windowed?.dateRange) {
       refuseBoundsOutsideTime(windowed.dateRange, { start, end });
     }
-    const roots = this.rootsOf(options);
+    const roots = rootsOf(options);
     const gains = {
       transactions,
       window:

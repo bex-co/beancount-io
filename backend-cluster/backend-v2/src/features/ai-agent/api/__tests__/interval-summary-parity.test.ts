@@ -76,6 +76,13 @@ async function fixture(
             data: { operating_currency: operatingCurrency },
           },
         }),
+        // A period without an amount asks whether the ledger has the account.
+        getLedgerAccounts: async () => ({
+          data: { success: true, data: { "Assets:Bank": {} } },
+        }),
+        getLedgerPostingsPerAccount: async () => ({
+          data: { success: true, data: [] },
+        }),
       },
     }),
   };

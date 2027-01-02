@@ -463,14 +463,21 @@ describe("LedgerDataService", () => {
   });
 
   it("getAccountReport — passes accountName as account_name", async () => {
-    const report = { account_name: "Assets:Cash", balance_tree: [] };
+    const rows = [{ date: "2026-08-31", balance: { USD: "5" } }];
+    const report = {
+      linechart_data: rows,
+      interval_totals_data: rows,
+      account_balance_data: rows,
+    };
     mockReports.getLedgerAccountReport.mockResolvedValue(ok(report));
 
-    await service.getAccountReport({
-      ledgerId: LEDGER_ID,
-      identity: IDENTITY,
-      accountName: "Assets:Cash",
-    });
+    expect(
+      await service.getAccountReport({
+        ledgerId: LEDGER_ID,
+        identity: IDENTITY,
+        accountName: "Assets:Cash",
+      }),
+    ).toEqual({ ...report, warnings: [] });
 
     expect(mockReports.getLedgerAccountReport).toHaveBeenCalledWith(
       "testowner",
@@ -555,7 +562,11 @@ describe("LedgerDataService", () => {
       accountName: "",
     });
 
-    expect(result).toEqual({ data: [], operatingCurrencies: ["USD"] });
+    expect(result).toEqual({
+      data: [],
+      operatingCurrencies: ["USD"],
+      warnings: [],
+    });
     expect(mockReports.getLedgerIntervalTotals).toHaveBeenCalledWith(
       "testowner",
       "testledger",

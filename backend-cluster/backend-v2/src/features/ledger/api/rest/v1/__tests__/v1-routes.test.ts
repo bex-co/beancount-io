@@ -43,10 +43,12 @@ const services = {
     getBalanceSheetForSummary: jest.fn(async () => ({
       data: { net_worth_data: [] },
       operatingCurrencies: [],
+      warnings: [],
     })),
     getIncomeStatementForSummary: jest.fn(async () => ({
       data: { net_profit_data: [] },
       operatingCurrencies: [],
+      warnings: [],
     })),
   },
   ledgerRepo: {
