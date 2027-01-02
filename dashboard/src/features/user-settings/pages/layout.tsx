@@ -109,6 +109,7 @@ function TopBarNavigation() {
  * Provides consistent sidebar and header layout for all settings pages
  */
 export function SettingsLayout() {
+  const { pathname } = useLocation();
   return (
     <div className="flex h-[var(--visual-viewport-height,100vh)] w-full">
       {/* <SettingsSidebar currentPath={location.pathname} /> */}
@@ -116,7 +117,9 @@ export function SettingsLayout() {
       <main className="flex min-w-0 flex-1 flex-col max-w-7xl mx-auto">
         <LayoutHeader />
         <BillingStatusBanner />
-        <FailedRenewalBanner />
+        <FailedRenewalBanner
+          onBilling={pathname.toLowerCase() === "/settings/billing"}
+        />
         <TopBarNavigation />
         {/* Its end scrolls above a toast that stays (ui/sonner.tsx). */}
         <div className="flex-1 overflow-auto p-4 in-data-toast-stays:pb-(--toast-space)! scroll-pb-(--toast-space)">

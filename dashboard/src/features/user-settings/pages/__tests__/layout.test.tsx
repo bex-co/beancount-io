@@ -21,7 +21,8 @@ vi.unmock("react-i18next");
 vi.unmock("@/i18n");
 
 vi.mock("@/common/components/billing/failed-renewal-banner", () => ({
-  FailedRenewalBanner: () => null,
+  FailedRenewalBanner: ({ onBilling }: { onBilling?: boolean }) =>
+    onBilling ? <p>reads what Billing reads</p> : null,
 }));
 vi.mock("@/common/components/billing/billing-status-banner", () => ({
   BillingStatusBanner: () => null,
@@ -99,6 +100,19 @@ async function setup(entry = "/settings/general") {
 }
 
 describe("SettingsLayout", () => {
+  it.each([
+    ["/settings/billing", 1],
+    ["/Settings/Billing", 1],
+    ["/settings/general", 0],
+  ])(
+    "on %s, tells the banner whether Billing reads the plan",
+    async (at, n) => {
+      await setup(at);
+      await screen.findByRole("heading", { level: 1 });
+      expect(screen.queryAllByText("reads what Billing reads")).toHaveLength(n);
+    },
+  );
+
   it("renders the layout, outlet and all settings tabs", async () => {
     const { container } = await setup();
 

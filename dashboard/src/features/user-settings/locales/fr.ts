@@ -1123,6 +1123,12 @@ const frUserSettings: Record<string, TranslationEntry> = {
     message: "Approuver le paiement",
     description: "Button that opens Stripe's page to approve the payment",
   },
+  "userSettings.heldChangeDeadline": {
+    message:
+      "Approuvez {amount} avant le {date}, sinon votre forfait reste tel quel.",
+    description:
+      "A plan change that waits for the bank: what to approve, and the date and time after which the change is dropped",
+  },
   "userSettings.planChangeFailed": {
     message: "Votre banque n'a pas approuvé le paiement. Rien n'a changé.",
     description: "The payment was declined and the plan did not change",

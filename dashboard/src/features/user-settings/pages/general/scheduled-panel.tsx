@@ -1,14 +1,13 @@
 import { useId, type Ref } from "react";
 import { CalendarClock } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
-import type { GetSubscriptionStatusQuery } from "@/graphql/definitions";
 import { planForPrice } from "./stripe-config";
 import { planLabel, type Translate } from "./plan-change-format";
 import { useBillingDateFormat } from "./use-money-format";
-import { isPendingCancellation } from "./subscription-state";
-
-type SubscriptionStatus =
-  GetSubscriptionStatusQuery["subscriptionStatus"]["subscriptions"][number];
+import {
+  isPendingCancellation,
+  type BillingSubscription,
+} from "./subscription-state";
 
 /**
  * What is set to happen at the end of the paid period, with the action that
@@ -25,7 +24,7 @@ export function ScheduledPanel({
   onKeepCurrent,
   onResume,
 }: {
-  subscription: SubscriptionStatus;
+  subscription: BillingSubscription;
   /** The current plan, e.g. "Premium · Monthly". */
   currentName: string;
   busy: boolean;

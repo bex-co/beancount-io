@@ -1022,6 +1022,11 @@ const enUserSettings: Record<string, TranslationEntry> = {
     message: "Approve payment",
     description: "Button that opens Stripe's page to approve the payment",
   },
+  "userSettings.heldChangeDeadline": {
+    message: "Approve {amount} by {date}, or your plan stays as it is.",
+    description:
+      "A plan change that waits for the bank: what to approve, and the date and time after which the change is dropped",
+  },
   "userSettings.planChangeFailed": {
     message: "Your bank didn't approve the payment. Nothing changed.",
     description: "The payment was declined and the plan did not change",

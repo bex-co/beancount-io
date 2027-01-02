@@ -69,7 +69,7 @@ function billingClient(replies: UsageReply[]) {
             answer(observer, replies[usageReads++] ?? "fail");
             return;
           }
-          if (operation.operationName === "GetSubscriptionStatus") {
+          if (operation.operationName === "GetBillingPlan") {
             observer.next({ data: mockNoSubscriptionData });
             observer.complete();
             return;

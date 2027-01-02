@@ -67,7 +67,7 @@ function showBilling({
       (operation) =>
         new Observable((observer) => {
           switch (operation.operationName) {
-            case "GetSubscriptionStatus":
+            case "GetBillingPlan":
               observer.next({ data: structuredClone(status) });
               break;
             case "PreviewPlanChange":

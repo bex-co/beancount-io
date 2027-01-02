@@ -1,15 +1,14 @@
 import { Crown } from "lucide-react";
 import { Button } from "@/common/components/ui/button";
 import { Badge } from "@/common/components/ui/badge";
-import type { GetSubscriptionStatusQuery } from "@/graphql/definitions";
 import { tierInfoByKey } from "@/common/lib/subscription/tier-config";
 import type { Translate } from "./plan-change-format";
 import { planForPrice } from "./stripe-config";
-import { isPendingCancellation } from "./subscription-state";
+import {
+  isPendingCancellation,
+  type BillingSubscription,
+} from "./subscription-state";
 import { useBillingDateFormat, useMoneyFormat } from "./use-money-format";
-
-type BillingSubscription =
-  GetSubscriptionStatusQuery["subscriptionStatus"]["subscriptions"][number];
 
 /** Stripe's subscription statuses, as the billing badge names them. */
 const STATUS_LABEL_KEYS: Record<string, string> = {

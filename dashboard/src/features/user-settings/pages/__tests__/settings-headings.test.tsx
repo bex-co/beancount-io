@@ -101,7 +101,7 @@ async function setup(page: Page, language: "en" | "de" = "en") {
         new Observable((observer) => {
           // Cancel/resume hooks also read plan status; settle that unrelated
           // read while the page's own request remains under test control.
-          if (operation.operationName === "GetSubscriptionStatus") {
+          if (operation.operationName === "GetBillingPlan") {
             observer.next({
               data: {
                 subscriptionStatus: {

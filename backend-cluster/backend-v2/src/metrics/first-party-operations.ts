@@ -68,6 +68,7 @@ const CURRENT_OPERATIONS = [
   "GenerateTempAssetUploadUrl",
   "GetAiCfoUsage",
   "GetAllTierQuotas",
+  "GetBillingPlan",
   "GetBillingStatus",
   "GetChangelog",
   "GetCliAuthRequest",

@@ -2,7 +2,8 @@ import { useMemo } from "react";
 import { useQuery } from "@apollo/client/react";
 import {
   BillingSource,
-  GetSubscriptionStatusDocument,
+  GetBillingPlanDocument,
+  type GetBillingPlanQuery,
   type GetSubscriptionStatusQuery,
 } from "@/graphql/definitions";
 import { useBillingDateFormat } from "@/features/user-settings/pages/general/use-money-format";
@@ -30,14 +31,17 @@ export const isStoreSource = (billing: BillingFacts) =>
 export const isBilledByStore = (billing: BillingFacts) =>
   isStoreSource(billing) && Boolean(billing?.store?.willRenew);
 
+/** The plan as Billing shows it, with the change a bank has yet to approve. */
 export const useSubscriptionStatus = () => {
-  const { data, loading, error, refetch } =
-    useQuery<GetSubscriptionStatusQuery>(GetSubscriptionStatusDocument, {
+  const { data, loading, error, refetch } = useQuery<GetBillingPlanQuery>(
+    GetBillingPlanDocument,
+    {
       // Each visit reads it, as the tier and usage beside it: after a failed
       // read the cache may hold the plan from before a change
       // (w31-routine/704).
       fetchPolicy: "cache-and-network",
-    });
+    },
+  );
 
   const hasActiveStripeSubscription =
     data?.subscriptionStatus?.hasActiveSubscription ?? false;

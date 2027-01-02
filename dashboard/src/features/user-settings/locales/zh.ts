@@ -1060,6 +1060,11 @@ const zhUserSettings: Record<string, TranslationEntry> = {
     message: "批准付款",
     description: "Button that opens Stripe's page to approve the payment",
   },
+  "userSettings.heldChangeDeadline": {
+    message: "请在 {date} 前批准 {amount}，否则你的计划保持不变。",
+    description:
+      "A plan change that waits for the bank: what to approve, and the date and time after which the change is dropped",
+  },
   "userSettings.planChangeFailed": {
     message: "你的银行没有批准此付款。未做任何更改。",
     description: "The payment was declined and the plan did not change",

@@ -6,8 +6,8 @@ import {
   type CancelScheduledPlanChangeMutationVariables,
   ChangePlanDocument,
   GetAiCfoUsageDocument,
+  GetBillingPlanDocument,
   GetCurrentUserDocument,
-  GetSubscriptionStatusDocument,
   PreviewPlanChangeDocument,
   type ChangePlanMutation,
   type ChangePlanMutationVariables,
@@ -27,10 +27,13 @@ export const usePreviewPlanChange = () =>
     { fetchPolicy: "network-only" },
   );
 
-/** What a plan change moves. The AI allowance lives in its own query. */
+/**
+ * What a plan change moves. The AI allowance lives in its own query. Billing's
+ * read also updates the failed-renewal banner, which reads less of the same.
+ */
 const PLAN_QUERIES = [
   GetCurrentUserDocument,
-  GetSubscriptionStatusDocument,
+  GetBillingPlanDocument,
   GetAiCfoUsageDocument,
 ];
 

@@ -171,9 +171,10 @@ describe("FailedRenewalBanner", () => {
     const { container } = render(<FailedRenewalBanner />);
 
     expect(container).toBeEmptyDOMElement();
-    expect(mockUseQuery).toHaveBeenCalledWith(expect.anything(), {
-      skip: true,
-    });
+    expect(mockUseQuery).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ skip: true }),
+    );
   });
 
   it("reads the shared status query, skipped in the native app's web view", () => {
@@ -182,8 +183,9 @@ describe("FailedRenewalBanner", () => {
     const { container } = render(<FailedRenewalBanner />);
 
     expect(container).toBeEmptyDOMElement();
-    expect(mockUseQuery).toHaveBeenCalledWith(expect.anything(), {
-      skip: true,
-    });
+    expect(mockUseQuery).toHaveBeenCalledWith(
+      expect.anything(),
+      expect.objectContaining({ skip: true }),
+    );
   });
 });

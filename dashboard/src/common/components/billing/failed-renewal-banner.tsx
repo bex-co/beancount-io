@@ -44,7 +44,12 @@ const noSubscription = () => () => {};
  * never sends it. Dismissing hides it for this browser session. The native
  * app's web view never shows billing.
  */
-export function FailedRenewalBanner() {
+export function FailedRenewalBanner({
+  onBilling = false,
+}: {
+  /** Billing reads the same and more, so there the banner waits for that. */
+  onBilling?: boolean;
+}) {
   const { t } = useTranslations();
   const hidesBilling = useHidesBilling();
   const tier = useRootContext().userProfile?.tier as UserTier | undefined;
@@ -57,7 +62,10 @@ export function FailedRenewalBanner() {
   const [dismissedNow, setDismissedNow] = useState(false);
   const dismissed = dismissedEarlier || dismissedNow;
   const skip = hidesBilling || dismissed || !tier || tier === "FREE";
-  const { data } = useQuery(GetSubscriptionStatusDocument, { skip });
+  const { data } = useQuery(GetSubscriptionStatusDocument, {
+    skip,
+    fetchPolicy: onBilling ? "cache-only" : "cache-first",
+  });
   /** Drops a redirect to Stripe that is under way. */
   const stay = useRef<() => void>(null);
   const formatDate = useBillingDateFormat();

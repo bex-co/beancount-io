@@ -1103,6 +1103,12 @@ const bgUserSettings: Record<string, TranslationEntry> = {
     message: "Одобрете плащането",
     description: "Button that opens Stripe's page to approve the payment",
   },
+  "userSettings.heldChangeDeadline": {
+    message:
+      "Одобрете {amount} до {date}, иначе планът ви остава такъв, какъвто е.",
+    description:
+      "A plan change that waits for the bank: what to approve, and the date and time after which the change is dropped",
+  },
   "userSettings.planChangeFailed": {
     message: "Банката ви не одобри плащането. Нищо не е променено.",
     description: "The payment was declined and the plan did not change",

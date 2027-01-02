@@ -1115,6 +1115,12 @@ const deUserSettings: Record<string, TranslationEntry> = {
     message: "Zahlung bestätigen",
     description: "Button that opens Stripe's page to approve the payment",
   },
+  "userSettings.heldChangeDeadline": {
+    message:
+      "Bestätigen Sie {amount} bis {date}, sonst bleibt Ihr Plan, wie er ist.",
+    description:
+      "A plan change that waits for the bank: what to approve, and the date and time after which the change is dropped",
+  },
   "userSettings.planChangeFailed": {
     message:
       "Ihre Bank hat die Zahlung nicht bestätigt. Es hat sich nichts geändert.",

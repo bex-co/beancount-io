@@ -33,6 +33,7 @@ import {
   MOCK_TIER_QUOTAS,
   mockActiveSubscriptionData,
   mockNoSubscriptionData,
+  pageOpenedBy,
 } from "./subscription-test-utils";
 
 const { approve } = vi.hoisted(() => ({ approve: vi.fn() }));
@@ -48,10 +49,13 @@ const ORGANIZATION = cyclePrice("organization", "yearly").priceId;
 const PERIOD_END = "2027-06-15T12:00:00Z";
 const CHECKOUT = "https://checkout.invalid/cs_1";
 const PORTAL = "https://portal.invalid/bps_1";
+const INVOICE = "https://invoice.invalid/in_1";
+const inHours = (hours: number) =>
+  new Date(Date.now() + hours * 3_600_000).toISOString();
 
 const PLAN_READS = [
   "GetCurrentUser",
-  "GetSubscriptionStatus",
+  "GetBillingPlan",
   "GetAiCfoUsage",
 ] as const;
 type Read = (typeof PLAN_READS)[number] | "PreviewPlanChange";
@@ -74,6 +78,8 @@ const server = {
   action: undefined as "refuse" | "lose the answer" | undefined,
   /** The bank wants to approve the payment first. */
   bankAsks: false,
+  /** The change that waits for the bank, and when Stripe drops it. */
+  waiting: null as null | { priceId: string; expiresAt: string },
   /** The bank does not pay. */
   declined: false,
   /** Every action the page sent. */
@@ -98,6 +104,17 @@ function subscriptionStatus() {
         effectiveAt: PERIOD_END,
       }
     : null;
+  const { waiting } = server;
+  subscription.heldChange =
+    waiting && waiting.priceId !== priceId
+      ? {
+          __typename: "HeldPlanChange",
+          ...waiting,
+          amountDue: 380_000,
+          currency: "usd",
+          hostedInvoiceUrl: INVOICE,
+        }
+      : null;
   Object.assign(subscription.items[0].price, {
     id: priceId,
     amount: cyclePrice(tier, cycle).amount,
@@ -145,6 +162,7 @@ function preview(targetPriceId: string) {
 
 function changePlan(priceId: string) {
   const now = priceId !== PREMIUM;
+  if (server.bankAsks) server.waiting = { priceId, expiresAt: inHours(23) };
   if (!server.bankAsks && !server.declined) {
     if (now) server.account = { ...account, priceId };
     else server.account = { ...server.account, scheduled: priceId };
@@ -162,7 +180,7 @@ function changePlan(priceId: string) {
       refusal: null,
       message: null,
       clientSecret: server.bankAsks ? "pi_1_secret_1" : null,
-      hostedInvoiceUrl: server.bankAsks ? "https://invoice.invalid/in_1" : null,
+      hostedInvoiceUrl: server.bankAsks ? INVOICE : null,
       subscriptionId: "sub_123",
       newTier: tierOf(priceId),
       currentPeriodEnd: PERIOD_END,
@@ -180,7 +198,7 @@ function update(field: string, changes: Partial<typeof account>) {
 }
 
 const reads: Record<string, (variables: { priceId: string }) => object> = {
-  GetSubscriptionStatus: subscriptionStatus,
+  GetBillingPlan: subscriptionStatus,
   GetCurrentUser: () => ({
     userProfile: {
       __typename: "UserProfileResponse",
@@ -259,7 +277,7 @@ const link = new ApolloLink(
           server.failing.some((failing) => failing === operationName)
             ? lose()
             : give(read(input));
-        if (server.held && operationName === "GetSubscriptionStatus")
+        if (server.held && operationName === "GetBillingPlan")
           server.held.push(respond);
         else later(respond);
         return;
@@ -319,6 +337,9 @@ const inDialog = async (title: string, name: string | RegExp) =>
   );
 const sheet = () => screen.queryByTestId("plan-change-sheet");
 const pay = () => screen.queryByRole("button", { name: /and switch$/ });
+/** The way to Stripe's page, while the bank's approval is outstanding. */
+const approval = () =>
+  screen.queryByRole("button", { name: "Approve payment" });
 /** The plan and price Billing says are current. */
 const shownPlan = () =>
   `${within(screen.getByTestId("current-plan-banner")).getByRole("heading").textContent} ${screen.getByTestId("current-billing").textContent}`;
@@ -427,6 +448,7 @@ beforeEach(() => {
     held: undefined,
     action: undefined,
     bankAsks: false,
+    waiting: null,
     declined: false,
     sent: [],
   });
@@ -495,7 +517,7 @@ describe("a Billing action that worked, when the read after it fails", () => {
 
   it("reads the plan again when the reader comes back, and says so if that fails", async () => {
     const page = await start(cancel);
-    server.failing = ["GetSubscriptionStatus"];
+    server.failing = ["GetBillingPlan"];
     await cancel.confirm();
     await settle();
     page.unmount();
@@ -554,9 +576,7 @@ describe("a payment that the bank must approve, when the read after it fails", (
     server.failing = [...PLAN_READS, "PreviewPlanChange"];
     await upgrade.confirm();
     await settle();
-    expect(
-      screen.getByRole("link", { name: "Approve payment" }),
-    ).toHaveAttribute("href", "https://invoice.invalid/in_1");
+    expect(pageOpenedBy(approval()!)).toBe(INVOICE);
     expect(pay()).toBeNull();
     await waitFor(() => expect(toasts()).toEqual([refreshToast]));
   });
@@ -623,10 +643,6 @@ describe("a Billing action that failed", () => {
   });
 });
 
-/** The way to Stripe's page, while the bank's approval is outstanding. */
-const approvalLink = () =>
-  screen.queryByRole("link", { name: "Approve payment" });
-
 describe("while a change is being sent", () => {
   const press = (name: string) => () =>
     fireEvent.click(within(sheet()!).getByRole("button", { name }));
@@ -645,10 +661,7 @@ describe("while a change is being sent", () => {
       fireEvent.click(pay()!);
       leave();
       await settle();
-      expect(approvalLink()).toHaveAttribute(
-        "href",
-        "https://invoice.invalid/in_1",
-      );
+      expect(pageOpenedBy(approval()!)).toBe(INVOICE);
 
       // Afterwards the sheet closes as ever.
       fireEvent.keyDown(document, { key: "Escape" });
@@ -684,7 +697,7 @@ describe("while a change is being sent", () => {
     expect(screen.queryByRole("dialog")).toBeNull();
     answer("unavailable");
     await settle();
-    expect(approvalLink()).toBeInTheDocument();
+    expect(approval()).toBeInTheDocument();
   });
 });
 
@@ -904,7 +917,7 @@ describe("Refresh, after the bank's approval was asked for on Stripe's page", ()
     approve.mockResolvedValue("unavailable");
     await upgrade.confirm();
     await settle();
-    expect(approvalLink()).toBeInTheDocument();
+    expect(approval()).toBeInTheDocument();
     await waitFor(() => expect(toasts()).toEqual([]));
   });
 
@@ -937,7 +950,7 @@ describe("Refresh, after the bank's approval was asked for on Stripe's page", ()
 
   it("goes on asking while the payment is open", async () => {
     await refresh();
-    expect(approvalLink()).toBeInTheDocument();
+    expect(approval()).toBeInTheDocument();
     expect(toasts()).toEqual([]);
 
     approveThere();
@@ -950,7 +963,7 @@ describe("Refresh, after the bank's approval was asked for on Stripe's page", ()
     approveThere();
     server.failing = PLAN_READS;
     await refresh();
-    expect(approvalLink()).toBeInTheDocument();
+    expect(approval()).toBeInTheDocument();
     expect(toasts()).toEqual([refreshToast]);
 
     server.failing = [];
@@ -958,6 +971,182 @@ describe("Refresh, after the bank's approval was asked for on Stripe's page", ()
     expect(sheet()).toBeNull();
     upgrade.shows();
     await waitFor(() => expect(toasts()).toEqual([upgrade.done]));
+  });
+});
+
+describe("a change that waits for the bank, on Billing itself", () => {
+  const panel = () =>
+    screen.queryByRole("region", { name: "Change to Organization · Yearly" });
+  const refresh = () =>
+    within(panel()!).getByRole("button", { name: "Refresh" });
+  const title = () => screen.getByRole("heading", { name: "Subscription" });
+  const purchases = () =>
+    vi.mocked(track).mock.calls.filter(([event]) => event === "purchase");
+  const approveThere = () => {
+    server.account = { ...account, priceId: ORGANIZATION };
+  };
+  const open = async (expiresAt = inHours(20)) => {
+    server.waiting = { priceId: ORGANIZATION, expiresAt };
+    return start({ ...upgrade, open: undefined });
+  };
+
+  it("is there when Billing is opened again, until the bank has approved", async () => {
+    const expiresAt = inHours(20);
+    await open(expiresAt);
+    const by = new Intl.DateTimeFormat("en", {
+      dateStyle: "medium",
+      timeStyle: "short",
+    }).format(new Date(expiresAt));
+    expect(panel()).toHaveTextContent(
+      `Approve $3,800.00 by ${by}, or your plan stays as it is.`,
+    );
+    expect(pageOpenedBy(approval()!)).toBe(INVOICE);
+    expect(shownPlan()).toMatch(/^Growth/);
+
+    await user.click(refresh());
+    await settle();
+    expect(panel()).toBeInTheDocument();
+    expect(refresh()).toHaveFocus();
+    expect(toasts()).toEqual([]);
+
+    approveThere();
+    await user.click(refresh());
+    await settle();
+    expect(panel()).toBeNull();
+    expect(title()).toHaveFocus();
+    expect(toasts()).toEqual([upgrade.done]);
+    upgrade.shows();
+    expect(server.sent).toEqual([]);
+  });
+
+  it("is there once the sheet that asked for the approval is closed", async () => {
+    await start(upgrade);
+    server.bankAsks = true;
+    approve.mockResolvedValue("unavailable");
+    await upgrade.confirm();
+    await settle();
+    // The sheet asks for it while it is open.
+    expect(screen.queryByTestId("held-change-panel")).toBeNull();
+    fireEvent.keyDown(document, { key: "Escape" });
+    expect(sheet()).toBeNull();
+    expect(pageOpenedBy(approval()!)).toBe(INVOICE);
+  });
+
+  it("counts the invoice that the approved payment paid, once", async () => {
+    await open();
+    const { GetBillingPlan } = reads;
+    const paid = vi.spyOn(reads, "GetBillingPlan").mockImplementation((v) => {
+      const data = GetBillingPlan(v) as typeof mockActiveSubscriptionData;
+      data.subscriptionStatus.subscriptions[0].latestInvoice = {
+        __typename: "SubscriptionInvoice",
+        id: "in_held",
+        amountPaid: 380_000,
+        currency: "usd",
+        billingReason: "subscription_update",
+        created: inHours(-1),
+      };
+      return data;
+    });
+    approveThere();
+    await user.click(refresh());
+    await settle();
+    paid.mockRestore();
+    expect(purchases()).toEqual([
+      [
+        "purchase",
+        expect.objectContaining({ transaction_id: "in_held", value: 3800 }),
+      ],
+    ]);
+  });
+
+  it("goes without a word when it was declined or dropped", async () => {
+    await open();
+    server.waiting = null;
+    await user.click(refresh());
+    await settle();
+    expect(panel()).toBeNull();
+    expect(title()).toHaveFocus();
+    expect(toasts()).toEqual([]);
+    expect(shownPlan()).toMatch(/^Growth/);
+  });
+
+  it("stays while the plan cannot be read, and is announced by the read that finds it approved", async () => {
+    await open();
+    approveThere();
+    server.failing = PLAN_READS;
+    await user.click(refresh());
+    await settle();
+    expect(approval()).toBeInTheDocument();
+    expect(toasts()).toEqual([refreshToast]);
+
+    server.failing = [];
+    await tryAgain();
+    expect(panel()).toBeNull();
+    upgrade.shows();
+    await waitFor(() => expect(toasts()).toEqual([upgrade.done]));
+  });
+
+  // The page reads the plan a minute after the change has expired.
+  const aboutToBeRead = () => new Date(Date.now() - 59_700).toISOString();
+
+  it("goes by itself once it has expired", async () => {
+    await open(aboutToBeRead());
+    expect(panel()).toBeInTheDocument();
+    server.waiting = null;
+    await waitFor(() => expect(panel()).toBeNull());
+    await settle();
+    expect(panel()).toBeNull();
+    expect(toasts()).toEqual([]);
+  });
+
+  it("is read once more, not over and over, when the reader's clock is fast", async () => {
+    await open(aboutToBeRead());
+    const read = vi.spyOn(reads, "GetBillingPlan");
+    await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+    await settle();
+    await act(() => new Promise((done) => setTimeout(done, 100)));
+    expect(panel()).toBeInTheDocument();
+    expect(read).toHaveBeenCalledTimes(1);
+    read.mockRestore();
+  });
+
+  it("does not ask for a payment that was approved in place, when the plan cannot be read again", async () => {
+    await start(upgrade);
+    server.bankAsks = true;
+    approve.mockImplementation(async () => {
+      // The read after the change has named it by now.
+      await new Promise((done) => setTimeout(done, 50));
+      server.failing = PLAN_READS;
+      return "approved";
+    });
+    await upgrade.confirm();
+    await waitFor(() => expect(toasts()).toEqual([upgrade.done, refreshToast]));
+    await settle();
+    expect(shownPlan()).toMatch(/\$959\.88/);
+    expect(screen.queryByTestId("held-change-panel")).toBeNull();
+
+    approveThere();
+    server.failing = [];
+    await tryAgain();
+    upgrade.shows();
+    await waitFor(() => expect(toasts()).toEqual([upgrade.done]));
+  });
+
+  it("offers Refresh alone when Stripe gave no page", async () => {
+    await open();
+    const { GetBillingPlan } = reads;
+    const bare = vi.spyOn(reads, "GetBillingPlan").mockImplementation((v) => {
+      const data = GetBillingPlan(v) as typeof mockActiveSubscriptionData;
+      data.subscriptionStatus.subscriptions[0].heldChange!.hostedInvoiceUrl =
+        null;
+      return data;
+    });
+    await user.click(refresh());
+    await settle();
+    bare.mockRestore();
+    expect(panel()).toHaveTextContent("Your bank needs to approve");
+    expect(approval()).toBeNull();
+    expect(refresh()).toBeEnabled();
   });
 });
 

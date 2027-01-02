@@ -7,7 +7,7 @@ import {
   rememberPendingApproval,
   takePendingApproval,
 } from "@/features/user-settings/lib/approval-return";
-import { MOCK_TIER_QUOTAS } from "./subscription-test-utils";
+import { MOCK_TIER_QUOTAS, pageOpenedBy } from "./subscription-test-utils";
 
 const {
   mockRunPreview,
@@ -709,11 +709,10 @@ describe("PlanChangeSheet", () => {
 
         await confirm();
 
-        expect(
-          await screen.findByRole("link", {
-            name: "userSettings.planChangeApprovePayment",
-          }),
-        ).toHaveAttribute("href", "https://invoice.stripe.com/i/in_1");
+        const approve = await screen.findByRole("button", {
+          name: "userSettings.planChangeApprovePayment",
+        });
+        expect(pageOpenedBy(approve)).toBe("https://invoice.stripe.com/i/in_1");
         expect(mockToast.success).not.toHaveBeenCalled();
       },
     );
@@ -725,7 +724,7 @@ describe("PlanChangeSheet", () => {
       await confirm();
 
       expect(
-        await screen.findByRole("link", {
+        await screen.findByRole("button", {
           name: "userSettings.planChangeApprovePayment",
         }),
       ).toBeInTheDocument();

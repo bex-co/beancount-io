@@ -69,6 +69,88 @@ query GetSubscriptionStatus {
   }
 }
 
+# The read above, and the change that waits for the customer's bank. Only Billing
+# sends it: while a change is held, the backend asks Stripe about its payment
+# for every document that selects `heldChange`, or that holds a fragment, which
+# is why the fields are repeated here (w31-routine/705).
+query GetBillingPlan {
+  subscriptionStatus {
+    subscriptions {
+      __typename
+      id
+      status
+      currentPeriodStart
+      currentPeriodEnd
+      clientId
+      cancelAt
+      canceledAt
+      cancelAtPeriodEnd
+      items {
+        id
+        price {
+          id
+          amount
+          currency
+          interval
+          intervalCount
+          trialPeriodDays
+        }
+        quantity
+        product {
+          id
+          name
+          description
+          images
+        }
+      }
+      paymentMethod {
+        brand
+        last4
+      }
+      nextPaymentAttempt
+      latestInvoice {
+        id
+        amountPaid
+        currency
+        billingReason
+        created
+      }
+      scheduledChange {
+        priceId
+        effectiveAt
+      }
+      nextChargeAmount
+      heldChange {
+        priceId
+        expiresAt
+        amountDue
+        currency
+        hostedInvoiceUrl
+      }
+    }
+    hasActiveSubscription
+    billing {
+      source
+      duplicateBilling
+      stripeRenews
+      stripeStartsAt
+      store {
+        provider
+        tier
+        interval
+        status
+        accessEndsAt
+        willRenew
+        managementUrl
+        scheduledChange {
+          tier
+          interval
+        }
+      }
+    }
+  }
+}
+
 # Who bills the plan, without Stripe's products and cards: the backend answers
 # it without the full Stripe read, so a banner can ask on every page.
 query GetBillingStatus {

@@ -1122,6 +1122,12 @@ const caUserSettings: Record<string, TranslationEntry> = {
     message: "Aprova el pagament",
     description: "Button that opens Stripe's page to approve the payment",
   },
+  "userSettings.heldChangeDeadline": {
+    message:
+      "Aproveu {amount} abans del {date}; si no, el vostre pla es queda com està.",
+    description:
+      "A plan change that waits for the bank: what to approve, and the date and time after which the change is dropped",
+  },
   "userSettings.planChangeFailed": {
     message: "El vostre banc no ha aprovat el pagament. No ha canviat res.",
     description: "The payment was declined and the plan did not change",

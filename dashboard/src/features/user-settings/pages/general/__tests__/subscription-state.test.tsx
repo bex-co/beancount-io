@@ -1,7 +1,7 @@
 import { describe, it, expect, vi, beforeEach } from "vitest";
 import { render, screen } from "@testing-library/react";
 import { SubscriptionSection } from "../subscription-section";
-import type { GetSubscriptionStatusQuery } from "@/graphql/definitions";
+import type { GetBillingPlanQuery } from "@/graphql/definitions";
 import {
   MOCK_TIER_QUOTAS,
   mockActiveSubscriptionData,
@@ -333,7 +333,7 @@ describe("Edge Cases", () => {
       ledgersMax: 5,
       collaboratorsPerLedgerMax: 5,
     });
-    const noProductData: GetSubscriptionStatusQuery = {
+    const noProductData: GetBillingPlanQuery = {
       subscriptionStatus: {
         hasActiveSubscription: true,
         subscriptions: [
@@ -376,7 +376,7 @@ describe("Edge Cases", () => {
       ledgersMax: 5,
       collaboratorsPerLedgerMax: 5,
     });
-    const noPriceData: GetSubscriptionStatusQuery = {
+    const noPriceData: GetBillingPlanQuery = {
       subscriptionStatus: {
         hasActiveSubscription: true,
         subscriptions: [

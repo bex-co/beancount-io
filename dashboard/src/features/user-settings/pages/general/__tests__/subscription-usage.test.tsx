@@ -2,7 +2,7 @@ import { describe, it, expect, vi, beforeEach, afterEach } from "vitest";
 import { render, screen, within } from "@testing-library/react";
 import { SubscriptionSection } from "../subscription-section";
 import { UsageOverview } from "../subscription-usage-overview";
-import type { GetSubscriptionStatusQuery } from "@/graphql/definitions";
+import type { GetBillingPlanQuery } from "@/graphql/definitions";
 import {
   MOCK_TIER_QUOTAS,
   mockActiveSubscriptionData,
@@ -522,7 +522,7 @@ describe("Multiple Subscriptions", () => {
       collaboratorsPerLedgerMax: 5,
     });
 
-    const multipleSubscriptionsData: GetSubscriptionStatusQuery = {
+    const multipleSubscriptionsData: GetBillingPlanQuery = {
       subscriptionStatus: {
         hasActiveSubscription: true,
         subscriptions: [

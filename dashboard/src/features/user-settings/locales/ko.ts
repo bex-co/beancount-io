@@ -1076,6 +1076,12 @@ const koUserSettings: Record<string, TranslationEntry> = {
     message: "결제 승인",
     description: "Button that opens Stripe's page to approve the payment",
   },
+  "userSettings.heldChangeDeadline": {
+    message:
+      "{date}까지 {amount} 결제를 승인하세요. 승인하지 않으면 플랜이 그대로 유지됩니다.",
+    description:
+      "A plan change that waits for the bank: what to approve, and the date and time after which the change is dropped",
+  },
   "userSettings.planChangeFailed": {
     message: "은행에서 결제를 승인하지 않았습니다. 변경된 사항이 없습니다.",
     description: "The payment was declined and the plan did not change",

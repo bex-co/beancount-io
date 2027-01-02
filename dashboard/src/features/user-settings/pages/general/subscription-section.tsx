@@ -5,6 +5,7 @@ import {
   useState,
   type ComponentProps,
   type Ref,
+  type RefObject,
 } from "react";
 import { CreditCard, Loader2, AlertCircle } from "lucide-react";
 import {
@@ -62,6 +63,7 @@ import {
   takeReturnPath,
 } from "@/features/user-settings/lib/billing-return";
 import { celebrate } from "@/features/user-settings/lib/celebrate";
+import { announcePlanLanded } from "@/features/user-settings/lib/plan-landed";
 import {
   claimCelebration,
   isFreshCheckoutInvoice,
@@ -74,6 +76,8 @@ import { PayYearlyOffer } from "./subscription-pay-yearly";
 import { PlanChangeSheet, type PlanChangeTarget } from "./plan-change-sheet";
 import { CancelSheet } from "./cancel-sheet";
 import { ScheduledPanel } from "./scheduled-panel";
+import { HeldChangePanel } from "./held-change-panel";
+import { useHeldChange } from "./use-held-change";
 import { useKeepCurrentPlan } from "@/features/user-settings/hooks/use-keep-current-plan";
 import { planValue } from "@/common/lib/subscription/plan-change";
 import { track, type CancelReason } from "@/common/analytics";
@@ -246,10 +250,13 @@ export function SubscriptionSection({
   );
   // The bank is asked to approve a payment, with the sheet out of the way.
   const [approving, setApproving] = useState(false);
+  // The price of a change that the sheet saw take effect.
+  const [landedPriceId, setLandedPriceId] = useState<string | null>(null);
   const planOpener = useRef<HTMLButtonElement | null>(null);
   const cancelOpener = useRef<HTMLButtonElement | null>(null);
   const resumeOpener = useRef<HTMLButtonElement | null>(null);
   const scheduledAction = useRef<HTMLButtonElement | null>(null);
+  const heldRefresh = useRef<HTMLButtonElement | null>(null);
   const subscriptionTitle = useRef<HTMLHeadingElement | null>(null);
 
   const upgradeTiers = useMemo(() => getUpgradeTiers(tier), [tier]);
@@ -320,6 +327,7 @@ export function SubscriptionSection({
     opener: HTMLButtonElement | null,
   ) => {
     planOpener.current = opener;
+    setLandedPriceId(null);
     setSheetTarget(target);
   };
 
@@ -359,16 +367,31 @@ export function SubscriptionSection({
     (aiCfoLoading && !aiUsageUnavailable) ||
     quotasLoading;
 
-  // "Keep current" is disabled while it runs, and gone once it has worked.
-  // Focus waits on the section's title, and goes back if the button is still
-  // there.
-  const keepFocus = useRef(false);
+  // "Keep current" is disabled while it runs, and gone once it has worked. The
+  // held change's "Refresh" is away while the plan is read, and gone with the
+  // change. Focus waits on the section's title, and goes back if the button is
+  // still there.
+  const focusReturnsTo = useRef<RefObject<HTMLButtonElement | null>>(null);
+  const parkFocus = (button: RefObject<HTMLButtonElement | null>) => {
+    focusReturnsTo.current = button;
+    subscriptionTitle.current?.focus({ preventScroll: true });
+  };
   useEffect(() => {
-    if (isLoading || keepingCurrent || !keepFocus.current) return;
-    keepFocus.current = false;
+    const button = focusReturnsTo.current;
+    if (isLoading || keepingCurrent || !button) return;
+    focusReturnsTo.current = null;
     if (document.activeElement === subscriptionTitle.current)
-      scheduledAction.current?.focus();
+      button.current?.focus();
   }, [isLoading, keepingCurrent]);
+
+  // A read that fails reports itself.
+  const refreshPlan = () =>
+    void refetchAll([...planReads, ...usageReads]).catch(() => {});
+  const refreshHeldChange = () => {
+    const panel = heldRefresh.current?.closest("section");
+    if (panel?.contains(document.activeElement)) parkFocus(heldRefresh);
+    refreshPlan();
+  };
 
   const formatMoney = useMoneyFormat();
   const formatCount = useFormatCount();
@@ -395,6 +418,30 @@ export function SubscriptionSection({
     isFreshCheckoutInvoice(latestInvoice.created)
       ? latestInvoice
       : null;
+  const heldChange = useHeldChange(
+    billedByStore || enterprise ? undefined : currentSubscription,
+    {
+      sheetOpen: sheetTarget !== null,
+      landedPriceId,
+      onApproved: (priceId) => {
+        const invoice =
+          latestInvoice?.billingReason === "subscription_update"
+            ? latestInvoice
+            : null;
+        announcePlanLanded(
+          {
+            invoiceId: invoice?.id,
+            amountCharged: invoice?.amountPaid,
+            currency: invoice?.currency,
+            priceId,
+          },
+          t,
+          returnTo,
+        );
+      },
+      onExpired: refreshHeldChange,
+    },
+  );
   const checkoutPriceId = currentPrice?.id;
   useEffect(() => {
     if (!checkoutInvoice || !checkoutPriceId) return;
@@ -530,6 +577,14 @@ export function SubscriptionSection({
               }
             />
 
+            {heldChange && (
+              <HeldChangePanel
+                change={heldChange}
+                refreshRef={heldRefresh}
+                onRefresh={refreshHeldChange}
+              />
+            )}
+
             {currentSubscription && !billedByStore && !enterprise && (
               <ScheduledPanel
                 subscription={currentSubscription}
@@ -546,8 +601,7 @@ export function SubscriptionSection({
                   );
                 }}
                 onKeepCurrent={(scheduledPlan) => {
-                  keepFocus.current = true;
-                  subscriptionTitle.current?.focus({ preventScroll: true });
+                  parkFocus(scheduledAction);
                   void keepCurrent().then((kept) => {
                     if (kept && scheduledPlan) {
                       track("plan_change_reverted", {
@@ -675,11 +729,9 @@ export function SubscriptionSection({
         onManageBilling={() =>
           portal.handleManageBilling(stripePlanConfig.clientId)
         }
-        // A read that fails reports itself.
-        onChanged={() =>
-          void refetchAll([...planReads, ...usageReads]).catch(() => {})
-        }
+        onChanged={refreshPlan}
         onApproving={setApproving}
+        onLanded={setLandedPriceId}
       />
 
       {cancelTarget && (

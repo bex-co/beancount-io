@@ -1,7 +1,6 @@
-import {
-  BillingSource,
-  type GetSubscriptionStatusQuery,
-} from "@/graphql/definitions";
+import { fireEvent } from "@testing-library/react";
+import { vi } from "vitest";
+import { BillingSource, type GetBillingPlanQuery } from "@/graphql/definitions";
 
 export const MOCK_TIER_QUOTAS = [
   {
@@ -46,7 +45,7 @@ export const MOCK_TIER_QUOTAS = [
   },
 ];
 
-export const mockActiveSubscriptionData: GetSubscriptionStatusQuery = {
+export const mockActiveSubscriptionData: GetBillingPlanQuery = {
   subscriptionStatus: {
     __typename: "CustomerSubscriptionStatus",
     billing: {
@@ -68,6 +67,7 @@ export const mockActiveSubscriptionData: GetSubscriptionStatusQuery = {
         canceledAt: null,
         cancelAtPeriodEnd: false,
         scheduledChange: null,
+        heldChange: null,
         nextPaymentAttempt: null,
         latestInvoice: null,
         nextChargeAmount: null,
@@ -106,7 +106,7 @@ export const mockActiveSubscriptionData: GetSubscriptionStatusQuery = {
   },
 };
 
-export const mockNoSubscriptionData: GetSubscriptionStatusQuery = {
+export const mockNoSubscriptionData: GetBillingPlanQuery = {
   subscriptionStatus: {
     __typename: "CustomerSubscriptionStatus",
     billing: {
@@ -122,7 +122,7 @@ export const mockNoSubscriptionData: GetSubscriptionStatusQuery = {
   },
 };
 
-export const mockCanceledSubscriptionData: GetSubscriptionStatusQuery = {
+export const mockCanceledSubscriptionData: GetBillingPlanQuery = {
   subscriptionStatus: {
     __typename: "CustomerSubscriptionStatus",
     billing: {
@@ -144,6 +144,7 @@ export const mockCanceledSubscriptionData: GetSubscriptionStatusQuery = {
         canceledAt: null,
         cancelAtPeriodEnd: true,
         scheduledChange: null,
+        heldChange: null,
         nextPaymentAttempt: null,
         latestInvoice: null,
         nextChargeAmount: null,
@@ -183,7 +184,7 @@ export const mockCanceledSubscriptionData: GetSubscriptionStatusQuery = {
 };
 
 /** An account an App Store plan bills, with no Stripe subscription. */
-export const mockStoreBilledData: GetSubscriptionStatusQuery = {
+export const mockStoreBilledData: GetBillingPlanQuery = {
   subscriptionStatus: {
     ...mockNoSubscriptionData.subscriptionStatus,
     billing: {
@@ -206,3 +207,12 @@ export const mockStoreBilledData: GetSubscriptionStatusQuery = {
     },
   },
 };
+
+/** The address a button opens in a new tab. Nothing is opened. */
+export function pageOpenedBy(button: HTMLElement): unknown {
+  const open = vi.spyOn(window, "open").mockReturnValue(null);
+  fireEvent.click(button);
+  const [address] = open.mock.lastCall ?? [];
+  open.mockRestore();
+  return address;
+}

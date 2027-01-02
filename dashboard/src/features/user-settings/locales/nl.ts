@@ -1107,6 +1107,12 @@ const nlUserSettings: Record<string, TranslationEntry> = {
     message: "Betaling goedkeuren",
     description: "Button that opens Stripe's page to approve the payment",
   },
+  "userSettings.heldChangeDeadline": {
+    message:
+      "Keur {amount} goed vóór {date}, anders blijft je abonnement zoals het is.",
+    description:
+      "A plan change that waits for the bank: what to approve, and the date and time after which the change is dropped",
+  },
   "userSettings.planChangeFailed": {
     message:
       "Je bank heeft de betaling niet goedgekeurd. Er is niets veranderd.",

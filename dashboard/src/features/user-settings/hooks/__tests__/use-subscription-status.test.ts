@@ -1,5 +1,10 @@
 import { describe, it, expect, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
+import { print, visit } from "graphql";
+import {
+  GetBillingPlanDocument,
+  GetSubscriptionStatusDocument,
+} from "@/graphql/definitions";
 import { useSubscriptionStatus } from "../use-subscription-status";
 
 const mockRefetch = vi.fn();
@@ -187,4 +192,18 @@ describe("useSubscriptionStatus", () => {
       expect(result.current.error).toBe(err);
     });
   });
+});
+
+it("only Billing asks for the change that waits for the bank, and it reads all that the banner on every page reads", () => {
+  const banner = visit(GetBillingPlanDocument, {
+    OperationDefinition: {
+      leave: (query) => ({
+        ...query,
+        name: { ...query.name!, value: "GetSubscriptionStatus" },
+      }),
+    },
+    Field: (field) => (field.name.value === "heldChange" ? null : undefined),
+  });
+  expect(print(banner)).toBe(print(GetSubscriptionStatusDocument));
+  expect(print(GetBillingPlanDocument)).toContain("hostedInvoiceUrl");
 });

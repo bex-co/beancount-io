@@ -1,6 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { render, screen, within } from "@testing-library/react";
-import type { GetSubscriptionStatusQuery } from "@/graphql/definitions";
+import type { GetBillingPlanQuery } from "@/graphql/definitions";
 import { SubscriptionSection } from "../subscription-section";
 import {
   MOCK_TIER_QUOTAS,
@@ -81,9 +81,7 @@ function subscribe(
   },
   nextChargeAmount: number | null = null,
 ) {
-  const data: GetSubscriptionStatusQuery = structuredClone(
-    mockActiveSubscriptionData,
-  );
+  const data: GetBillingPlanQuery = structuredClone(mockActiveSubscriptionData);
   const subscription = data.subscriptionStatus.subscriptions[0];
   // Midday UTC, so the medium date is the same in every test-runner timezone.
   subscription.currentPeriodEnd = "2026-11-17T12:00:00Z";

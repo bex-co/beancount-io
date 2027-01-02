@@ -9,6 +9,7 @@ import {
   mockCanceledSubscriptionData,
   mockNoSubscriptionData,
   mockStoreBilledData,
+  pageOpenedBy,
 } from "./subscription-test-utils";
 
 const {
@@ -590,11 +591,10 @@ describe("Plan change through the sheet", () => {
 
     await confirmGrowthMonthly();
 
-    expect(
-      await screen.findByRole("link", {
-        name: "userSettings.planChangeApprovePayment",
-      }),
-    ).toHaveAttribute("href", "https://invoice.stripe.com/i/in_1");
+    const approve = await screen.findByRole("button", {
+      name: "userSettings.planChangeApprovePayment",
+    });
+    expect(pageOpenedBy(approve)).toBe("https://invoice.stripe.com/i/in_1");
     expect(refetchUserLimits).not.toHaveBeenCalled();
     expect(mockToastSuccess).not.toHaveBeenCalled();
   });

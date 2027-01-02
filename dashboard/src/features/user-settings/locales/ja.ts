@@ -1084,6 +1084,12 @@ const jaUserSettings: Record<string, TranslationEntry> = {
     message: "お支払いを承認する",
     description: "Button that opens Stripe's page to approve the payment",
   },
+  "userSettings.heldChangeDeadline": {
+    message:
+      "{date} までに {amount} を承認してください。承認されない場合、プランはそのままです。",
+    description:
+      "A plan change that waits for the bank: what to approve, and the date and time after which the change is dropped",
+  },
   "userSettings.planChangeFailed": {
     message: "銀行がお支払いを承認しませんでした。何も変更されていません。",
     description: "The payment was declined and the plan did not change",

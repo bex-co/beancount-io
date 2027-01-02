@@ -1135,6 +1135,12 @@ const ruUserSettings: Record<string, TranslationEntry> = {
     message: "Подтвердить платёж",
     description: "Button that opens Stripe's page to approve the payment",
   },
+  "userSettings.heldChangeDeadline": {
+    message:
+      "Подтвердите платёж {amount} до {date}, иначе ваш тариф останется прежним.",
+    description:
+      "A plan change that waits for the bank: what to approve, and the date and time after which the change is dropped",
+  },
   "userSettings.planChangeFailed": {
     message: "Банк не подтвердил платёж. Ничего не изменилось.",
     description: "The payment was declined and the plan did not change",

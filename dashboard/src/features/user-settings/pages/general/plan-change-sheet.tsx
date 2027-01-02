@@ -58,6 +58,7 @@ import { useBillingDateFormat, useMoneyFormat } from "./use-money-format";
 import { useFormatCount } from "@/common/hooks/use-format-count";
 import { useFormatLedgerSize } from "@/common/hooks/use-format-ledger-size";
 import { usePendingAction } from "@/common/hooks/use-pending-action";
+import { ApprovePaymentButton } from "./approve-payment-button";
 import { approveBankPayment } from "./bank-approval";
 import {
   nextChargeLine,
@@ -142,6 +143,7 @@ export function PlanChangeSheet({
   onManageBilling,
   onChanged,
   onApproving,
+  onLanded,
   returnTo,
   checkoutPending = false,
   ledgersUsed = null,
@@ -170,6 +172,8 @@ export function PlanChangeSheet({
    * meanwhile would replace the sheet, and lose what the bank answers.
    */
   onApproving?: (approving: boolean) => void;
+  /** A change to this price took effect, whatever the next read says. */
+  onLanded?: (priceId: string) => void;
   /** A Checkout session is being created; confirming again would open two. */
   checkoutPending?: boolean;
   /** Owned ledgers today, set against a lower limit. */
@@ -280,6 +284,7 @@ export function PlanChangeSheet({
   /** A change took effect: count its invoice, celebrate, then close. */
   const landed = (charge: ChangeCharge, priceId: string) => {
     announcePlanLanded({ ...charge, priceId }, t, returnTo);
+    onLanded?.(priceId);
     onClose();
   };
 
@@ -445,15 +450,7 @@ export function PlanChangeSheet({
             </p>
             <DialogFooter>
               {outcome.hostedInvoiceUrl && (
-                <Button asChild>
-                  <a
-                    href={outcome.hostedInvoiceUrl}
-                    target="_blank"
-                    rel="noreferrer"
-                  >
-                    {t("userSettings.planChangeApprovePayment")}
-                  </a>
-                </Button>
+                <ApprovePaymentButton url={outcome.hostedInvoiceUrl} />
               )}
               <Button variant="outline" onClick={onChanged}>
                 {t("userSettings.refresh")}

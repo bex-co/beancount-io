@@ -2,8 +2,8 @@ import { beforeEach, describe, it, expect, vi } from "vitest";
 import { renderHook } from "@testing-library/react";
 import {
   GetAiCfoUsageDocument,
+  GetBillingPlanDocument,
   GetCurrentUserDocument,
-  GetSubscriptionStatusDocument,
 } from "@/graphql/definitions";
 import { useChangePlan } from "../use-plan-change";
 
@@ -36,7 +36,7 @@ describe("useChangePlan", () => {
     expect(refetchQueries).toHaveBeenCalledExactlyOnceWith({
       include: [
         GetCurrentUserDocument,
-        GetSubscriptionStatusDocument,
+        GetBillingPlanDocument,
         GetAiCfoUsageDocument,
       ],
     });
@@ -55,7 +55,7 @@ describe("useChangePlan", () => {
     expect(refetchQueries).toHaveBeenCalledWith({
       include: [
         GetCurrentUserDocument,
-        GetSubscriptionStatusDocument,
+        GetBillingPlanDocument,
         GetAiCfoUsageDocument,
       ],
     });

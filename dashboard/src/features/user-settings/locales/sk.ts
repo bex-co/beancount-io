@@ -1128,6 +1128,11 @@ const skUserSettings: Record<string, TranslationEntry> = {
     message: "Schváliť platbu",
     description: "Button that opens Stripe's page to approve the payment",
   },
+  "userSettings.heldChangeDeadline": {
+    message: "Schváľte {amount} do {date}, inak váš plán zostane taký, aký je.",
+    description:
+      "A plan change that waits for the bank: what to approve, and the date and time after which the change is dropped",
+  },
   "userSettings.planChangeFailed": {
     message: "Vaša banka platbu neschválila. Nič sa nezmenilo.",
     description: "The payment was declined and the plan did not change",
