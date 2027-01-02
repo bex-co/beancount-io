@@ -3,5 +3,5 @@
  * kind a page links to: any other scheme, or a path on this site, stays text.
  */
 export function isWebAddress(value: string): boolean {
-  return /^https?:\/\//iu.test(value);
+  return /^https?:\/\//i.test(value);
 }

@@ -19,6 +19,7 @@ describe("isWebAddress", () => {
     "ftp://example.com",
     "/api-gateway/x",
     "//example.com",
+    "http\u017f://example.com",
     "example.com",
     "",
   ])("refuses %j", (value) => {
