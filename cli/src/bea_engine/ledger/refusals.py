@@ -2,11 +2,14 @@
 
 from __future__ import annotations
 
-from collections.abc import Iterable, Mapping, Sequence
+import re
+from collections.abc import Callable, Iterable, Sequence
 from dataclasses import dataclass
+from functools import partial
 from pathlib import Path
 from typing import Any, Literal
 
+from bea_engine.ledger.entry_places import StagedFiles, renumbered
 from bea_engine.ledger.lot_specs import ToldRow
 from bea_engine.ledger.text import escape_format_characters
 from bea_engine.ledger.write import LedgerSnapshot, unread_root_hint
@@ -99,7 +102,7 @@ class RowText(str):
         return int(self.row.split()[1])
 
 
-def _exit_refusal(exc: PluginExited, filenames: Mapping[Path, Path]) -> CandidateRejected:
+def _exit_refusal(exc: PluginExited, filenames: StagedFiles) -> CandidateRejected:
     """A candidate whose plugin ended the load, refused as the plugin's raised exception is (w1/526).
 
     The plugin may exit only on what the write adds, so its lines name the
@@ -110,14 +113,12 @@ def _exit_refusal(exc: PluginExited, filenames: Mapping[Path, Path]) -> Candidat
     """
     records = []
     for error, line in zip(exc.errors, exc.details, strict=True):
-        for staged, original in filenames.items():
-            line = line.replace(str(staged), str(original))
         source = getattr(error, "source", None) or {}
         lineno = source.get("lineno")
         records.append(
             _ErrorRecord(
                 getattr(error, "message", str(error)),
-                line,
+                filenames.unstaged(line),
                 lineno if isinstance(lineno, int) else None,
                 [],
                 Path(str(source.get("filename", "<load>"))),
@@ -215,6 +216,28 @@ def _collapse_repeats(records: list[_ErrorRecord]) -> list[str]:
         messages.extend(advice)
     messages.extend(dict.fromkeys(record.note for record in records if record.note))
     return [escape_format_characters(message) for message in messages]
+
+
+_MORE_LINES = re.compile(r"(?<= Same problem on )\d+ more lines?: .*?\.(?= |$)")
+
+
+def renumbered_detail(text: str, path: Path, number: Callable[[int], int]) -> str:
+    """A refusal's line with the `number` of each line of `path` that it names instead, also by a bare one.
+
+    `_collapse_repeats` lists lines of the file that the text starts with, and
+    an edit by hand moves an entry from one line to another.
+    """
+
+    def then(place: re.Match[str]) -> str:
+        was = int(place[1])
+        return f"{was}{place[2]}{number(was) + int(place[3]) - was}"
+
+    detail = re.sub(rf"(?<={re.escape(f'{path}:')})(\d+)( is then at line )(\d+)", then, text)
+    detail = renumbered(detail, path, number)
+    if not detail.startswith(f"{path}:"):
+        return detail
+    bare = partial(re.sub, r"(?<=[:,] )\d+(?=[,.])", lambda line: str(number(int(line[0]))))
+    return _MORE_LINES.sub(lambda more: bare(more[0]), detail)
 
 
 #: What the text of an error starts with in place of a line that only the staged file has.

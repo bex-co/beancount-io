@@ -2,12 +2,75 @@
 
 from __future__ import annotations
 
+import re
 import unicodedata
-from collections.abc import Iterable
+from bisect import bisect_left, bisect_right
+from collections.abc import Callable, Iterable, Mapping, Sequence
+from functools import cached_property, partial
 from pathlib import Path
 from typing import Any
 
 from bea_engine.query import is_padding
+
+#: The lines that an update takes out of each file, in order, by its resolved path. The lines below each move up.
+type Dropped = Mapping[Path, Sequence[int]]
+
+
+def line_before(dropped: Sequence[int], line: int) -> int:
+    """The line that a line of a file was before those `dropped` were taken out of it."""
+    return line + bisect_right(range(len(dropped)), line, key=lambda index: dropped[index] - index)
+
+
+def line_after(dropped: Sequence[int], line: int) -> int:
+    """The line that a line of a file is once those `dropped` are taken out of it."""
+    return line - bisect_left(dropped, line)
+
+
+def renumbered(text: str, path: Path, number: Callable[[int], int]) -> str:
+    """`text` with each `path:line` in it given the `number` of that line instead."""
+    if f"{path}:" not in text:
+        return text
+    return re.sub(rf"(?<={re.escape(f'{path}:')})\d+", lambda line: str(number(int(line[0]))), text)
+
+
+class StagedFiles(dict[Path, Path]):
+    """The file each staged copy stands for, and the number that a message gives a line of either.
+
+    A message names the line of the file as its reader finds it: as the write
+    left it, or, where nothing was written, as it was. An update that drops
+    lines numbers the copy otherwise than the file (w1/807).
+    """
+
+    def __init__(
+        self, files: Mapping[Path, Path], dropped: Dropped | None = None, written: Callable[[], bool] = lambda: True
+    ) -> None:
+        super().__init__(files)
+        self._dropped = {path: lines for path, lines in (dropped or {}).items() if lines}
+        self._written = written
+
+    def line(self, path: Path, line: int) -> int:
+        """The number to print for a line of the staged copy at `path`, or of the file at `path` as it was."""
+        if not (dropped := self._dropped.get(self.get(path, path).resolve()) if self._dropped else None):
+            return line
+        if path in self:
+            return line if self._written() else line_before(dropped, line)
+        return line_after(dropped, line) if self._written() else line
+
+    def unstaged(self, text: str) -> str:
+        """`text` with each staged copy called by the file it stands for, and the lines of both as they are printed."""
+        for path in self._moved:
+            text = renumbered(text, path, partial(self.line, path))
+        for staged, original in self.items():
+            text = text.replace(str(staged), str(original))
+        return text
+
+    @cached_property
+    def _moved(self) -> list[Path]:
+        """The copies, and the files they stand for, whose lines have two numbers."""
+        pairs = self.items() if self._dropped else ()
+        return [
+            path for staged, original in pairs if original.resolve() in self._dropped for path in (staged, original)
+        ]
 
 
 def _rewritten_in_place(original_lines: dict[Path, list[bytes]], written: dict[Path, list[bytes]]) -> set[Path]:
@@ -80,7 +143,7 @@ def _plugin_origin(
         return None
     words = lines[lineno - 1].split()
     kind = words[1].decode() if len(words) > 1 and words[1].isalpha() else "line"
-    return f"a plugin reading the {kind} at {source}:{lineno}"
+    return f"a plugin reading the {kind} at {_location(entry, filenames)}"
 
 
 def _within_original(entry: Any, filenames: dict[Path, Path], original_line_counts: dict[Path, int]) -> bool:
@@ -117,12 +180,10 @@ def _lifecycles(entries: list[Any], sources: Iterable[Path] = ()) -> dict[str, l
     return lifecycles
 
 
-def _location(entry: Any, filenames: dict[Path, Path]) -> str:
-    """An entry's `file:line`, naming the real file rather than its staged copy."""
-    filename = str(entry.meta.get("filename", ""))
-    for staged, original in filenames.items():
-        filename = filename.replace(str(staged), str(original))
-    return f"{filename}:{entry.meta.get('lineno')}"
+def _location(entry: Any, filenames: Mapping[Path, Path]) -> str:
+    """An entry's `file:line`, naming the real file rather than its staged copy, and the line as it is there."""
+    files = filenames if isinstance(filenames, StagedFiles) else StagedFiles(filenames)
+    return files.unstaged(f"{entry.meta.get('filename', '')}:{entry.meta.get('lineno')}")
 
 
 def _posting_order(entry: Any) -> list[int]:

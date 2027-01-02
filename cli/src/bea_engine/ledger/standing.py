@@ -5,7 +5,8 @@ from __future__ import annotations
 import ast
 import itertools
 import re
-from collections.abc import Callable, Mapping
+from collections.abc import Callable, Mapping, Sequence
+from functools import cache, cached_property, partial
 from pathlib import Path
 from typing import Any
 
@@ -119,7 +120,15 @@ def _on_the_writes_copy(
     return answered, first_copies
 
 
-def _error_key(error: Any, filenames: dict[Path, Path]) -> tuple[str, int | None, str]:
+#: Where a directive or a posting is, in the repr that some messages quote one by.
+_META_PLACE = re.compile(
+    r"""(?P<file>'filename': (?P<name>'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"), 'lineno': )(?P<line>\d+)"""
+)
+
+
+def _error_key(
+    error: Any, filenames: dict[Path, Path], line_before: Callable[[Path, int], int] = lambda path, line: line
+) -> tuple[str, int | None, str]:
     """Identity of one loader error across the before/after loads of a write.
 
     The raw message, not the augmented display text: hints like close account
@@ -130,15 +139,21 @@ def _error_key(error: Any, filenames: dict[Path, Path]) -> tuple[str, int | None
     asserted account moves the accumulated total, so the same still-failing
     assertion would otherwise read as a new error and block every import into
     a book mid-reconciliation. The warning text still shows the new amounts.
+
+    A line of a staged copy counts as the line it was (`line_before`): an
+    update that puts a narration typed over several lines on one moves every
+    line below it up, and each error there read as new (w1/807).
     """
     from beancount.core.data import Balance
 
     metadata = error.source or {}
-    source = Path(metadata.get("filename", ""))
+    source, lineno = Path(metadata.get("filename", "")), metadata.get("lineno")
     try:
         name = str(filenames.get(source, source).resolve())
     except OSError:
         name = str(filenames.get(source, source))
+    if source in filenames and isinstance(lineno, int):
+        lineno = line_before(Path(name), lineno)
     entry = getattr(error, "entry", None)
     if isinstance(entry, Balance) and str(getattr(error, "message", "")).startswith("Balance failed"):
         message = f"Balance failed for {entry.account} on {entry.date}"
@@ -147,9 +162,53 @@ def _error_key(error: Any, filenames: dict[Path, Path]) -> tuple[str, int | None
         # Some messages embed a path (a posting's repr with its `meta`, a
         # duplicate include); the after-load reads staged copies, so map those
         # back too or every such pre-existing error reads as new.
+        if "'lineno': " in message:
+            message = _META_PLACE.sub(partial(_as_it_was, filenames, line_before), message)
         for staged, original in filenames.items():
             message = message.replace(str(staged), str(original))
-    return (name, metadata.get("lineno"), message)
+    return (name, lineno, message)
+
+
+def _as_it_was(filenames: dict[Path, Path], line_before: Callable[[Path, int], int], place: re.Match[str]) -> str:
+    """A `_META_PLACE` with the line that it was."""
+    staged, line = Path(ast.literal_eval(place["name"])), int(place["line"])
+    return f"{place['file']}{line_before(filenames[staged].resolve(), line) if staged in filenames else line}"
+
+
+class _Directives:
+    """A file's lines, read as the directives they make."""
+
+    def __init__(self, lines: Sequence[bytes]) -> None:
+        self._lines = lines
+
+    @cached_property
+    def _in_strings(self) -> set[int]:
+        """The lines that go on with a string begun above them, however much they look like a directive."""
+        from bea_engine.ledger.formatting import string_continuation_lines
+
+        text = b"\n".join(self._lines).decode("utf-8-sig", errors="replace")
+        return {index + 1 for index in string_continuation_lines(text)}
+
+    def _goes_on(self, line: int) -> bool:
+        return self._lines[line - 1][:1] in (b" ", b"\t") or line in self._in_strings
+
+    def first(self, line: int) -> int:
+        """The line that the directive on `line` starts at."""
+        while line > 1 and self._goes_on(line):
+            line -= 1
+        return line
+
+    def text(self, line: int) -> list[bytes]:
+        """The lines of the directive on `line`, its first one read without a byte-order mark.
+
+        A batch update judges its rows on copies without the mark, and leaving
+        it off edits no directive.
+        """
+        start = end = self.first(line)
+        while end < len(self._lines) and self._goes_on(end + 1):
+            end += 1
+        first, *rest = self._lines[start - 1 : end]
+        return [first.removeprefix(b"\xef\xbb\xbf"), *rest]
 
 
 def _preexisting_errors(
@@ -157,8 +216,9 @@ def _preexisting_errors(
     before: list[Any],
     filenames: dict[Path, Path],
     original_lines: dict[Path, list[bytes]],
-    own_accounts: Callable[[], set[str]] | None = None,
-    written: Callable[[], dict[Path, list[bytes]]] | None = None,
+    own_accounts: Callable[[], set[str]],
+    rewritten: Callable[[], dict[Path, list[bytes]]],
+    line_before: Callable[[Path, int], int],
 ) -> dict[int, int]:
     """Positions in `after` of the errors the ledger already had in `before`, each to the one it matched there.
 
@@ -175,37 +235,50 @@ def _preexisting_errors(
     could never be backfilled a purchase at a time (w5/150). An append never
     alters an existing line, so the same kind of error on the same directive
     is the same entry still failing. An update does alter the directive it
-    rewrites, so an anchor stands only while its directive reads in `written`
-    — the changed files as they would stand — as it did: moving a leg off a
-    closed account onto a typo traded one invalid reference for another on
-    the same line, and the typo was written as the old error (w1/446). Errors
-    on appended lines or without a line have no such anchor; they match what
-    is still left by the looser identity of an account-level plugin error the
-    append moved (w5/153).
+    rewrites, so an anchor stands only while its directive reads in `rewritten`
+    — the files it changes in place, as they would stand — as it did: moving a
+    leg off a closed account onto a typo traded one invalid reference for
+    another on the same line, and the typo was written as the old error
+    (w1/446). Errors on appended lines or without a line have no such anchor;
+    they match what is still left by the looser identity of an account-level
+    plugin error the append moved (w5/153).
+
+    Lines are compared by the number they had before the write, which
+    `line_before` gives for a line of a file as it would stand.
     """
+
+    @cache
+    def directives(name: str) -> _Directives:
+        return _Directives(original_lines.get(Path(name), []))
+
+    @cache
+    def directives_written(name: str) -> _Directives | None:
+        lines = rewritten().get(Path(name))
+        return None if lines is None else _Directives(lines)
 
     def anchor(error: Any, key: tuple[str, int | None, str]) -> tuple[str, int, str] | None:
         name, lineno = key[0], key[1]
-        lines = original_lines.get(Path(name), [])
-        if _unanchored(error) or not isinstance(lineno, int) or lineno > len(lines):
+        if _unanchored(error) or not isinstance(lineno, int) or lineno > len(original_lines.get(Path(name), [])):
             return None
         # Upstream reports some failures at a posting and others at the
         # transaction, so anchor both to the directive's first line.
-        while lineno > 1 and lines[lineno - 1][:1] in (b" ", b"\t"):
-            lineno -= 1
-        return (name, lineno, _error_kind(error))
+        return (name, directives(name).first(lineno), _error_kind(error))
 
-    remaining: dict[tuple[str, int | None, str], list[tuple[int, tuple[str, int, str] | None, tuple[str, str]]]] = {}
+    def unchanged(error: Any, anchored: tuple[str, int, str]) -> bool:
+        name, lineno, _ = anchored
+        stands = directives_written(name)
+        return stands is None or stands.text(error.source["lineno"]) == directives(name).text(lineno)
+
+    remaining: dict[tuple[str, int | None, str], list[int]] = {}
     for position, error in enumerate(before):
-        key = _error_key(error, {})
-        remaining.setdefault(key, []).append((position, anchor(error, key), _moved_error_key(error)))
+        remaining.setdefault(_error_key(error, {}), []).append(position)
     matched: dict[int, int] = {}
     unmatched: list[tuple[int, tuple[str, int, str]]] = []
     unanchored: list[tuple[int, tuple[str, str]]] = []
     own: set[str] | None = None
     for index, error in enumerate(after):
         message = getattr(error, "message", "")
-        if own_accounts is not None and "inactive account '" in message:
+        if "inactive account '" in message:
             if own is None:
                 own = own_accounts()
             named = message.split("inactive account '", 1)[1].split("'", 1)[0]
@@ -213,54 +286,33 @@ def _preexisting_errors(
                 # The write opens or closes this account, so the failure is
                 # its own dating, not a pre-existing error reworded (w5/772).
                 continue
-        key = _error_key(error, filenames)
+        key = _error_key(error, filenames, line_before)
         if remaining.get(key):
-            matched[index] = remaining[key].pop()[0]
+            matched[index] = remaining[key].pop()
         elif (anchored := anchor(error, key)) is not None:
             unmatched.append((index, anchored))
         else:
             unanchored.append((index, _moved_error_key(error)))
-    left = [entry for entries in remaining.values() for entry in entries]
+    if not unmatched and not unanchored:
+        return matched
+    left = {position: key for key, positions in remaining.items() for position in positions}
     anchors: dict[tuple[str, int, str], list[int]] = {}
-    for position, anchored, _ in left:
-        if anchored is not None:
+    for position, key in left.items():
+        if (anchored := anchor(before[position], key)) is not None:
             anchors.setdefault(anchored, []).append(position)
-
-    def unchanged(anchored: tuple[str, int, str]) -> bool:
-        name, lineno = Path(anchored[0]), anchored[1]
-        rewritten = written().get(name) if written is not None else None
-        return rewritten is None or _directive_text(rewritten, lineno) == _directive_text(
-            original_lines.get(name, []), lineno
-        )
-
     for index, anchored in unmatched:
-        if anchors.get(anchored) and unchanged(anchored):
+        if anchors.get(anchored) and unchanged(after[index], anchored):
             matched[index] = anchors[anchored].pop()
     # Only a before-error no anchored after-error spent can have moved.
-    unspent = {position for positions in anchors.values() for position in positions}
+    spent = set(matched.values())
     moved: dict[tuple[str, str], list[int]] = {}
-    for position, anchored, moved_key in left:
-        if anchored is None or position in unspent:
-            moved.setdefault(moved_key, []).append(position)
+    for position in left:
+        if position not in spent:
+            moved.setdefault(_moved_error_key(before[position]), []).append(position)
     for index, moved_key in unanchored:
         if moved.get(moved_key):
             matched[index] = moved[moved_key].pop()
     return matched
-
-
-def _directive_text(lines: list[bytes], lineno: int) -> list[bytes]:
-    """The directive on 1-based `lineno` with its indented lines, its first line read without a byte-order mark.
-
-    A batch update judges its rows on copies without the mark, and leaving
-    it off edits no directive.
-    """
-    end = lineno
-    while end < len(lines) and lines[end][:1] in (b" ", b"\t"):
-        end += 1
-    text = lines[lineno - 1 : end]
-    if lineno == 1 and text:
-        text[0] = text[0].removeprefix(b"\xef\xbb\xbf")
-    return text
 
 
 def _error_kind(error: Any) -> str:

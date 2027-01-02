@@ -216,7 +216,9 @@ the account it writes. When the plugins read a retargeted line as another
 account after the edit, `warnings` says so. Only the
 entry's own lines are rewritten: its header line for a flag, narration, or
 tags, its posting lines for an account retarget. Indentation, amounts, and
-alignment stay byte-identical, and no line is added or removed.
+alignment stay byte-identical. No line is added. A new narration is written on
+one line, so the lines that the old one ran on over are removed and every line
+below moves up.
 
 Without `--apply` the command previews: it answers `{"id", "target",
 "lineno", "diff", "written": 0, "warnings"}` and writes nothing. `--apply`
@@ -225,6 +227,11 @@ would no longer load, like `add` — and installs it through the same locked,
 atomic replace, answering `"written": 1`. An edit that lands while the write
 runs is refused as `conflict`. A request that changes nothing answers
 `"written": 0` with `"noop": true`, in preview and `--apply` alike.
+
+`lineno` and the lines in `warnings`, `reason` and `details` are those of the
+file as it stands after the answer: as written, or unchanged in a preview and
+after a refusal. In a batch that writes some of its rows they are those of the
+file with these rows in it.
 
 `--type transactions` carries `rows` of the single-row shape, plus an optional
 `form`: `"json"` (the default) or `"csv"` when the rows came from a CSV

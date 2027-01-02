@@ -363,10 +363,11 @@ def test_a_rewrite_is_paired_with_its_entry_after_lines_move(tmp_path: Path) -> 
     ]
 
 
-# The payroll's narration runs over two lines above the assertion (w1/465).
+# The payroll's narration runs over two lines above the assertion (w1/465). A
+# refused change wrote nothing, so the lines named are those of the file as it is.
 WRAPPED = PAYROLL.replace('"Payroll"\n', '"Payroll\nfor January"\n')
 WRAPPED_HINT = (
-    "The existing assertion at {ledger}:13 held at 3500.00 USD before this write; the transaction rewritten "
+    "The existing assertion at {ledger}:14 held at 3500.00 USD before this write; the transaction rewritten "
     'at {ledger}:9 "Employer" "Payroll" dated 2026-01-15 moves Assets:Checking by +500.00 USD before it. '
     + _rewrite_remedy()
 )
@@ -382,7 +383,7 @@ def test_an_update_collapsing_a_narration_keeps_the_assertion_below_it_written(t
         *("update", "transaction", "--id", f"{ledger}:9", "--narration", "Payroll"),
         *("--account", "Expenses:Uncategorized=Assets:Checking", "--apply"),
     )
-    assert f"{ledger}:13: Balance failed for 'Assets:Checking'" in flat
+    assert f"{ledger}:14: Balance failed for 'Assets:Checking'" in flat
     assert WRAPPED_HINT.format(ledger=ledger) in flat
     assert "plugin" not in flat
 

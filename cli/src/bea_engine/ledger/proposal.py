@@ -20,7 +20,15 @@ from bea_engine import managed_load
 from bea_engine.ledger import rewrites, uncosted_covers, unheld_lots, unopened_shorts, untaken_gains
 from bea_engine.ledger.added_costs import CurrencyLessCost, LotCurrency, currency_less_costs, lot_currencies
 from bea_engine.ledger.assertion_hints import _appended_transactions, _assertion_key
-from bea_engine.ledger.entry_places import _lifecycles, _meta_location, _proposed_entry, _rewritten_in_place
+from bea_engine.ledger.entry_places import (
+    Dropped,
+    StagedFiles,
+    _lifecycles,
+    _meta_location,
+    _proposed_entry,
+    _rewritten_in_place,
+    line_before,
+)
 from bea_engine.ledger.held_units import LedgerHoldings
 from bea_engine.ledger.lot_moves import UndatedMove, UndatedSwap, undated_moves
 from bea_engine.ledger.lot_specs import (
@@ -130,6 +138,9 @@ class Proposal:
     imported: bool = False
     #: The rows of the same batch that this load leaves out, refused before it, with the lots they were told (w1/775).
     absent: Sequence[ToldRow] = ()
+    dropped: Dropped = field(default_factory=dict)
+    #: Nothing is written whatever the answer: the files stay as they are.
+    previewed: bool = False
 
     # The ledger with the write, as loaded.
     entries: list[Any] = field(init=False)
@@ -139,7 +150,7 @@ class Proposal:
     #: The root of the ledger, which `file` may be an include of.
     ledger: Path = field(init=False)
     #: The file each staged copy stands for.
-    filenames: dict[Path, Path] = field(init=False)
+    filenames: StagedFiles = field(init=False)
     #: Every file's lines before the write.
     original_lines: dict[Path, list[bytes]] = field(init=False)
     target: Path = field(init=False)
@@ -170,7 +181,11 @@ class Proposal:
         # closure and plugin lines of the ledger being loaded, which an `--into`
         # file below the root cannot see (w1/275).
         self.ledger = snapshot.root if snapshot else file
-        self.filenames = {candidate: file}
+        filenames = {candidate: file}
+
+        def ended(exc: PluginExited) -> EngineError:
+            return _exit_refusal(exc, StagedFiles(filenames, self.dropped, lambda: False))
+
         try:
             if snapshot is None:
                 self.entries, self.load_errors, self.options = managed_load.load_file(candidate)
@@ -178,7 +193,7 @@ class Proposal:
                 # a missing original as zero lines so creation still works.
                 self.original_lines = {file.resolve(): lexer_lines(file.read_bytes())} if file.exists() else {}
             else:
-                with snapshot.staged(candidate, file, self.also) as (root, self.filenames):
+                with snapshot.staged(candidate, file, self.also) as (root, filenames):
                     try:
                         self.entries, errors, self.options = managed_load.load_file(root)
                     except UsageError:
@@ -186,6 +201,9 @@ class Proposal:
                         # file that includes it rather than its staged copy (w1/504).
                         snapshot.refuse_undecryptable()
                         raise
+                    except PluginExited as exc:
+                        # Worded here, while its lines name the copy whose numbers they are.
+                        raise ended(exc) from None
                 self.load_errors = [*errors, *snapshot.staged_include_errors(file)]
                 self.original_lines = {
                     path.resolve(): member_lines(path, content) for path, content in snapshot.contents.items()
@@ -200,7 +218,8 @@ class Proposal:
                 "most 28 significant digits. Nothing was written."
             ) from exc
         except PluginExited as exc:
-            raise _exit_refusal(exc, self.filenames) from None
+            raise ended(exc) from None
+        self.filenames = StagedFiles(filenames, self.dropped, lambda: not (self.previewed or self.is_refused))
         self.target = file.resolve()
         self.existing_lines = len(self.original_lines.get(self.target, []))
 
@@ -734,7 +753,8 @@ class Proposal:
         pre-existing error keeps its file and line; anything unmatched is newly
         introduced. An update rewrites lines in place, so the directive it
         edits is judged as it would read (`written_lines`), not as it did
-        (w1/446).
+        (w1/446), and a line below one that it drops by the number it had
+        (w1/807).
         """
         return _preexisting_errors(
             errors,
@@ -742,7 +762,8 @@ class Proposal:
             self.filenames if filenames is None else filenames,
             self.original_lines,
             self._own_lifecycle_accounts,
-            lambda: self.written_lines,
+            lambda: {path: self.written_lines[path] for path in self.rewritten},
+            lambda path, line: line_before(self.dropped.get(path, ()), line),
         )
 
     def _own_lifecycle_accounts(self) -> set[str]:
@@ -837,6 +858,7 @@ class Proposal:
                 filenames=self.filenames,
                 original_lines=self.original_lines,
                 written=self.written_lines,
+                dropped=self.dropped,
             )
         )
 

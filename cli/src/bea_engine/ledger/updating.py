@@ -43,6 +43,7 @@ from bea_engine.amounts import JsonFloat
 from bea_engine.include_glob import typed_backslash
 from bea_engine.ledger import checks, proposal, reader, refusals, rewrites, unheld_lots
 from bea_engine.ledger import write as ledger_write
+from bea_engine.ledger.entry_places import Dropped, StagedFiles, line_after, renumbered
 from bea_engine.ledger.formatting import PostingColumns
 from bea_engine.ledger.text import (
     BANK_ID_KEYS,
@@ -214,6 +215,10 @@ def _where(entry: Any) -> str:
     """The entry's `file:line`, for an error that names each match."""
     meta = entry.meta or {}
     return f"{meta.get('filename', '?')}:{meta.get('lineno', '?')}"
+
+
+#: What the refusal of an id that is a line of no transaction starts with, before the line as it was typed.
+_NOTHING_AT = "No transaction at "
 
 
 def _ambiguous(id_text: str, key: str, matches: list[Any]) -> protocol.UsageError:
@@ -400,7 +405,7 @@ class EntryIndex:
                 "", [held for held in self._held_back if self._held_back_holds(held[1], path, lineno)]
             )
             raise protocol.UsageError(
-                f"No transaction at {path}:{lineno}; the line holds no transaction of this ledger. Nothing was written."
+                f"{_NOTHING_AT}{path}:{lineno}; the line holds no transaction of this ledger. Nothing was written."
             )
         # The loader reads metadata as NFC, so a decomposed id copied from the
         # file is compared in that form too (w5/1030).
@@ -1773,9 +1778,9 @@ def _moves_again(
                 f"{legs}."
             )
         if other.number not in wrong:
-            line = next((leg for leg in takes(mine) if other.ends[1] == leg.account), takes(mine)[0]).meta["lineno"]
+            leg = next((leg for leg in takes(mine) if other.ends[1] == leg.account), takes(mine)[0])
             return (
-                f"Row {number + 1} retargets line {line} of the entry at {where} against {them}; "
+                f"Row {number + 1} retargets the posting at {_where(leg)} in the entry at {where} against {them}; "
                 "keep one of the two rows."
             )
         return (
@@ -2041,6 +2046,16 @@ def _combined_text(lines: list[str], edits: dict[int, str | None]) -> str:
     return "\n".join(line for line in rewritten if line is not None)
 
 
+def _dropped(edits: Mapping[int, str | None]) -> list[int]:
+    """The lines, 1-based and in order, that edits take out of a file."""
+    return sorted(number + 1 for number, line in edits.items() if line is None)
+
+
+def _dropped_by(by_file: Mapping[Path, Sequence[_RowPlan]]) -> dict[Path, list[int]]:
+    """The same of each file, by the rows that change it."""
+    return {target: _dropped(_merge_edits(plans)) for target, plans in by_file.items()}
+
+
 def _file_diff(text: str, new_text: str, target: Path, *, bom: bool = False) -> str:
     """One file's unified diff, in the shape the import preview answers (w5/1115)."""
     return unified_file_diff(text, new_text, str(target), bom=bom)
@@ -2052,6 +2067,7 @@ def _validate_text(
     new_text: str,
     *,
     allow_errors: bool,
+    dropped: Dropped,
     earlier: Mapping[Path, str] | None = None,
     inspect: proposal.Inspect | None = None,
     before: rewrites.Before | None = None,
@@ -2060,9 +2076,10 @@ def _validate_text(
     """The warnings for a candidate file content, raising what it would break.
 
     `earlier` is the content of files that write first, so this one is judged
-    beside them as the sequential apply sees it (w5/1081). `inspect` is handed
-    the candidate's loaded entries, `before` is the ledger as loaded before any
-    of it, and `gains` asks what it does to older sales
+    beside them as the sequential apply sees it (w5/1081). `dropped` are the
+    lines that these files and this one lose, `inspect` is handed the
+    candidate's loaded entries, `before` is the ledger as loaded before any of
+    it, and `gains` asks what it does to older sales
     (`checks.validate_candidate`).
     """
     with ExitStack() as stack:
@@ -2079,6 +2096,7 @@ def _validate_text(
             inspect=inspect,
             before=before,
             gains=gains,
+            dropped=dropped,
         )
 
 
@@ -2207,6 +2225,7 @@ def _accept_whole(
             snapshot,
             texts[last],
             allow_errors=allow_errors,
+            dropped={},  # a batch that drops a line is judged file by file (`_stops_anywhere`)
             earlier={path: text for path, text in texts.items() if path != last},
             inspect=reread.watch(plan.edited for group in by_file.values() for plan in group),
             before=loaded,
@@ -2247,7 +2266,7 @@ def _following(
             entries=loaded.entries,
             errors=(),
             before=loaded,
-            filenames={},
+            filenames=StagedFiles({}),
             original_lines={
                 path.resolve(): ledger_write.member_lines(path, content) for path, content in snapshot.contents.items()
             },
@@ -2354,7 +2373,14 @@ def _gains_told(
     gains = proposal.Gains(written=written)
     with suppress(protocol.EngineError):  # each file is judged by itself, and refused there
         _validate_text(
-            last, snapshot, texts.pop(last), allow_errors=allow_errors, earlier=texts, before=loaded, gains=gains
+            last,
+            snapshot,
+            texts.pop(last),
+            allow_errors=allow_errors,
+            dropped=_dropped_by(valid),
+            earlier=texts,
+            before=loaded,
+            gains=gains,
         )
     return gains.said
 
@@ -2457,14 +2483,17 @@ def _judge_rows(
     tolerates, is judged against the ledger as it stood, and the write is
     judged against the one the earlier files left.
     """
-    lines = file_lines[target]
     trials: dict[frozenset[int], protocol.LedgerError | None] = {}
     quiet: set[frozenset[int]] = set()
 
-    def texts_of(subset: Iterable[_RowPlan]) -> dict[Path, str]:
+    def files_of(subset: Iterable[_RowPlan]) -> dict[Path, list[_RowPlan]]:
         by_file: dict[Path, list[_RowPlan]] = {target: []}
         for plan in subset:
             by_file.setdefault(plan.target, []).append(plan)
+        return by_file
+
+    def texts_of(subset: Iterable[_RowPlan]) -> dict[Path, str]:
+        by_file = files_of(subset)
         return {path: _combined_text(file_lines[path], _merge_edits(group)) for path, group in by_file.items()}
 
     def trial(subset: Sequence[_RowPlan]) -> protocol.LedgerError | None:
@@ -2478,6 +2507,7 @@ def _judge_rows(
                     snapshot,
                     texts.pop(target),
                     allow_errors=allow_errors,
+                    dropped=_dropped_by(files_of(subset)),
                     earlier=texts,
                     inspect=inspect,
                     before=loaded,
@@ -2586,7 +2616,7 @@ def _judge_rows(
     rest = _by_entry(plans)
     error = trial([*earlier, *flat(rest)])
     while error is not None:
-        named = {plan.index for plan in _named_plans(error, flat(rest), lines, target)}
+        named = {plan.index for plan in _named_plans(error, flat(rest), target)}
         if not [unit for unit in rest if named & {plan.index for plan in unit} and refuse_alone(unit)]:
             break
         rest = _by_entry(plan for plan in plans if plan.index not in refused)
@@ -2648,16 +2678,10 @@ def _needs_others(alone: protocol.LedgerError, whole: protocol.LedgerError) -> b
     return not isinstance(alone, refusals.CandidateRejected) or not set(alone.locations) & set(whole.locations)
 
 
-def _named_plans(error: protocol.LedgerError, plans: list[_RowPlan], lines: list[str], target: Path) -> list[_RowPlan]:
-    """The plans whose entry's lines hold a line the refusal locates, in plan order.
-
-    The refusal numbers the lines of the candidate the plans wrote, where a
-    narration that dropped its continuation lines moved every later line up.
-    """
+def _named_plans(error: protocol.LedgerError, plans: list[_RowPlan], target: Path) -> list[_RowPlan]:
+    """The plans whose entry's lines hold a line the refusal locates, in plan order."""
     if not isinstance(error, refusals.CandidateRejected):
         return []
-    edits = _merge_edits(plans)
-    written = [number for number in range(len(lines)) if edits.get(number, "") is not None]
     # Rows retargeting two legs of one entry share its lines (w1/476).
     owners: dict[int, list[int]] = {}
     for plan in plans:
@@ -2666,8 +2690,8 @@ def _named_plans(error: protocol.LedgerError, plans: list[_RowPlan], lines: list
     named = {
         owner
         for source, lineno in error.locations
-        if lineno is not None and 1 <= lineno <= len(written) and Path(source).resolve() == target
-        for owner in owners.get(written[lineno - 1] + 1, ())
+        if lineno is not None and Path(source).resolve() == target
+        for owner in owners.get(lineno, ())
     }
     return [plan for plan in plans if plan.index in named]
 
@@ -2680,13 +2704,33 @@ def _differs(plans: list[_RowPlan], file_texts: dict[Path, str], marks: dict[Pat
     }
 
 
+def _as_left(rejection: _Rejection, moved: Mapping[Path, Sequence[int]]) -> _Rejection:
+    """A refused row's reason with each line by the number it has once the other rows are written.
+
+    `moved` are the lines that those took out of each file. An id that names
+    no transaction is quoted as it was typed.
+    """
+    reason, details = rejection.reason, rejection.details
+    for name, lines in moved.items():
+        after = partial(line_after, lines)
+        if _NOTHING_AT not in reason:
+            reason = renumbered(reason, name, after)
+        details = [refusals.renumbered_detail(text, name, after) for text in details]
+    return rejection._replace(reason=reason, details=details)
+
+
 def _row_payload(
     rows: list[Any],
     plans: list[_RowPlan],
     reasons: dict[int, _Rejection],
     differs: dict[Path, FileDiffer],
+    dropped: Dropped,
 ) -> list[dict[str, Any]]:
-    """Every row's result, in input order: one JSON object per row."""
+    """Every row's result, in input order: one JSON object per row.
+
+    `dropped` are the lines that the rows took out of the files they wrote:
+    an entry below one of them is at another line now.
+    """
     by_index = {plan.index: plan for plan in plans}
     written: dict[Path, list[_RowPlan]] = {}
     for plan in plans:
@@ -2713,6 +2757,7 @@ def _row_payload(
             )
             continue
         plan = by_index[index]
+        lineno = line_after(dropped.get(plan.target, ()), plan.lineno)
         note = {} if plan.note is None else {"note": plan.note}
         if not plan.edits:
             payload.append(
@@ -2721,7 +2766,7 @@ def _row_payload(
                     "id": plan.changes.id,
                     "status": "unchanged",
                     "target": str(plan.target),
-                    "lineno": plan.lineno,
+                    "lineno": lineno,
                     "changes": [],
                     **note,
                     "diff": "",
@@ -2735,7 +2780,7 @@ def _row_payload(
                 "id": plan.changes.id,
                 "status": "ok",
                 "target": str(plan.target),
-                "lineno": plan.lineno,
+                "lineno": lineno,
                 "changes": plan.summary,
                 **note,
                 "diff": differs[plan.target].diff({number: merged[plan.target][number] for number in plan.edits}),
@@ -2889,7 +2934,7 @@ def _transactions(
         )
         notes.extend(reread.notes(plan.edited for kept in valid.values() for plan in kept))
         notes.extend(_gains_told(valid, file_lines, marks, snapshot, loaded, allow_errors=allow_errors, written=False))
-        row_payload = _row_payload(rows, plans, reasons, _differs(plans, file_texts, marks))
+        row_payload = _row_payload(rows, plans, reasons, _differs(plans, file_texts, marks), {})
         unchanged_rows = [row["row"] - 1 for row in row_payload if row["status"] == "unchanged"]
         return report(
             row_payload,
@@ -2933,7 +2978,10 @@ def _transactions(
         # rows reported an empty diff once it had been written (w5/1029).
         before_texts, before_lines, before_marks = dict(file_texts), dict(file_lines), dict(marks)
         written_rows: list[int] = []
+        # What the ledger is left with once the last file is written, and what the rows are told.
+        left: list[str] = []
         warnings: list[str] = []
+        judged = list(reasons)
 
         def raced(exc: protocol.ConflictError) -> protocol.ConflictError:
             """The conflict an outside edit is, naming the rows already written before it."""
@@ -3043,11 +3091,14 @@ def _transactions(
                         # `snapshot` is the planned ledger with `landed` in it, so
                         # an accepted state is these very bytes: loading them again
                         # doubled what an apply costs (w1/661).
+                        found = []
                         if frozenset({**landed, target: new_text}.items()) not in accepted:
-                            warnings.extend(
-                                checks.validate_candidate(
-                                    candidate, target, allow_errors=allow_errors, snapshot=snapshot
-                                )
+                            found = checks.validate_candidate(
+                                candidate,
+                                target,
+                                allow_errors=allow_errors,
+                                snapshot=snapshot,
+                                dropped=_dropped_by({target: file_plans}),
                             )
                     except protocol.LedgerError as exc:
                         snapshot.verify()
@@ -3065,6 +3116,7 @@ def _transactions(
                     for path, content in snapshot.contents.items()
                 }
                 landed[target] = new_text
+                left = found
                 written_rows.extend(plan.index for plan in file_plans)
                 warnings.extend(_notes([(plan.entry, plan.changes) for plan in file_plans], options, snapshot))
                 warnings.extend(reread.notes(plan.edited for plan in file_plans))
@@ -3075,7 +3127,11 @@ def _transactions(
                 cut_short(exc)
             raise
         _tell_partners(plans, reasons)
-        row_payload = _row_payload(rows, plans, reasons, _differs(plans, before_texts, before_marks))
+        dropped = _dropped_by({target: valid[target] for target in landed})
+        # Refused before any file was written, these rows name the lines that the files had then.
+        if moved := {name: lines for name in snapshot.contents if (lines := dropped.get(name.resolve()))}:
+            reasons.update({index: _as_left(reasons[index], moved) for index in judged})
+        row_payload = _row_payload(rows, plans, reasons, _differs(plans, before_texts, before_marks), dropped)
         unchanged_rows = [row["row"] - 1 for row in row_payload if row["status"] == "unchanged"]
         diffs = "".join(
             _file_diff(
@@ -3106,7 +3162,7 @@ def _transactions(
             written=len(written_rows),
             rejected_rows=[],
             unchanged_rows=unchanged_rows,
-            warnings=[*warnings, *gains],
+            warnings=[*left, *warnings, *gains],
         )
 
 
@@ -3186,6 +3242,7 @@ def answer(
                 snapshot,
                 new_text,
                 allow_errors=allow_errors,
+                dropped={target: _dropped(edits)},
                 inspect=reread.watch([(target, entry, edits)]),
                 before=loaded,
                 gains=gains,
@@ -3242,6 +3299,7 @@ def answer(
                 candidate,
                 target,
                 allow_errors=allow_errors,
+                dropped={target: _dropped(edits)},
                 snapshot=snapshot,
                 inspect=reread.watch([(target, entry, edits)]),
                 before=loaded,
@@ -3250,10 +3308,14 @@ def answer(
             snapshot.verify()
             _refuse_stranding((target, entry, edits), new_text, snapshot, loaded)
             ledger_write.replace_checked(target, candidate, original, original_stat)
+        name = Path(entry.meta["filename"])
         warnings = [
             *warnings,
             *_notes([(entry, changes)], options, snapshot),
-            *_leg_notes(entry, options, changes),
+            *(
+                renumbered(note, name, partial(line_after, _dropped(edits)))
+                for note in _leg_notes(entry, options, changes)
+            ),
             *reread.notes([(target, entry, edits)]),
             *gains.said,
         ]

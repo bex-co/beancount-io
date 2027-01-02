@@ -25,7 +25,7 @@ from bea_engine.ledger.added_costs import (
     late_lots,
 )
 from bea_engine.ledger.assertion_hints import _BALANCE_DATE_HINT
-from bea_engine.ledger.entry_places import _meta_location, _posting_order
+from bea_engine.ledger.entry_places import Dropped, _meta_location, _posting_order
 from bea_engine.ledger.error_hints import _average_inheritance_warnings, _held_back_warnings
 from bea_engine.ledger.error_report import ErrorReport
 from bea_engine.ledger.lot_advice import (
@@ -611,6 +611,7 @@ def validate_candidate(
     gains: Gains | None = None,
     absent: Sequence[ToldRow] = (),
     imported: bool = False,
+    dropped: Dropped | None = None,
 ) -> list[str]:
     """Refuse a candidate that fails validation, naming what it would break, or say what it leaves to warn of.
 
@@ -660,6 +661,8 @@ def validate_candidate(
         raw_text=raw_text,
         absent=absent,
         imported=imported,
+        dropped=dropped or {},
+        previewed=gains is not None and not gains.written,
     )
     if inspect is not None:
         inspect(proposal.entries, proposal.filenames, proposal.options)

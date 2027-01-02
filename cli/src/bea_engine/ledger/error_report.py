@@ -197,8 +197,7 @@ class ErrorReport:
         message = duplicate_message(error, error.message, first_copy[0]) if first_copy is not None else None
         if message is None:
             message = format_error(error, ledger_file=proposal.ledger, occurrence=occurrence)
-        for staged, original in proposal.filenames.items():
-            message = message.replace(str(staged), str(original))
+        message = proposal.filenames.unstaged(message)
         self.worded.append(message)
         metadata = error.source or {}
         source = proposal.real(metadata.get("filename", proposal.candidate))
@@ -215,6 +214,8 @@ class ErrorReport:
         # is rejected. Do not send agents to a line that will not exist.
         if appended and is_new:
             message = _NOT_WRITTEN + message.removeprefix(f"{source}:{lineno}: ")
+        if isinstance(lineno, int):
+            lineno = proposal.filenames.line(Path(str(metadata.get("filename", ""))), lineno)
         return Words(index, error, message, metadata, source, lineno, appended, is_new, first_copy)
 
     @property
@@ -443,10 +444,7 @@ def _unstaged(proposal: Proposal, error: Any) -> Any:
     never reaches (w1/273)."""
     if not is_unlocated_include(error):
         return error
-    unstaged = error.message
-    for staged, original in proposal.filenames.items():
-        unstaged = unstaged.replace(str(staged), str(original))
-    return error._replace(message=unstaged)
+    return error._replace(message=proposal.filenames.unstaged(error.message))
 
 
 def _name_plugin(report: ErrorReport, said: Words) -> None:
@@ -1161,7 +1159,7 @@ def _failed_assertion(report: ErrorReport, said: Words) -> None:
             f"{error.entry.amount.currency} disagree. Remove or correct the conflicting assertion; "
             "an opening adjustment cannot resolve conflicting same-day assertions."
         )
-    elif broken := _breaks_held(proposal, error.entry, f"{said.source}:{meta.get('lineno')}"):
+    elif broken := _breaks_held(proposal, error.entry, _location(error.entry, proposal.filenames)):
         if (update := proposal.rewriting) is not None:
             said.hints.extend(update.moving(error.entry))
             report.judged = said.index

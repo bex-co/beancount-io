@@ -93,10 +93,11 @@ class Load:
     errors: Sequence[Any]
     before: Before
     #: The file each staged copy stands for.
-    filenames: dict[Path, Path]
+    filenames: entry_places.StagedFiles
     #: Every file's lines before the write, and after it those of the files it changes.
     original_lines: Mapping[Path, list[bytes]]
     written: Mapping[Path, list[bytes]]
+    dropped: entry_places.Dropped = field(default_factory=dict)
 
 
 class _Block(NamedTuple):
@@ -317,6 +318,11 @@ class Update:
         return self._real[name]
 
     @cached_property
+    def _copies(self) -> dict[Path, str]:
+        """The staged copy of each file that has one, as the load's entries name it."""
+        return {original.resolve(): str(staged) for staged, original in self._load.filenames.items()}
+
+    @cached_property
     def _blocks(self) -> dict[Path, dict[int, _Block]]:
         """The transactions of each file the write changes, by the line they start at with it.
 
@@ -343,11 +349,15 @@ class Update:
     def _key(self, entry: Any) -> _Place:
         """Where a transaction of the load with the write started before it."""
         path, line = self._path(entry.meta.get("filename", "")), entry.meta.get("lineno", 0)
+        if path not in self._copies:
+            return path, line  # also of a load without the write, whose lines are those of before
         block = self._blocks.get(path, {}).get(line)
         return path, (line if block is None else block.was)
 
     def _line_now(self, key: _Place, line: int) -> int:
         """The line that a line of the transaction starting at `key` has with the write."""
+        if dropped := self._load.dropped.get(key[0]):
+            return entry_places.line_after(dropped, line)
         now = self._now.get(key)
         return line if now is None else line + now[0] - key[1]
 
@@ -423,7 +433,8 @@ class Update:
                     unbooked = any(_line(leg) not in kept for leg in legs)
                     named = frozenset(leg.account for leg in legs)
                 if new is None:
-                    new = old._replace(postings=[], meta={**old.meta, "lineno": line})
+                    name = self._copies.get(key[0], old.meta["filename"])
+                    new = old._replace(postings=[], meta={**old.meta, "filename": name, "lineno": line})
                 found.append(Change(new, False, old, rewritten, unbooked, named))
         return sorted(found, key=lambda change: _order(change.entry))
 
@@ -1175,8 +1186,6 @@ class Update:
         rows = way.rows[key]
         old, new = rows[0].move
         that = f"that {noun}"
-        if self._line_now(key, key[1]) != key[1]:
-            that += f" ({self._where(key)} as the file stands)"
         batch = "in the same bea update transactions batch, one row each"
         if not rows[0].whole:
             places = unheld_lots._and([self._where(key, row.at[1]) for row in rows])
@@ -2011,7 +2020,8 @@ class Rebooked:
             path, was = self._update._key(change.entry)
             above = sum(more for at, line, more in added if change.rewritten and at == path and line < was)
             if above:
-                said.append(f"The transaction at {self._update._where((path, was))} is then at line {was + above}.")
+                stands = self._load.filenames.line(path, was)
+                said.append(f"The transaction at {self._update._where((path, was))} is then at line {stands + above}.")
         return said
 
     def _shown(self, told: Sequence[_Failing], lines: Mapping[_Place, Mapping[int, list[str]]]) -> list[str]:

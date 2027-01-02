@@ -411,7 +411,7 @@ def test_a_row_against_a_finished_one_is_rejected(tmp_path: Path, second: str) -
     reason = _reason(ledger, _row("T-2", "Expenses:Dining=Expenses:Groceries"), _row("T-2", second))
 
     assert reason == (
-        f"Row 2 retargets line {line} of the entry at {ledger}:{HEADER} against row 1 "
+        f"Row 2 retargets the posting at {ledger}:{line} in the entry at {ledger}:{HEADER} against row 1 "
         "(Expenses:Dining=Expenses:Groceries); keep one of the two rows."
     )
 

@@ -3952,6 +3952,13 @@ edited transaction already had is tolerated only while it reads word for word
 as before: moving a leg off a closed account onto a misspelled one is refused
 as a new error, as the same misspelling on a transaction with no error is.
 
+A new narration is written on one line. Where the old one ran over several, the
+lines below the entry move up, and an error that the ledger already had there
+stays an old one. Messages name each line as the file has it: as written after
+`--apply`, and as it was in a preview or where nothing was written. A
+`file:line` id that you noted for an entry further down then names another line:
+look it up again, as with `SELECT location` below.
+
 The line in `file:line` may be any of the transaction's own lines: its
 header, a metadata line, a posting, or a posting's metadata. So the location
 `bea query "SELECT location WHERE account = 'Expenses:Uncategorized'"` prints

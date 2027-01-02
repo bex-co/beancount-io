@@ -179,7 +179,7 @@ def test_a_written_parent_close_below_a_collapsed_narration_is_still_written(tmp
     )
     assert (
         "Account closed 2024-06-01 by plugin beancount.plugins.close_tree, not by a line in the ledger; "
-        f"Expenses:Food is closed that day at {ledger}:10."
+        f"Expenses:Food is closed that day at {ledger}:11."
     ) in flat
     assert "Correct the transaction date or edit the close of Expenses:Food." in flat
     assert "a plugin reading" not in flat
@@ -188,5 +188,5 @@ def test_a_written_parent_close_below_a_collapsed_narration_is_still_written(tmp
 def test_an_open_below_a_collapsed_narration_is_still_written(tmp_path: Path) -> None:
     ledger, flat = _refused_update(tmp_path, "", "2024-01-01 open Expenses:Euro EUR\n", "Expenses:Euro")
     assert "Invalid currency USD for account 'Expenses:Euro'" in flat
-    assert f"Expenses:Euro is opened at {ledger}:10 for EUR only." in flat
+    assert f"Expenses:Euro is opened at {ledger}:11 for EUR only." in flat
     assert "plugin" not in flat
