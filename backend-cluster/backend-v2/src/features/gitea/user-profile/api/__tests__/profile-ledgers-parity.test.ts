@@ -321,9 +321,10 @@ describe("a profile's ledgers across real REST, GraphQL and MCP adapters", () =>
     try {
       const page = await pinned.page({ username: "open", limit: 1 });
       expect(page).toMatchObject({ names: [byUpdate()[0]], total: 60 });
-      // The search ran on the public client only, on every surface.
+      // The search ran on the public client only, on every surface: two host
+      // pages each for 60 ledgers.
       expect(pinned.own.repoSearch).not.toHaveBeenCalled();
-      expect(pinned.anonymous.repoSearch).toHaveBeenCalledTimes(3);
+      expect(pinned.anonymous.repoSearch).toHaveBeenCalledTimes(6);
     } finally {
       await pinned.close();
     }

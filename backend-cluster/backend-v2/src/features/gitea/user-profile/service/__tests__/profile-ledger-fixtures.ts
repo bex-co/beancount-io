@@ -7,7 +7,9 @@
  * keyword also matches topic names, and a keyword with exactly one `/` also
  * matches the owner before it and the name after it.
  * `sort`/`order` order them, private ones reach only their signed-in owner,
- * and the whole match count comes back in `X-Total-Count`.
+ * and the whole match count comes back in `X-Total-Count`. Only `id` is a
+ * total order: rows that tie on any other sort may swap from page to page, so
+ * the even pages here list them the other way round (w0/059).
  */
 export const OWNER = { id: 7, login: "open" };
 const OTHER = { id: 8, login: "other" };
@@ -106,8 +108,13 @@ export function fakeGitea(repos: FakeRepo[], signedInAs?: number) {
         matches(r),
     );
     const key = q.sort === "updated" ? "updated_at" : "name";
-    found.sort((a, b) => a[key].localeCompare(b[key]));
-    if (q.order === "desc") found.reverse();
+    const direction = q.order === "desc" ? -1 : 1;
+    const tie = (q.page ?? 1) % 2 === 0 ? -1 : 1;
+    found.sort((a, b) =>
+      q.sort === "id"
+        ? direction * (a.id - b.id)
+        : direction * a[key].localeCompare(b[key]) || tie * (a.id - b.id),
+    );
     const start = ((q.page ?? 1) - 1) * (q.limit ?? 30);
     return {
       data: { data: found.slice(start, start + (q.limit ?? 30)), ok: true },

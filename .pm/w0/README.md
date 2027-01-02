@@ -31,7 +31,6 @@
 
 ## Inbox
 
-- [059 — A profile's ledger list, newest first, can leave a ledger out when several were updated in the same second](./059.md)
 - [060 — The guard for background agents refuses two more Bash shapes that hold them forever, and a stall report shows the end of the command](./060.md)
 - [061 — When tests fail, `test-changed.py` says that the installed packages are behind the lockfile](./061.md)
 - [051 — Account deletion accepts an application-API OAuth token of any scope (latent; decision first, see w2/m12)](./blocked/051.md) — **blocked:** needs the owner's choice between requiring `ledger.admin`, a full-access token, or recording the current design.

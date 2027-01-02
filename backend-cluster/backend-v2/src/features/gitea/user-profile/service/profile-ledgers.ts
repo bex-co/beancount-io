@@ -5,9 +5,9 @@ import type { Repository } from "@/features/gitea/client/gitea-api";
 
 /**
  * One page of a profile's ledgers (w3-routine/m70): searched, sorted and paged
- * by the repository host, so a profile with more ledgers than one page can
- * still be read A–Z or searched as a whole. The profile read itself keeps its
- * 50 most recently updated (w5/1236).
+ * across all of them, so a profile with more ledgers than one page can still
+ * be read A–Z or searched as a whole. The profile read itself keeps its 50
+ * most recently updated (w5/1236).
  */
 export const PROFILE_LEDGER_SORTS = ["updated", "name"] as const;
 export const PROFILE_LEDGER_ORDERS = ["asc", "desc"] as const;
@@ -16,15 +16,22 @@ type ProfileLedgerOrder = (typeof PROFILE_LEDGER_ORDERS)[number];
 
 /** Page size when the caller sends no `limit`, as the other social lists. */
 const DEFAULT_LIMIT = 20;
-const LITERAL_SEARCH_PAGES_PER_BATCH = 6;
-const LITERAL_SEARCH_TIMEOUT_MS = 30_000;
+const CANDIDATE_PAGES_PER_BATCH = 6;
+const CANDIDATE_READ_TIMEOUT_MS = 30_000;
 
-/** Gitea's name for each sort, and the direction a reader expects of it. */
+/**
+ * The order Gitea pages each sort in, and the direction a reader expects of
+ * it. Gitea's own `updated` compares whole seconds and nothing else, so
+ * ledgers updated in the same second may swap between two of its pages: one
+ * comes back twice and another never (w0/059). Its `id` is a total order, so
+ * `updated` reads every candidate by id and is sorted here. Names have no ties
+ * within one owner.
+ */
 const HOST_SORT: Record<
   ProfileLedgerSort,
   { sort: string; order: ProfileLedgerOrder }
 > = {
-  updated: { sort: "updated", order: "desc" },
+  updated: { sort: "id", order: "desc" },
   name: { sort: "alpha", order: "asc" },
 };
 
@@ -86,19 +93,25 @@ export function profileLedgerSearch(args: ProfileLedgerArgs) {
 type HostSearch = ReturnType<typeof profileLedgerSearch>;
 type HostResult = { rows: Repository[]; total: number };
 
+const updatedAt = (repo: Repository) =>
+  new Date(repo.updated_at ?? 0).getTime();
+
 /**
  * Keep the ledgers whose name or description contains `q` literally, then
  * count and page them. Gitea reads every keyword as search syntax: `%` and
  * `_` are wildcards and a comma separates alternatives (w5/1648), a keyword
  * with one `/` also matches `owner/name`, and every keyword matches topics
  * (w31-routine/471). So its results are only candidates, whatever `q` holds.
+ * Without `q` every ledger matches, and only the sort by update needs them
+ * all (`HOST_SORT`): the host pages names itself.
  */
 export async function readProfileLedgerSearch(
   search: HostSearch,
   read: (query: HostSearch, signal?: AbortSignal) => Promise<HostResult>,
 ): Promise<HostResult> {
-  const { q, page, limit, ...sort } = search;
-  if (!q) return read(search);
+  const { q = "", page, limit, ...sort } = search;
+  const byUpdate = sort.sort === HOST_SORT.updated.sort;
+  if (!q && !byUpdate) return read(search);
 
   // Every literal match also contains the longest literal fragment. Keep
   // LIKE escapes and Gitea's owner/name query syntax out of that fragment.
@@ -106,7 +119,7 @@ export async function readProfileLedgerSearch(
     const candidate = part.trim();
     return candidate.length > best.length ? candidate : best;
   }, "");
-  const signal = AbortSignal.timeout(LITERAL_SEARCH_TIMEOUT_MS);
+  const signal = AbortSignal.timeout(CANDIDATE_READ_TIMEOUT_MS);
   const candidatePage = (page: number) =>
     read(
       { ...sort, ...(keyword && { q: keyword }), page, limit: HOST_PAGE_MAX },
@@ -123,11 +136,8 @@ export async function readProfileLedgerSearch(
   const lastPage = Math.ceil(first.total / HOST_PAGE_MAX);
   // A page cap would make `total` and later pages depend on what Gitea had
   // already returned. Bound concurrent requests and time, then count all.
-  for (let next = 2; next <= lastPage; next += LITERAL_SEARCH_PAGES_PER_BATCH) {
-    const length = Math.min(
-      LITERAL_SEARCH_PAGES_PER_BATCH,
-      lastPage - next + 1,
-    );
+  for (let next = 2; next <= lastPage; next += CANDIDATE_PAGES_PER_BATCH) {
+    const length = Math.min(CANDIDATE_PAGES_PER_BATCH, lastPage - next + 1);
     const batch = await Promise.all(
       Array.from({ length }, (_, index) => candidatePage(next + index)),
     );
@@ -140,6 +150,13 @@ export async function readProfileLedgerSearch(
   }
   if (scanned !== first.total)
     throw new Error("Gitea search returned an incomplete list");
+  if (byUpdate) {
+    const direction = sort.order === "asc" ? 1 : -1;
+    matches.sort(
+      (a, b) =>
+        direction * (updatedAt(a) - updatedAt(b) || (a.id ?? 0) - (b.id ?? 0)),
+    );
+  }
   const start = (page - 1) * limit;
   return { rows: matches.slice(start, start + limit), total: matches.length };
 }

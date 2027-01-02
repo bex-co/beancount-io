@@ -58,17 +58,17 @@ describe("UserProfileService.getUserRepositories", () => {
 
     const page = await service.getUserRepositories("open");
 
-    expect(anonymous.repoSearch).toHaveBeenCalledWith(
-      {
+    // 60 ledgers are two host pages, read in the host's one total order.
+    expect(anonymous.repoSearch.mock.calls.map(([query]) => query)).toEqual(
+      [1, 2].map((hostPage) => ({
         uid: OWNER.id,
         exclusive: true,
         includeDesc: true,
-        sort: "updated",
+        sort: "id",
         order: "desc",
-        page: 1,
-        limit: 20,
-      },
-      { format: "json" },
+        page: hostPage,
+        limit: 50,
+      })),
     );
     expect(page.total).toBe(60);
     const newest = ledgers()
@@ -82,6 +82,72 @@ describe("UserProfileService.getUserRepositories", () => {
       updatedAt: expect.any(Date),
     });
   });
+
+  /** 120 ledgers, the 46th to 55th newest updated in the same second. */
+  function tiedLedgers(): FakeRepo[] {
+    return Array.from({ length: 120 }, (_, i) => {
+      const age = i >= 45 && i < 55 ? 45 : i;
+      // 77 and 120 are coprime, so ids run in an unrelated order.
+      const id = ((i * 77) % 120) + 1;
+      return {
+        ...elsewhere,
+        id,
+        name: `ledger-${id}`,
+        full_name: `open/ledger-${id}`,
+        owner: OWNER,
+        updated_at: new Date(Date.UTC(2026, 0, 1) - age * 1000).toISOString(),
+      };
+    });
+  }
+
+  it.each([undefined, "ledger"])(
+    "lists every ledger once when updates tie across a page boundary, searching for %s (w0/059)",
+    async (q) => {
+      const { service } = setup(tiedLedgers());
+      const walk = async (order: string) => {
+        const pages = [];
+        for (const page of [1, 2, 3, 4]) {
+          pages.push(
+            await service.getUserRepositories("open", {
+              q,
+              order,
+              page,
+              limit: 50,
+            }),
+          );
+        }
+        expect(pages.map((p) => p.total)).toEqual([120, 120, 120, 120]);
+        // The page past the end is empty.
+        expect(pages.map((p) => p.repositories.length)).toEqual([
+          50, 50, 20, 0,
+        ]);
+        return pages.flatMap((p) => p.repositories);
+      };
+
+      const newestFirst = await walk("desc");
+      const oldestFirst = await walk("asc");
+
+      expect(new Set(newestFirst.map((r) => r.name)).size).toBe(120);
+      const times = newestFirst.map((r) => r.updatedAt.getTime());
+      expect(times).toEqual([...times].sort((a, b) => b - a));
+      expect(oldestFirst.map((r) => r.name)).toEqual(
+        newestFirst.map((r) => r.name).reverse(),
+      );
+    },
+  );
+
+  it.each([undefined, "ledger"])(
+    "costs one host request for 50 ledgers, searching for %s",
+    async (q) => {
+      const { service, anonymous } = setup(tiedLedgers().slice(0, 50));
+
+      const page = await service.getUserRepositories("open", { q, page: 2 });
+
+      expect(page.total).toBe(50);
+      expect(page.repositories).toHaveLength(20);
+      expect(anonymous.repoSearch).toHaveBeenCalledTimes(1);
+    },
+  );
 
   it("pages through every ledger A–Z, past the 50 most recently updated", async () => {
     const { service, anonymous } = setup();
@@ -303,13 +369,14 @@ describe("UserProfileService.getUserRepositories", () => {
 
     expect(getUserApiClient).toHaveBeenCalledTimes(1);
     expect(getUserApiClient).toHaveBeenCalledWith("usr_owner");
-    expect(own.repoSearch).toHaveBeenCalledTimes(1);
+    // Two host pages a read: 61 ledgers for the owner, 60 for anyone else.
+    expect(own.repoSearch).toHaveBeenCalledTimes(2);
     expect(mine).toMatchObject({ total: 61 });
     expect(mine.repositories[0]).toMatchObject({
       name: "secret",
       isPrivate: true,
     });
-    expect(anonymous.repoSearch).toHaveBeenCalledTimes(2);
+    expect(anonymous.repoSearch).toHaveBeenCalledTimes(4);
     for (const page of [theirs, nobody]) {
       expect(page.total).toBe(60);
       expect(names(page)).not.toContain("secret");
