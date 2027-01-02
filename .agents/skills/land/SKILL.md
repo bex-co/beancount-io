@@ -70,6 +70,7 @@ Stage only the relevant files explicitly by path.
 Generate a Conventional Commits message from session knowledge if you made the changes, otherwise from the diff. Honor `$ARGUMENTS` as additional context if supplied.
 
 - Briefly describe UI before/after for frontend changes.
+- When the commit settles all of an open issue in this repository (the board item or the report names `#N`), end the body with `Fixes #N`: GitHub then closes it with a link to the commit, so the person who reported it hears. Write a bare `#N` when part of it stays open.
 
 ```bash
 git commit -m "$(cat <<'EOF'
