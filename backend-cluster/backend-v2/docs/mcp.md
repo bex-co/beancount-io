@@ -3871,6 +3871,19 @@ posting that an edit keeps as it was. File writes, bank and receipt imports and
 the older GraphQL `addEntries` are not checked. Where "No matching lot" refuses
 an entry because of such a position, the message names the entry that made it.
 
+Beancount books one day's entries in the order of their lines, so a purchase
+goes above its sale. Below it, the sale is a short that the purchase covers:
+bean-check calls both valid, and `capital-gains` has no sale. Brokers list the
+newest trade first, so `addLedgerEntries` and its REST and GraphQL twins write an
+entry that closes a lot below the entries of the same call, file and day that
+open it, and `preview` shows that order (w31-routine/798). `entryHashes` stays in
+the order of the request. Entries keep the order sent where the account holds the
+lot before (sold, then bought back), for a short and its cover (the one with a
+price beside an income account closes the other), and where only the order sent
+passes the check. A day's trades sent in two calls, or to two files, are not put
+in order. `appendLedgerText` keeps the order of its text, so put each purchase
+above its sale there.
+
 Postings take string-valued `meta`, written beneath the posting line;
 so does every directive but a budget — `open`, `close`, `commodity`, `price`,
 `balance`, `note`, `event`, `document`, `pad` and the transaction — written

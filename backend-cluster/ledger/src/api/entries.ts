@@ -21,6 +21,7 @@ import {
   refuseProjectedErrors,
   type LineEdit,
 } from "@/features/ledger/utils/new-ledger-errors";
+import { tradesWithinADay } from "@/features/ledger/utils/trading-order";
 import { UNNAMED_LOT_CODE } from "@/features/ledger/utils/unnamed-lots";
 import { quoteOpenAcross } from "@/foundation/rustledger/stray-quotes";
 import {
@@ -541,11 +542,11 @@ export function setEntriesHandler(router: Router): void {
         });
 
       // Build each entry's text (Python: build_directive → 400 "entry {idx}: {e}")
-      const byFile = new Map<string, { index: number; text: string }[]>();
-      rows.forEach((row, idx) => {
+      const entries = rows.map((row, idx) => {
+        const input = toEngineInput(row);
         let text: string;
         try {
-          text = entryInputToText(toEngineInput(row), currencyColumn, indent);
+          text = entryInputToText(input, currencyColumn, indent);
         } catch (err) {
           throw new BadUserInputError(
             `entry ${idx}: ${(err as Error).message}`,
@@ -559,11 +560,15 @@ export function setEntriesHandler(router: Router): void {
         }
         const target = row.filename || defaultFilename;
         assertSafeRepoPath(target, `entries[${idx}].filename`);
-        const list = byFile.get(target) ?? [];
-        list.push({ index: idx, text });
-        byFile.set(target, list);
+        return { index: idx, target, input, text };
       });
 
+      /** The files the write touches, without its entries. */
+      const currentOverlays = () =>
+        [...currentContents].map(([path, { current }]) => ({
+          path,
+          content: Buffer.from(current, "utf8").toString("base64"),
+        }));
       // Routing can reach a file nothing includes — a new year's file under
       // per-year includes — whose entries would commit unseen by any report.
       // The entry point gains the include in the same commit, ahead of any
@@ -572,14 +577,13 @@ export function setEntriesHandler(router: Router): void {
         await data.projectedSourceFiles({
           ...ledger,
           userId: undefined,
-          overlays: [...currentContents].map(([path, { current }]) => ({
-            path,
-            content: Buffer.from(current, "utf8").toString("base64"),
-          })),
+          overlays: currentOverlays(),
           enforceInputLimits: false,
         }),
       );
-      const included = [...byFile.keys()].filter((path) => !loaded.has(path));
+      const included = [...new Set(entries.map(({ target }) => target))].filter(
+        (path) => !loaded.has(path),
+      );
       // Each file's line edits. An include line goes in above the entry
       // point's entries, which moves every error below it (w31-routine/116).
       // The entries go at the end of each file, which moves no error, but the
@@ -617,59 +621,102 @@ export function setEntriesHandler(router: Router): void {
         }
       }
 
-      const updates: Array<{ path: string; content: string; sha?: string }> =
-        [];
-      // Where each row's text lands, to find its hash once committed.
-      const ranges: ReplacedSourceRange[] = [];
-      // Per-file appended text for a dry run's preview (w23-routine/m7/t002).
-      const preview: Array<{ path: string; text: string }> = [];
-      for (const [path, written] of byFile) {
-        const cached = currentContents.get(path)!;
-        // Fava's insert_entry: one blank line before each entry and a single
-        // newline at the end of the file (w5/1260), isolated from any open
-        // pushtag/pushmeta scope at EOF (w31-routine/570).
-        const appended = appendBlocks(
-          cached.current,
-          written.map(({ text }) => text),
-          written.map(({ index }) =>
-            rows.length === 1
-              ? `in the entry being added to ${path}`
-              : `in entry ${index} being added to ${path}`,
-          ),
-        );
-        written.forEach(({ index }, position) => {
-          ranges[index] = { file: path, ...appended.blocks[position]! };
-        });
-        const newContents = appended.text;
-        refuseTakenIntoString(
-          path,
-          newContents,
-          appended.from,
-          lineEdits.get(path) ?? [],
-        );
-        lineEdits.set(path, [
-          ...(lineEdits.get(path) ?? []),
-          ...appended.edits,
-        ]);
-        preview.push({ path, text: appended.preview });
-        updates.push({
-          path,
-          content: Buffer.from(newContents, "utf8").toString("base64"),
-          sha: cached.sha,
-        });
+      // Each file with its entries added in the order of `written`.
+      const writeOut = (written: typeof entries) => {
+        const updates: Array<{ path: string; content: string; sha?: string }> =
+          [];
+        // Where each row's text lands, to find its hash once committed.
+        const ranges: ReplacedSourceRange[] = [];
+        // Per-file appended text for a dry run's preview (w23-routine/m7/t002).
+        const preview: Array<{ path: string; text: string }> = [];
+        const edits = new Map(lineEdits);
+        const byFile = Map.groupBy(written, ({ target }) => target);
+        for (const [path, added] of byFile) {
+          const cached = currentContents.get(path)!;
+          // Fava's insert_entry: one blank line before each entry and a single
+          // newline at the end of the file (w5/1260), isolated from any open
+          // pushtag/pushmeta scope at EOF (w31-routine/570).
+          const appended = appendBlocks(
+            cached.current,
+            added.map(({ text }) => text),
+            added.map(({ index }) =>
+              rows.length === 1
+                ? `in the entry being added to ${path}`
+                : `in entry ${index} being added to ${path}`,
+            ),
+          );
+          added.forEach(({ index }, position) => {
+            ranges[index] = { file: path, ...appended.blocks[position]! };
+          });
+          const above = lineEdits.get(path) ?? [];
+          refuseTakenIntoString(path, appended.text, appended.from, above);
+          edits.set(path, [...above, ...appended.edits]);
+          preview.push({ path, text: appended.preview });
+          updates.push({
+            path,
+            content: Buffer.from(appended.text, "utf8").toString("base64"),
+            sha: cached.sha,
+          });
+        }
+        const entryPoint = currentContents.get(DEFAULT_ENTRY_POINT);
+        if (
+          included.length > 0 &&
+          entryPoint &&
+          !byFile.has(DEFAULT_ENTRY_POINT)
+        ) {
+          updates.push({
+            path: DEFAULT_ENTRY_POINT,
+            content: Buffer.from(entryPoint.current, "utf8").toString("base64"),
+            sha: entryPoint.sha,
+          });
+        }
+        return { updates, ranges, preview, edits };
+      };
+      // Check the projection, then commit — the text-append route's order
+      // (w0/m2). A second `open` for an open account, or a balance against
+      // an unopened one, used to be committed and only surfaced later as a
+      // ledger error. `allowInvalid` records such entries deliberately.
+      // The check always runs: the flag suppresses only the refusal, and
+      // the projection is reported on the response either way (w23-routine/161).
+      const check = async (written: ReturnType<typeof writeOut>) => ({
+        ...written,
+        after: await data.checkProjectedErrors({
+          ...ledger,
+          userId: undefined,
+          overlays: written.updates,
+          enforceInputLimits: false,
+          // A `document` naming an attachment finds it, as the commit's tree will.
+          addedFiles: attachments.map(({ path }) => path),
+          ...(checkLots && { written: written.ranges }),
+        }),
+      });
+
+      // A day's entries book in the order of their lines, and a broker lists
+      // the newest first: a sale sent above its purchase goes below it
+      // (w31-routine/798).
+      const asSent = writeOut(entries);
+      const added = entries.map(({ input }, idx) => ({
+        input,
+        ...asSent.ranges[idx]!,
+      }));
+      const order = tradesWithinADay(added)
+        ? await data.tradingOrder({
+            ...ledger,
+            userId: undefined,
+            overlays: currentOverlays(),
+            added,
+            enforceInputLimits: false,
+          })
+        : undefined;
+      let checked = await check(
+        order ? writeOut(order.map((idx) => entries[idx]!)) : asSent,
+      );
+      // No write that the ledger takes as it was sent is refused for its order.
+      if (order && checked.after.length > 0) {
+        const sent = await check(asSent);
+        if (sent.after.length < checked.after.length) checked = sent;
       }
-      const entryPoint = currentContents.get(DEFAULT_ENTRY_POINT);
-      if (
-        included.length > 0 &&
-        entryPoint &&
-        !byFile.has(DEFAULT_ENTRY_POINT)
-      ) {
-        updates.push({
-          path: DEFAULT_ENTRY_POINT,
-          content: Buffer.from(entryPoint.current, "utf8").toString("base64"),
-          sha: entryPoint.sha,
-        });
-      }
+      const { updates, ranges, preview, edits, after } = checked;
 
       // The caller sent this write on this `base` before and never heard what
       // became of it, and asks with a dry run. The files on `base` give the
@@ -690,21 +737,6 @@ export function setEntriesHandler(router: Router): void {
             )
           : undefined;
 
-      // Check the projection, then commit — the text-append route's order
-      // (w0/m2). A second `open` for an open account, or a balance against
-      // an unopened one, used to be committed and only surfaced later as a
-      // ledger error. `allowInvalid` records such entries deliberately.
-      // The check always runs: the flag suppresses only the refusal, and
-      // the projection is reported on the response either way (w23-routine/161).
-      const after = await data.checkProjectedErrors({
-        ...ledger,
-        userId: undefined,
-        overlays: updates,
-        enforceInputLimits: false,
-        // A `document` naming an attachment finds it, as the commit's tree will.
-        addedFiles: attachments.map(({ path }) => path),
-        ...(checkLots && { written: ranges }),
-      });
       if (unbalanced && !after.some(({ code }) => code === UNNAMED_LOT_CODE)) {
         throw unbalanced;
       }
@@ -712,9 +744,9 @@ export function setEntriesHandler(router: Router): void {
         data.getErrors({ ...ledger, userId: undefined }),
       );
       // A refusal and a preview name the line the reader has (w31-routine/116).
-      const current = atLinesBeforeEdits(projection, lineEdits);
+      const current = atLinesBeforeEdits(projection, edits);
       if (!allowInvalid) {
-        refuseProjectedErrors(projection, "add", lineEdits);
+        refuseProjectedErrors(projection, "add", edits);
         // A parse error already in the file can keep out what is written
         // after it, and the same message at another line counts as nothing
         // new: look for the entries themselves (w21/682). An unclosed quote
@@ -756,9 +788,7 @@ export function setEntriesHandler(router: Router): void {
       // outage, and a commit that landed is never reported as failed (w23-routine/072).
       const message = addEntriesCommitMessage(
         rows.length,
-        [...byFile.values()].flatMap((written) =>
-          written.map(({ text }) => text),
-        ),
+        entries.map(({ text }) => text),
       );
       // The attachments are created in the entries' commit, so one revert
       // undoes both, and a refused or failed write stores neither

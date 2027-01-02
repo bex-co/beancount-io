@@ -70,6 +70,10 @@ import {
 import type { CacheHelper } from "@/shared/cache";
 import type { DirectiveJson } from "@rustledger/wasm";
 import { accountEntryCounts } from "@/features/ledger/utils/account-entries";
+import {
+  inTradingOrder,
+  type AddedEntry,
+} from "@/features/ledger/utils/trading-order";
 import { withUnnamedLots } from "@/features/ledger/utils/unnamed-lots";
 import { decodeProjectedText } from "@/features/gitea/utils/gitea-file-content";
 import {
@@ -466,6 +470,29 @@ export class LedgerDataService {
           params.written,
         )
       : errors;
+  }
+
+  /**
+   * The order to write `added` in, where a day's trades would not book in the
+   * one sent ({@link inTradingOrder}). `overlays` are the files without them.
+   */
+  async tradingOrder(
+    params: AtCommitParams & {
+      overlays: ProjectedFileOverlay[];
+      added: readonly AddedEntry[];
+      enforceInputLimits?: boolean;
+    },
+  ): Promise<number[] | undefined> {
+    const { projected, entryPoint, repoPaths } =
+      await this.projectFileMap(params);
+    if (!Object.hasOwn(projected, entryPoint)) return undefined;
+    // The parse that the ledger's own reads share, where no overlay differs.
+    return inTradingOrder(params.added, projected[entryPoint], () =>
+      parseLedgerFiles(projected, entryPoint, {
+        repoPaths,
+        includeSourceDetails: true,
+      }),
+    );
   }
 
   async projectedEntryIds(

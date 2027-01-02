@@ -1438,6 +1438,21 @@ entry had the posting already. Without those, as for a file write or a bank
 import, nothing is judged. `yarn verify:rustledger` (`scripts/unnamed-lots.ts`)
 sends the postings each message spells out back to the engine.
 
+## Writing: the order of a day's trades
+
+Stock books one day's entries in the order of their lines, so a sale above its
+purchase opens a short that the purchase covers: no error, and no gain. Brokers
+list the newest trade first. `POST /entries/{owner}/{repo}/bulk` therefore
+writes an entry that closes a lot below the entries of its file and day that
+open it, unless the account holds the lot by then (`trading-order.ts`,
+w31-routine/798), as `bea add transactions` does. Of two opposite postings of a
+lot, the one with a price that is not its cost beside an income account closes
+it, so a short and its cover keep their order. `entry_hashes` stays in the order
+of the request, and the preview and the check see the order written. An order
+that the ledger refuses more of than the one sent is not used. Text that is
+appended keeps its order. `yarn verify:rustledger` (`scripts/trading-order.ts`)
+books every order of a few days and compares the sales.
+
 ## Booking: `implicit_prices` on a `NONE` account
 
 Stock's `implicit_prices` keeps an inventory of its own for each account and
